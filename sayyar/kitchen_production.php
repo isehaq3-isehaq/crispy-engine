@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/haris_shield.php'; // 🛡️ درع حارس: صدّ محاولات الاختراق قبل أي معالجة
 // kitchen_production.php
 // واجهة إنتاج وتصنيع الخلطات والأصناف المجهزة (Batch Production) - محصن أمنياً ومعمارياً - شاي سيّار
 

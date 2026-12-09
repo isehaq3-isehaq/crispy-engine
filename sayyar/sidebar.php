@@ -363,6 +363,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                 <li class="sidebar-menu-item">
                     <a href="company_settings.php"><i class="bi bi-gear-fill"></i> <span>إعدادات الفروع والمالية</span></a>
                 </li>
+                <li class="sidebar-menu-item">
+                    <a href="haris_admin.php"><i class="bi bi-shield-lock-fill"></i> <span>حارس — لوحة الحماية</span></a>
+                </li>
             <?php endif; ?>
 
             <?php if ($user_role === 'branch_manager'): ?>

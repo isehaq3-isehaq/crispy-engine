@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/haris_shield.php'; // 🛡️ درع حارس: صدّ محاولات الاختراق قبل أي معالجة
 // kitchen_prep.php
 if (session_status() === PHP_SESSION_NONE) {
     session_start();

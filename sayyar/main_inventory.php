@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/haris_shield.php'; // 🛡️ درع حارس: صدّ محاولات الاختراق قبل أي معالجة
 // main_inventory.php
 // إدارة وجرد المخزن الرئيسي والمستودعات متعددة الفروع - محصن أمنياً (CSRF/IDOR/Validation Protected) - شاي سيّار
 
