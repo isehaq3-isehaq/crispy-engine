@@ -1,0 +1,5 @@
+Require all denied
+Deny from all
+<Files "core.json">
+  Require all denied
+</Files>
