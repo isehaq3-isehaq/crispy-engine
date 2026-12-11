@@ -501,6 +501,40 @@
   // زر الرجوع / Home في أندرويد: يغلق النوافذ المفتوحة
   window.onBack = () => document.querySelectorAll('dialog[open]').forEach(x => x.close());
 
+  /* ---------- التشخيص عن بعد + الخروج ---------- */
+  if (NATIVE) {
+    if (Android.exitApp) $('btnExit').onclick = () => { if (confirm('الخروج من اللانشر وإيقافه؟')) Android.exitApp(); };
+    window.remoteSetMap = (name, m) => {
+      S.canMap = S.canMap || {};
+      if (m) S.canMap[name] = m; else delete S.canMap[name];
+      save();
+      return 'تم — ' + name + ' = ' + JSON.stringify(S.canMap[name] || null) + ' | القيمة الآن: ' + canRead(name);
+    };
+    const rdShow = () => {
+      if (!Android.rdStatus) return;
+      const r = JSON.parse(Android.rdStatus());
+      const t = { off: 'متوقف', wait: 'جاري الاتصال…', on: 'متصل ✔', err: 'خطأ' }[r.state] || r.state;
+      $('rdState').textContent = (r.state !== 'off' && r.info ? r.info : t) + (r.hasToken ? '' : ' (لا يوجد رمز)');
+    };
+    if (Android.rdSet) {
+      $('btnRdOn').onclick = () => { Android.rdSet($('rdToken').value, true); $('rdToken').value = ''; rdShow(); setTimeout(rdShow, 4000); };
+      $('btnRdOff').onclick = () => { Android.rdSet('', false); rdShow(); };
+      $('btnRdNew').onclick = () => launch('https://github.com/settings/personal-access-tokens/new');
+      document.querySelector('.tab[data-tab="diag"]').addEventListener('click', rdShow);
+      setInterval(() => { if ($('settings').open) rdShow(); }, 3000);
+    }
+    if (Android.reportUi) setInterval(() => {
+      try {
+        Android.reportUi(JSON.stringify({
+          settings: { ...S, apps: undefined }, trip: T,
+          live: { speed: live.speed, src: live.src, rpm: live.rpm, coolant: live.coolant, canRange: live.canRange, odo: live.odo, obdOn: live.obdOn, obdFuel: live.obdFuel },
+          range: $('range') ? $('range').textContent : null, note: $('rangeNote') ? $('rangeNote').textContent : null,
+          screen: innerWidth + 'x' + innerHeight
+        }));
+      } catch (e) {}
+    }, 5000);
+  }
+
   /* ---------- قراءة القيم المربوطة من CAN ---------- */
   function canRead(name) {
     const m = (S.canMap || {})[name];

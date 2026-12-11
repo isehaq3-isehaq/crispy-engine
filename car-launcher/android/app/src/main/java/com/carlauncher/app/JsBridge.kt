@@ -104,6 +104,22 @@ class JsBridge(private val act: MainActivity) {
         return try { DiagHelper.export(act) } catch (e: Exception) { "خطأ: ${e.message}" }
     }
 
+    /** التشخيص عن بعد عبر GitHub */
+    @JavascriptInterface fun rdSet(token: String, on: Boolean) {
+        val e = DriveService.prefs(act).edit().putBoolean("rd_on", on)
+        if (token.isNotBlank()) e.putString("rd_token", token.trim())
+        e.apply()
+        if (on) RemoteDiag.start(act) else RemoteDiag.stop()
+    }
+    @JavascriptInterface fun rdStatus(): String {
+        val p = DriveService.prefs(act)
+        return JSONObject().put("on", p.getBoolean("rd_on", false))
+            .put("hasToken", !p.getString("rd_token", "").isNullOrEmpty())
+            .put("state", RemoteDiag.state).put("info", RemoteDiag.info).toString()
+    }
+    @JavascriptInterface fun reportUi(json: String) { RemoteDiag.uiState = json.take(20000) }
+    @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }
+
     @JavascriptInterface fun savedObd(): String = DriveService.prefs(act).getString("obd", "") ?: ""
     @JavascriptInterface fun obdConnect(address: String) { DriveService.obdConnect(act, address) }
     @JavascriptInterface fun obdDisconnect() { DriveService.obdDisconnect(act) }

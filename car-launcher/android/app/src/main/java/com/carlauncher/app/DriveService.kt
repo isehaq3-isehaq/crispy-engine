@@ -49,6 +49,13 @@ class DriveService : Service(), LocationListener {
             obd!!.start(address)
         }
 
+        /** إيقاف كل شيء (زر الخروج) دون حذف القطعة المحفوظة */
+        fun stopAll(ctx: Context) {
+            try { obd?.stop() } catch (_: Exception) {}
+            RemoteDiag.stop()
+            ctx.stopService(Intent(ctx, DriveService::class.java))
+        }
+
         fun obdDisconnect(ctx: Context) {
             prefs(ctx).edit().remove("obd").apply()
             obd?.stop()
@@ -98,6 +105,7 @@ class DriveService : Service(), LocationListener {
 
         startGps()
         FytCan.start(this)   // بيانات صندوق CAN في شاشات FYT
+        RemoteDiag.start(this)   // التشخيص عن بعد (إن كان مفعّلاً)
         // إعادة الاتصال تلقائياً بآخر قطعة OBD
         prefs(this).getString("obd", null)?.let { addr ->
             if (Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT)) obdConnect(this, addr)

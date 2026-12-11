@@ -118,5 +118,7 @@ object FytCan {
         return o.put("values", arr).toString()
     }
 
+    fun count(): Int = synchronized(values) { values.size }
+    fun get(key: String): String? = synchronized(values) { values[key]?.text }
     fun get(module: Int, code: Int): String? = synchronized(values) { values["$module:$code"]?.text }
 }

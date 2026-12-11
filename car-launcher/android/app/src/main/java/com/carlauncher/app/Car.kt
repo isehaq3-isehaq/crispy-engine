@@ -44,6 +44,7 @@ object Car {
 
     @Synchronized fun log(line: String) {
         logs.add(line)
+        RemoteDiag.addLog(line)
         if (logs.size > 200) logs.removeAt(0)
         notifyChanged()
     }

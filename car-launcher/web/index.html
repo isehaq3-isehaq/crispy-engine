@@ -30,6 +30,7 @@
       <span class="chip" id="obdChip" title="OBD"><i class="dot"></i>OBD</span>
       <button class="icon-btn" id="btnFull" aria-label="ملء الشاشة">⛶</button>
       <button class="icon-btn" id="btnSettings" aria-label="الإعدادات">⚙</button>
+      <button class="icon-btn native-only" id="btnExit" aria-label="خروج" title="خروج من اللانشر">⏻</button>
     </div>
   </header>
 
@@ -264,6 +265,10 @@
     <div class="pane" data-pane="diag">
       <p class="hint">يحدد نوع الشاشة وتطبيقات السيارة فيها، لنعرف كيف نقرأ بيانات «معلومات المركبة» (المسافة المتبقية، الاستهلاك، الإطارات) من صندوق CAN مباشرة.</p>
       <div class="obd-row"><button type="button" class="btn" id="btnDiagExport">💾 حفظ ملفات التشخيص في Download</button></div>
+      <h3 class="sub">🛰 التشخيص عن بُعد <span id="rdState" class="mini">—</span></h3>
+      <p class="hint">يرسل بيانات اللانشر إلى صفحة تشخيص في GitHub، فيقدر المطوّر يفحص ويربط القيم من بعيد. يحتاج إنترنت ورمز GitHub بصلاحية Issues فقط لمستودع crispy-engine. لا يُرسل موقعك.</p>
+      <label>رمز GitHub (Token)<input type="password" id="rdToken" style="width:340px" placeholder="الصقه هنا — github_pat_…" autocomplete="off"></label>
+      <div class="obd-row"><button type="button" class="btn ghost" id="btnRdNew">🔑 إنشاء رمز</button><button type="button" class="btn" id="btnRdOn">تشغيل</button><button type="button" class="btn ghost" id="btnRdOff">إيقاف</button></div>
       <h3 class="sub">ربط بيانات السيارة تلقائياً</h3>
       <p class="hint">افتح «معلومات المركبة» ← «معلومات أساسية» ثم ارجع هنا واكتب الأرقام كما تظهر هناك الآن، واضغط «ابحث واربط».</p>
       <label>المسافة المتبقية (عدد الأميال)<span class="grow"></span><input type="number" id="mapRange" placeholder="مثلاً 67" style="width:110px"><select id="mapUnit" style="width:90px"><option value="mi">ميل</option><option value="km">كم</option></select></label>

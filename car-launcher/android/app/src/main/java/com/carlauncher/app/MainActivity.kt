@@ -82,7 +82,27 @@ class MainActivity : Activity() {
                 ui.postDelayed({ pushQueued = false; push() }, wait)
             }
         }
+        RemoteDiag.jsRunner = { code, cb ->
+            ui.post { try { web.evaluateJavascript(code) { cb(it ?: "null") } } catch (_: Exception) { cb("خطأ") } }
+        }
         askPermissions()
+    }
+
+    /** خروج كامل: إيقاف الخدمة والانتقال للشاشة الرئيسية الأصلية للجهاز */
+    fun exitApp() {
+        DriveService.stopAll(this)
+        val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val other = packageManager.queryIntentActivities(q, 0)
+            .firstOrNull { it.activityInfo.packageName != packageName && it.activityInfo.packageName != "com.android.settings" }
+        if (other != null) {
+            try {
+                startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setClassName(other.activityInfo.packageName, other.activityInfo.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {}
+        }
+        finishAndRemoveTask()
+        ui.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 600)
     }
 
     fun openExternal(url: String) {
@@ -162,6 +182,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         Car.listener = null
+        RemoteDiag.jsRunner = null
         web.destroy()
         super.onDestroy()
     }
