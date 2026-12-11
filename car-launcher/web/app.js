@@ -13,7 +13,7 @@
   ];
   const DEF = {
     tank: 70, cons: 9.5, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -46,6 +46,8 @@
     $('arcBg').setAttribute('d', arc(A0, A0 + SWEEP));
     const ld = A0 + SWEEP * Math.min(S.limit, max) / max;
     $('arcLimit').setAttribute('d', arc(ld - 1, ld + 1, R + 13));
+    $('arcRed').setAttribute('d', arc(A0 + SWEEP * 0.8, A0 + SWEEP, R + 13));
+    buildRose();
     $('limitView').textContent = S.limit;
   }
   function drawSpeed(v) {
@@ -77,6 +79,7 @@
     document.body.classList.toggle('light', light);
     document.body.className = document.body.className.replace(/accent-\w+/g, '').trim();
     if (S.accent !== 'teal') document.body.classList.add('accent-' + S.accent);
+    document.body.classList.toggle('sport', S.style === 'sport');
   }
 
   /* ---------- الوقود والمدى ---------- */
@@ -216,7 +219,7 @@
   }
   function renderApps() {
     const box = $('apps'); box.innerHTML = '';
-    S.apps.forEach(a => {
+    S.apps.forEach((a, i) => {
       const b = document.createElement('button');
       b.className = 'app';
       const real = NATIVE && !/^(https?:|geo:|intent:)/.test(a.target) ? Android.appIcon(a.target) : '';
@@ -224,7 +227,11 @@
       b.insertAdjacentHTML('beforeend', '<span></span>');
       if (real) b.firstChild.src = real;
       b.lastChild.textContent = a.name;
-      b.onclick = () => launch(a.target);
+      let timer = null, longDone = false;
+      b.addEventListener('pointerdown', () => { longDone = false; timer = setTimeout(() => { longDone = true; pickApp(i); }, 650); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(timer)));
+      b.oncontextmenu = e => e.preventDefault();
+      b.onclick = () => { if (!longDone) launch(a.target); };
       box.appendChild(b);
     });
   }
@@ -242,13 +249,29 @@
   /* ---------- كل التطبيقات (نسخة APK) ---------- */
   let installed = null;
   const getInstalled = () => installed || (installed = JSON.parse(Android.listApps()));
-  function openDrawer() {
+  /** ضغط مطوّل على أيقونة: استبدالها بتطبيق آخر */
+  function pickApp(i) {
+    if (navigator.vibrate) navigator.vibrate(30);
+    if (!NATIVE) {
+      const t = prompt('اسم حزمة التطبيق أو رابط بدل «' + S.apps[i].name + '»:', S.apps[i].target);
+      if (t) { const n = prompt('الاسم:', S.apps[i].name) || t; S.apps[i] = { ...S.apps[i], name: n, target: t }; save(); renderApps(); }
+      return;
+    }
+    openDrawer(i);
+  }
+  function openDrawer(pick) {
+    const picking = typeof pick === 'number';
+    $('drawerTitle').textContent = picking ? 'اختر تطبيقاً بدل «' + S.apps[pick].name + '»' : 'كل التطبيقات';
     const g = $('drawerGrid'); g.innerHTML = '';
     getInstalled().forEach(x => {
       const b = document.createElement('button'); b.className = 'app';
       b.innerHTML = '<img class="ic real" alt="" loading="lazy"><span></span>';
       b.lastChild.textContent = x.name;
-      b.onclick = () => { $('drawer').close(); launch(x.pkg); };
+      b.onclick = () => {
+        $('drawer').close();
+        if (picking) { S.apps[pick] = { name: x.name, target: x.pkg, icon: x.name.slice(0, 1), color: '#37474f' }; save(); renderApps(); }
+        else launch(x.pkg);
+      };
       g.appendChild(b);
       setTimeout(() => {
         const u = Android.appIcon(x.pkg);
@@ -264,7 +287,7 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor' };
+  const fields = { sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style' };
   let snapshot;
   function openSettings() {
     snapshot = JSON.stringify(S);
@@ -464,12 +487,32 @@
     }, 500);
   }
 
-  /* ---------- حركة الطريق تحت السيارة ---------- */
-  let laneOff = 0, lastFrame = performance.now();
+  /* ---------- البوصلة حول السيارة (السيارة ثابتة للأعلى والبوصلة تدور) ---------- */
+  function buildRose() {
+    const g = $('rose'); if (g.childNodes.length) return;
+    let h = '';
+    for (let d = 0; d < 360; d += 10) {
+      const m = d % 30 === 0, a = (d - 90) * Math.PI / 180, r1 = 61, r2 = m ? 54 : 57.5;
+      h += `<line class="${m ? 'm' : ''}" x1="${(r1 * Math.cos(a)).toFixed(2)}" y1="${(r1 * Math.sin(a)).toFixed(2)}" x2="${(r2 * Math.cos(a)).toFixed(2)}" y2="${(r2 * Math.sin(a)).toFixed(2)}"/>`;
+    }
+    [['ش', 0, 'n'], ['ق', 90, ''], ['ج', 180, ''], ['غ', 270, '']].forEach(([t, d, c]) => {
+      const a = (d - 90) * Math.PI / 180;
+      h += `<text class="${c}" data-x="${(46 * Math.cos(a)).toFixed(2)}" data-y="${(46 * Math.sin(a)).toFixed(2)}" x="${(46 * Math.cos(a)).toFixed(2)}" y="${(46 * Math.sin(a)).toFixed(2)}">${t}</text>`;
+    });
+    g.innerHTML = h;
+  }
+  let roseDeg = 0, lastFrame = performance.now();
   function frame(t) {
     const dt = Math.min(0.1, (t - lastFrame) / 1000); lastFrame = t;
-    laneOff -= live.speed * 0.9 * dt; // تتحرك الخطوط للخلف بسرعة تتناسب مع سرعة السيارة
-    $('laneA').style.strokeDashoffset = laneOff; $('laneB').style.strokeDashoffset = laneOff;
+    if (live.heading != null) {
+      const diff = ((live.heading - roseDeg) % 360 + 540) % 360 - 180; // أقصر اتجاه للدوران
+      if (Math.abs(diff) > 0.05) {
+        roseDeg = (roseDeg + diff * Math.min(1, dt * 4) + 360) % 360;
+        $('rose').setAttribute('transform', `rotate(${(-roseDeg).toFixed(2)})`);
+        $('rose').querySelectorAll('text').forEach(x => x.setAttribute('transform', `rotate(${roseDeg.toFixed(2)} ${x.dataset.x} ${x.dataset.y})`));
+      }
+    }
+    $('carWrap').classList.toggle('nohead', live.heading == null);
     $('car').classList.toggle('brake', Date.now() < brakeUntil || (live.speed < 2 && live.gpsOk));
     requestAnimationFrame(frame);
   }

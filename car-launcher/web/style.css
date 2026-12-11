@@ -129,13 +129,13 @@ input[type=range]{width:100%;accent-color:var(--ac);height:36px}
 @keyframes pulse{50%{opacity:.35}}
 
 /* شاشات أصغر/أكبر: تحجيم متناسب */
-@media (max-width:1000px),(max-height:580px){ .grid{grid-template-columns:330px 1fr 220px} .gauge{width:300px;height:300px} .gauge-wrap{width:300px;height:300px} .speed-center{top:92px} .car-wrap{top:228px;width:128px} .speed-num{font-size:68px} .range{font-size:60px} .speed-foot{margin-top:14px} .app{height:86px} .app .ic{width:42px;height:42px;font-size:24px} .apps{gap:8px} }
+@media (max-width:1000px),(max-height:580px){ .grid{grid-template-columns:330px 1fr 220px} .gauge{width:300px;height:300px} .gauge-wrap{width:300px;height:300px} .speed-center{top:92px} .car-wrap{top:190px;width:110px} .speed-num{font-size:68px} .range{font-size:60px} .speed-foot{margin-top:16px} .app{height:86px} .app .ic{width:42px;height:42px;font-size:24px} .apps{gap:8px} }
 
 /* السيارة — منظر علوي */
-.car-wrap{position:absolute;left:50%;top:244px;width:150px;transform:translateX(-50%);pointer-events:none}
-.car{width:100%;height:auto;display:block;--paint:#eef0ee}
+.car-wrap{position:absolute;left:50%;top:210px;width:120px;transform:translateX(-50%);pointer-events:none}
+.compass{width:100%;height:auto;display:block;overflow:visible}
+.car{--paint:#eef0ee}
 .car .paint{fill:var(--paint)}
-.car .lane{stroke:var(--tx3);stroke-width:3;stroke-dasharray:16 14;opacity:.7}
 .car .headlight{fill:#cfd8e3;stroke:#7f8a96;stroke-width:.6}
 .car .tail path{fill:#6b1220;stroke:#3a0a12;stroke-width:.6}
 .car .tail-glow{opacity:0;transition:opacity .15s}
@@ -170,3 +170,59 @@ body.native .bt-status.native-only{display:flex !important}
 .pane>*{flex-shrink:0}
 .sub{font-size:15px;display:flex;gap:8px;align-items:center;margin-top:4px}
 .log.can{height:260px;direction:ltr;unicode-bidi:normal;font-family:monospace}
+
+/* البوصلة */
+.compass .ring{fill:color-mix(in srgb,var(--bg) 55%,transparent);stroke:var(--line);stroke-width:1.5}
+.compass .rose line{stroke:var(--tx3);stroke-width:1}
+.compass .rose line.m{stroke:var(--tx2);stroke-width:1.8}
+.compass .rose text{fill:var(--tx2);font-size:11px;font-weight:800;text-anchor:middle;dominant-baseline:central}
+.compass .rose text.n{fill:var(--bad)}
+.compass .pointer{fill:var(--ac)}
+.car-wrap.nohead .rose{opacity:.45}
+
+/* RPM في زاوية بطاقة السرعة */
+.rpm-corner{position:absolute;top:10px;right:14px;display:flex;flex-direction:column;align-items:center;line-height:1;direction:ltr}
+.rpm-corner b{font-size:24px;color:var(--ac);font-variant-numeric:tabular-nums}
+.rpm-corner span{font-size:10px;letter-spacing:2px;color:var(--tx2);margin-top:2px}
+.rpm-corner[hidden]{display:none}
+.arc-red{display:none;fill:none}
+
+/* ======== النمط الرياضي ======== */
+body.sport{--ac:#ff2b3a;--ac2:#c3121f;--r:6px}
+body.sport.accent-blue{--ac:#3aa0ff;--ac2:#2275d6}
+body.sport.accent-amber{--ac:#ffb000;--ac2:#e08a00}
+body.sport:not(.light){--bg:#060709;--bg2:#0f1115;--card:#121419;--card2:#0b0c0f;--line:#262a31;--tx2:#9aa1ab;--tx3:#565d68}
+body.sport #app{background:
+  repeating-linear-gradient(45deg,rgba(255,255,255,.022) 0 2px,transparent 2px 7px),
+  radial-gradient(900px 420px at 75% -15%,color-mix(in srgb,var(--ac) 16%,transparent),transparent 60%),var(--bg)}
+body.sport .card{border-radius:4px;clip-path:polygon(22px 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%,0 22px)}
+body.sport .card::before{content:'';position:absolute;top:0;right:0;width:45%;height:3px;background:linear-gradient(270deg,var(--ac),transparent)}
+body.sport .card::after{content:'';position:absolute;bottom:0;left:0;width:30%;height:2px;background:linear-gradient(90deg,var(--ac),transparent);opacity:.6}
+body.sport .speed-num,body.sport .range,body.sport .stat b,body.sport .clock,body.sport .speed-foot b,body.sport .rpm-corner b,body.sport #ticks text{font-style:italic}
+body.sport .speed-num{font-size:84px;font-weight:900;letter-spacing:-3px;text-shadow:0 0 22px color-mix(in srgb,var(--ac) 45%,transparent)}
+body.sport .speed-unit{letter-spacing:1px;color:var(--ac)}
+body.sport .arc-bg{stroke-width:22;stroke-linecap:butt;stroke-dasharray:5 2.6;opacity:.9}
+body.sport .arc-val{stroke-width:22;stroke-linecap:butt;stroke-dasharray:5 2.6}
+body.sport #gGrad stop:nth-child(1){stop-color:#ffd000}
+body.sport #gGrad stop:nth-child(2){stop-color:#ff7a00}
+body.sport #gGrad stop:nth-child(3){stop-color:#ff1e2d}
+body.sport .arc-red{display:block;stroke:#ff1e2d;stroke-width:5;filter:drop-shadow(0 0 4px #ff1e2d)}
+body.sport #ticks text{font-weight:900;fill:var(--tx)}
+body.sport #ticks line.major{stroke:var(--tx)}
+body.sport .speed-src{border-radius:3px}
+body.sport .range{color:var(--tx);text-shadow:0 0 26px color-mix(in srgb,var(--ac) 55%,transparent)}
+body.sport .range small{color:var(--ac)}
+body.sport .fuel-bar{border-radius:3px;height:18px}
+body.sport .fuel-fill{border-radius:0;background:repeating-linear-gradient(270deg,var(--ac) 0 12px,transparent 12px 15px)}
+body.sport .fuel-fill.low{background:repeating-linear-gradient(270deg,#ff1e2d 0 12px,transparent 12px 15px)}
+body.sport .stat{border-radius:3px;border-inline-start:3px solid var(--ac)}
+body.sport .btn{border-radius:3px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);font-style:italic;letter-spacing:.3px}
+body.sport .btn:not(.ghost){color:#fff}
+body.sport .app{border-radius:6px}
+body.sport .app .ic{border-radius:10px}
+body.sport .icon-btn,body.sport .chip{border-radius:4px}
+body.sport .day{color:var(--ac)}
+body.sport .compass .ring{stroke:color-mix(in srgb,var(--ac) 55%,var(--line));stroke-width:2}
+body.sport .rpm-corner b{font-size:28px;font-weight:900}
+.speed-foot{grid-template-columns:1fr 130px 1fr;align-items:end}
+.foot-head b{font-size:16px;color:var(--ac)}
