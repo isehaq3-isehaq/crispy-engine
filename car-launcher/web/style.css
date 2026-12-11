@@ -286,6 +286,7 @@ body.sport .rpm-corner b{font-size:23px}
 .map-msg[hidden]{display:none}
 .map-btns{position:absolute;left:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:6px}
 .map-btn{width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);font-size:22px;font-weight:700;color:var(--tx)}
+.map-btn.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
 .nav-bar{position:absolute;bottom:10px;left:10px;right:10px;z-index:500;display:flex;gap:8px}
 .nav-bar button{height:46px;border-radius:12px;font-weight:700;font-size:15px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);color:var(--tx);padding:0 14px}
 .nav-bar .nav-go{flex:1;background:var(--ac);color:#03110f;border:0}

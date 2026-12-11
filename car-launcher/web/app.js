@@ -107,7 +107,7 @@
     $('cons').textContent = (+S.cons).toFixed(1);
     const e = live.econ;
     $('consNote').textContent = S.learn && e && e.l100 ? (e.state && e.state.startsWith('يحسب') ? 'ل/100كم • يُحسب الآن' : 'ل/100كم • أثناء السير')
-      : S.learn && e && e.dist > 0 ? `ل/100كم • يتعلّم ${e.dist.toFixed(1)}/3 كم` : 'ل/100كم';
+      : S.learn && e && e.dist > 0 ? `يتعلّم ${e.dist.toFixed(1)}/3 كم` : 'ل/100كم';
     $('trip').textContent = T.dist.toFixed(1);
     const m = Math.floor(T.drive / 60);
     $('tripTime').textContent = Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
@@ -581,13 +581,47 @@
     tiles.on('tileload', () => { if (!tileOk) { tileOk = true; mapMsg(); } });
     tiles.on('tileerror', () => { if (!tileOk) mapMsg('الخريطة تحتاج إنترنت'); });
   }
+  // حركة المرور المباشرة (TomTom Traffic Flow) — تحتاج مفتاحاً مجانياً من developer.tomtom.com
+  let traffic = null;
+  const TRAFFIC = 'https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?tileSize=256&key=';
+  function setTraffic() {
+    if (!map) return;
+    const on = !!S.traffic && !!S.tomtomKey;
+    $('btnTraffic').classList.toggle('on', on);
+    if (traffic) { map.removeLayer(traffic); traffic = null; }
+    if (!on) return;
+    traffic = L.tileLayer(TRAFFIC + encodeURIComponent(S.tomtomKey) + '&t=' + Math.floor(Date.now() / 120000), { maxZoom: 19, maxNativeZoom: 18, opacity: .9, zIndex: 5 }).addTo(map);
+    let errs = 0;
+    traffic.on('tileerror', () => { if (++errs === 4) mapMsg('تعذر تحميل حركة المرور — تأكد من مفتاح TomTom'); });
+    traffic.on('tileload', () => { if ($('mapMsg').textContent.includes('TomTom')) mapMsg(); });
+  }
+  setInterval(() => { if (traffic) traffic.setUrl(TRAFFIC + encodeURIComponent(S.tomtomKey) + '&t=' + Math.floor(Date.now() / 120000)); }, 120000); // تحديث كل دقيقتين
+  $('btnTraffic').onclick = () => {
+    if (!S.tomtomKey) {
+      const k = (prompt('حركة المرور المباشرة تحتاج مفتاحاً مجانياً من TomTom.\nسجّل في developer.tomtom.com ← My Dashboard ← انسخ API Key والصقه هنا:') || '').trim();
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(k)) { if (k) alert('المفتاح غير صحيح'); return; }
+      S.tomtomKey = k; S.traffic = true;
+    } else S.traffic = !S.traffic;
+    save(); setTraffic();
+  };
+  $('btnTraffic').oncontextmenu = e => { // ضغط مطوّل: تغيير أو حذف المفتاح
+    e.preventDefault();
+    const k = prompt('مفتاح TomTom (اتركه فارغاً للحذف):', S.tomtomKey || '');
+    if (k == null) return; S.tomtomKey = k.trim(); S.traffic = !!S.tomtomKey; save(); setTraffic();
+  };
+  // تقريب تلقائي حسب السرعة (+/− تضيف فرقاً يُحفظ)
+  let lastAutoZ = null;
+  const autoZoom = () => {
+    const v = live.speed || 0, base = v < 30 ? 18 : v < 60 ? 17.5 : v < 90 ? 17 : 16.5;
+    return Math.max(13, Math.min(19, base + (S.zoomAdj || 0)));
+  };
   function mapMsg(t) { $('mapMsg').textContent = t || ''; $('mapMsg').hidden = !t; }
   function initMap() {
     if (!window.L) { mapMsg('تعذر تحميل الخريطة'); return; }
     let last = null; try { last = JSON.parse(localStorage.getItem('lastPos')); } catch (e) {} if (!last || last.lat == null) last = null;
     sizeMapRot();
-    map = L.map('map', { zoomControl: false, attributionControl: false, zoomSnap: 0.5 }).setView(last ? [last.lat, last.lon] : [23.59, 58.41], last ? 16 : 11);
-    setMapTheme(document.body.classList.contains('light'));
+    map = L.map('map', { zoomControl: false, attributionControl: false, zoomSnap: 0.5 }).setView(last ? [last.lat, last.lon] : [23.59, 58.41], last ? autoZoom() : 11);
+    setMapTheme(document.body.classList.contains('light')); setTraffic();
     carMk = L.marker(last ? [last.lat, last.lon] : [0, 0], { icon: L.divIcon({ className: 'car-dot', html: '<i></i>', iconSize: [36, 36], iconAnchor: [18, 18] }), interactive: false });
     if (last) carMk.addTo(map);
     map.on('dragstart', () => { follow = false; followAt = Date.now(); });
@@ -633,17 +667,22 @@
   function updateMap() {
     if (!map || live.lat == null) return;
     const ll = [live.lat, live.lon];
-    if (!map.hasLayer(carMk)) { carMk.addTo(map); map.setView(ll, 16); if (tileOk) mapMsg(); else if ($('mapMsg').textContent.startsWith('جاري')) mapMsg(); }
+    if (!map.hasLayer(carMk)) { carMk.addTo(map); map.setView(ll, autoZoom()); if (tileOk) mapMsg(); else if ($('mapMsg').textContent.startsWith('جاري')) mapMsg(); }
     carMk.setLatLng(ll);
     if (!follow && Date.now() - followAt > 15000) follow = true;
-    if (follow) map.panTo(aheadOf(ll), { animate: true, duration: 0.6 });
+    if (follow) {
+      const z = autoZoom();
+      if (Math.abs(map.getZoom() - z) >= 0.5 && (lastAutoZ == null || Math.abs(z - lastAutoZ) >= 0.5 || Date.now() - followAt > 15000)) { lastAutoZ = z; map.setZoom(z, { animate: true }); }
+      map.panTo(aheadOf(ll), { animate: true, duration: 0.6 });
+    }
     navTick();
     if (Date.now() - lastPosSave > 60000) { lastPosSave = Date.now(); localStorage.setItem('lastPos', JSON.stringify({ lat: live.lat, lon: live.lon })); }
   }
   $('btnMapType').onclick = () => { S.mapType = (S.mapType || 'sat') === 'sat' ? 'street' : 'sat'; save(); setMapTheme(); };
-  $('btnZoomIn').onclick = () => map && map.zoomIn();
-  $('btnZoomOut').onclick = () => map && map.zoomOut();
-  $('btnRecenter').onclick = () => { follow = true; if (map && live.lat != null) map.setView([live.lat, live.lon], Math.max(map.getZoom(), 16)); };
+  const zoomBy = d => { if (!map) return; if (follow) { S.zoomAdj = Math.max(-4, Math.min(2, (S.zoomAdj || 0) + d)); save(); map.setZoom(autoZoom()); } else map.setZoom(map.getZoom() + d); };
+  $('btnZoomIn').onclick = () => zoomBy(1);
+  $('btnZoomOut').onclick = () => zoomBy(-1);
+  $('btnRecenter').onclick = () => { follow = true; if (map && live.lat != null) map.setView([live.lat, live.lon], autoZoom()); };
   const MAPS = 'com.google.android.apps.maps';
   $('btnNavMaps').onclick = () => {
     if (!nav) return launch(MAPS);
