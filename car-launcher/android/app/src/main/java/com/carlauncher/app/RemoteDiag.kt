@@ -188,6 +188,11 @@ object RemoteDiag {
                         .put("scale", j.optDouble("scale", 1.0)).put("le", j.optBoolean("le", false)).put("mile", j.optBoolean("mile", false))
                     if (j.has("bit")) clean.put("bit", j.getInt("bit"))
                     if (j.optBoolean("inv", false)) clean.put("inv", true)
+                    j.optJSONObject("vals")?.let { v ->
+                        val o = JSONObject()
+                        v.keys().forEach { key -> val x = v.optString(key); if (key.matches(Regex("-?\\d{1,4}")) && x.matches(Regex("[A-Z0-9]{1,3}"))) o.put(key, x) }
+                        clean.put("vals", o)
+                    }
                     if (!clean.getString("k").matches(Regex("\\d+:\\d+"))) return "كود غير صالح"
                     clean.toString()
                 } else "null"

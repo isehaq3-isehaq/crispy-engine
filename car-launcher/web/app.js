@@ -82,6 +82,19 @@
     if (n === sLit) return; sLit = n;
     sSegs.forEach((el, i) => el.classList.toggle('on', i < n));
   }
+  let gearShown = null;
+  function drawGear() {
+    const g = live.gear || 'P', key = g + live.gearReal;
+    if (key === gearShown) return; gearShown = key;
+    const box = $('gearBox'), main = /^[PRND]$/.test(g) ? g : 'D';
+    box.querySelectorAll('i').forEach(el => {
+      const on = el.dataset.g === main;
+      el.textContent = on && main === 'D' && g !== 'D' ? g : el.dataset.g;
+      el.classList.toggle('on', on);
+    });
+    box.classList.toggle('guess', !live.gearReal);
+    box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
+  }
   function drawSpeed(v) {
     drawSuper(v);
     const max = +S.gaugeMax;
@@ -1113,6 +1126,12 @@
     const rpm = canRead('rpm');
     if (rpm != null && rpm >= 0 && rpm < 9000 && live.obdFuel == null && !live.obdOn) live.rpm = rpm;
     live.odo = canRead('odo');
+    // ناقل الحركة: من CAN بعد الربط، وإلا تقدير مؤقت من الحركة
+    const gm = S.canMap.gear; let g = null;
+    if (gm) { const raw = canRead('gear'); if (raw != null) g = (gm.vals || {})[String(Math.round(raw))] || null; }
+    live.gearReal = !!g;
+    live.gear = g || (live.speed > 3 ? 'D' : live.gear || 'P');
+    drawGear();
     // الاستهلاك المحسوب في الخلفية أثناء السير فقط (من خدمة أندرويد)
     if (Android.econ) try {
       const e = JSON.parse(Android.econ()); live.econ = e;
