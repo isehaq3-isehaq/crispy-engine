@@ -180,6 +180,7 @@
       <button type="button" class="tab" data-tab="obd">OBD بلوتوث</button>
       <button type="button" class="tab" data-tab="apps">التطبيقات</button>
       <button type="button" class="tab" data-tab="display">العرض</button>
+      <button type="button" class="tab native-only" data-tab="diag">تشخيص</button>
     </div>
 
     <div class="pane active" data-pane="car">
@@ -258,6 +259,12 @@
       <label class="check"><input type="checkbox" id="sWake"> إبقاء الشاشة مضاءة</label>
       <button type="button" class="btn ghost native-only" id="btnHome">⌂ تعيين اللانشر كشاشة رئيسية للجهاز</button>
       <label class="check"><input type="checkbox" id="sDemo"> وضع تجريبي (محاكاة القيادة)</label>
+    </div>
+
+    <div class="pane" data-pane="diag">
+      <p class="hint">يحدد نوع الشاشة وتطبيقات السيارة فيها، لنعرف كيف نقرأ بيانات «معلومات المركبة» (المسافة المتبقية، الاستهلاك، الإطارات) من صندوق CAN مباشرة.</p>
+      <div class="obd-row"><button type="button" class="btn" id="btnDiagExport">💾 حفظ ملفات التشخيص في Download</button></div>
+      <pre class="log diag" id="diagOut">—</pre>
     </div>
 
     <div class="sheet-foot">

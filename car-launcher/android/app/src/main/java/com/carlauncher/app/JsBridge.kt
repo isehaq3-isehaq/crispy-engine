@@ -87,6 +87,16 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun btDevices(): String = BtHelper.devices(act)
     @JavascriptInterface fun btPair(address: String) = BtHelper.pair(act, address)
 
+    @JavascriptInterface fun diagReport(): String = DiagHelper.report(act)
+    @JavascriptInterface fun diagExport(): String {
+        if (android.os.Build.VERSION.SDK_INT < 29 &&
+            act.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            act.runOnUiThread { act.requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 8) }
+            return "وافق على صلاحية التخزين ثم اضغط الزر مرة أخرى"
+        }
+        return try { DiagHelper.export(act) } catch (e: Exception) { "خطأ: ${e.message}" }
+    }
+
     @JavascriptInterface fun savedObd(): String = DriveService.prefs(act).getString("obd", "") ?: ""
     @JavascriptInterface fun obdConnect(address: String) { DriveService.obdConnect(act, address) }
     @JavascriptInterface fun obdDisconnect() { DriveService.obdDisconnect(act) }

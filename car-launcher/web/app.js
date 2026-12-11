@@ -331,6 +331,8 @@
       log('اتصال مباشر بـ ' + v);
       Android.btPair(v); Android.obdConnect(v);
     };
+    $('btnDiagExport').onclick = () => { $('diagOut').textContent = 'جاري الحفظ…'; setTimeout(() => { $('diagOut').textContent = Android.diagExport() + '\n\n' + Android.diagReport(); }, 50); };
+    document.querySelector('.tab[data-tab="diag"]').addEventListener('click', () => { $('diagOut').textContent = Android.diagReport(); });
     $('btnScan').onclick = () => { Android.btScan(); setTimeout(btDiag, 500); };
     $('btnBtOn').onclick = () => { Android.btEnable(); setTimeout(() => { btDiag(); fillObdDevices(); }, 3000); };
     $('btnBtSettings').onclick = () => Android.openBluetoothSettings();
