@@ -20,6 +20,10 @@
   // كامري 2014 (صندوق Raise): المسافة المتبقية بالميل في الإطار 0x21
   S.canMap = S.canMap || {};
   if (!S.canMap.range) S.canMap.range = { k: '7:2033', i: 7, n: 2, le: false, scale: 1, mile: true };
+  // الأبواب والصندوق وإشارة الرجوع (مكتشفة من سيارة كامري 2014 عبر التشخيص عن بعد)
+  for (const [id, k] of [['door_fl', '7:74'], ['door_fr', '7:75'], ['door_rl', '7:76'], ['door_rr', '7:77'], ['trunk', '7:78']])
+    if (!S.canMap[id]) S.canMap[id] = { k, i: 0, n: 1, le: false, scale: 1 };
+  if (!S.canMap.gear) S.canMap.gear = { k: '7:41', i: 0, n: 1, le: false, scale: 1, vals: { 1: 'R' } };
   let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });
   const NATIVE = !!(window.Android && window.Android.isNative);
   const live = { speed: 0, src: 'GPS', obdSpeed: null, obdFuel: null, fuelUnsupported: false, coolant: null, rpm: null, heading: null, alt: null, gpsOk: false, lastFix: null, obdOn: false };
