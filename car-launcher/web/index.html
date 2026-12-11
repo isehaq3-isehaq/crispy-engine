@@ -189,6 +189,7 @@
       <button type="button" class="tab" data-tab="obd">OBD بلوتوث</button>
       <button type="button" class="tab" data-tab="apps">التطبيقات</button>
       <button type="button" class="tab" data-tab="display">العرض</button>
+      <button type="button" class="tab" data-tab="alerts">التنبيهات</button>
       <button type="button" class="tab native-only" data-tab="diag">تشخيص</button>
     </div>
 
@@ -229,6 +230,15 @@
       <select id="appPick" class="native-only"></select>
       <div id="appsEditor"></div>
       <button type="button" class="btn ghost" id="btnAddApp">+ إضافة تطبيق</button>
+    </div>
+
+    <div class="pane" data-pane="alerts">
+      <label class="check"><input type="checkbox" id="sVoice"> التنبيهات الصوتية بالعربي</label>
+      <div class="obd-row"><button type="button" class="btn" id="btnVoiceTest">🔊 تجربة الصوت</button><button type="button" class="btn ghost native-only" id="btnTtsSet">إعدادات النطق في الجهاز</button></div>
+      <p class="hint" id="ttsState">—</p>
+      <h3 class="sub">التنبيهات</h3>
+      <p class="hint">«مربوط ✔» يعني أن اللانشر يقرأ هذه القيمة من السيارة. غير المربوط يُربط عن بُعد في جلسة فحص (افتح الأبواب واحداً تلو الآخر).</p>
+      <div id="alertList" class="alert-list"></div>
     </div>
 
     <div class="pane" data-pane="display">

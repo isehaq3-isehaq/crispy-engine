@@ -13,7 +13,7 @@
   ];
   const DEF = {
     tank: 70, cons: 9.5, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -117,6 +117,7 @@
     if (low) alerts.push(`⚠ الوقود منخفض — متبقي ${Math.round(range)} كم`);
     if (live.speed > S.limit) alerts.push(`تجاوزت حد السرعة ${S.limit}`);
     if (live.coolant != null && live.coolant >= 110) alerts.push('🌡 حرارة المحرك مرتفعة');
+    activeCar.forEach(m => alerts.push('⚠ ' + m));
     $('alertBar').textContent = alerts.join('  ·  ');
     $('alertBar').classList.toggle('show', alerts.length > 0);
   }
@@ -142,7 +143,7 @@
     if (speedKmh > 3) T.drive += dtSec;
     T.max = Math.max(T.max, speedKmh);
     drawSpeed(speedKmh);
-    if (S.beep && speedKmh > S.limit && Date.now() - lastBeep > 5000) { beep(); lastBeep = Date.now(); }
+    if (S.beep && !S.voice && speedKmh > S.limit && Date.now() - lastBeep > 5000) { beep(); lastBeep = Date.now(); }
   }
 
   /* ---------- GPS ---------- */
@@ -287,7 +288,7 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style' };
+  const fields = { sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice' };
   let snapshot;
   function openSettings() {
     snapshot = JSON.stringify(S);
@@ -544,6 +545,82 @@
   // زر الرجوع / Home في أندرويد: يغلق النوافذ المفتوحة
   window.onBack = () => document.querySelectorAll('dialog[open]').forEach(x => x.close());
 
+  /* ---------- التنبيهات الصوتية ---------- */
+  // تنبيهات من السيارة (تحتاج ربط كود CAN بنفس الاسم) — moving: فقط أثناء الحركة
+  const CAR_ALERTS = [
+    { id: 'door_fl', name: 'باب السائق', msg: 'باب السائق مفتوح' },
+    { id: 'door_fr', name: 'باب الراكب الأمامي', msg: 'باب الراكب الأمامي مفتوح' },
+    { id: 'door_rl', name: 'الباب الخلفي الأيسر', msg: 'الباب الخلفي الأيسر مفتوح' },
+    { id: 'door_rr', name: 'الباب الخلفي الأيمن', msg: 'الباب الخلفي الأيمن مفتوح' },
+    { id: 'trunk', name: 'الصندوق', msg: 'الصندوق مفتوح' },
+    { id: 'hood', name: 'غطاء المحرك', msg: 'غطاء المحرك مفتوح' },
+    { id: 'belt_d', name: 'حزام السائق', msg: 'يرجى ربط حزام الأمان', moving: true },
+    { id: 'belt_p', name: 'حزام الراكب الأمامي', msg: 'يرجى ربط حزام الراكب الأمامي', moving: true },
+    { id: 'handbrake', name: 'فرامل اليد أثناء السير', msg: 'فرامل اليد مرفوعة', moving: true }
+  ];
+  const SYS_ALERTS = [
+    { id: 'speed', name: 'تجاوز حد السرعة' },
+    { id: 'fuel', name: 'انخفاض الوقود' },
+    { id: 'heat', name: 'ارتفاع حرارة المحرك' }
+  ];
+  let activeCar = [];
+  const lastSaid = {}, wasOn = {};
+  function say(text) {
+    if (!S.voice) return;
+    if (NATIVE && Android.speak) { Android.speak(text); return; }
+    try { const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-SA'; speechSynthesis.speak(u); } catch (e) { beep(); }
+  }
+  const enabled = id => !(S.alertsOff || {})[id];
+  /** تنبيه مع تكرار كل every ms طالما الحالة قائمة */
+  function alertIf(id, on, text, every) {
+    if (!on) { wasOn[id] = false; return; }
+    const now = Date.now();
+    if (!wasOn[id] || (every && now - (lastSaid[id] || 0) > every)) { if (enabled(id)) say(text); lastSaid[id] = now; }
+    wasOn[id] = true;
+  }
+  let fuelWarned = false;
+  function checkAlerts() {
+    const v = live.speed || 0, moving = v > 8;
+    // من السيارة
+    activeCar = [];
+    CAR_ALERTS.forEach(a => {
+      const x = canRead(a.id);
+      const on = x === 1 && (!a.moving || moving);
+      if (on && enabled(a.id)) activeCar.push(a.msg);
+      alertIf(a.id, on, a.msg, moving ? 20000 : 0);
+    });
+    // تجاوز السرعة (مع هامش لتجنب التكرار عند الحد)
+    const over = v > S.limit || (wasOn.speed && v > S.limit - 3);
+    alertIf('speed', over, 'تجاوزت السرعة المحددة، ' + S.limit + ' كيلومتر في الساعة', 30000);
+    // الوقود
+    const pct = fuelPct(), range = live.canRange != null ? live.canRange : pct / 100 * S.tank / (S.cons / 100);
+    if (range <= S.lowRange && !fuelWarned) { fuelWarned = true; if (enabled('fuel')) say('الوقود منخفض، المسافة المتبقية ' + Math.round(range) + ' كيلومتر'); }
+    if (range > S.lowRange + 15) fuelWarned = false;
+    // الحرارة
+    alertIf('heat', live.coolant != null && live.coolant >= 110, 'تحذير، حرارة المحرك مرتفعة', 60000);
+  }
+  setInterval(checkAlerts, 1000);
+  function renderAlertList() {
+    const box = $('alertList'); box.innerHTML = '';
+    [...SYS_ALERTS.map(a => ({ ...a, sys: true })), ...CAR_ALERTS].forEach(a => {
+      const row = document.createElement('label'); row.className = 'check';
+      const linked = a.sys || !!(S.canMap || {})[a.id];
+      row.innerHTML = `<input type="checkbox"> <span></span><span class="grow"></span><small class="${linked ? 'ok' : 'off'}">${a.sys ? 'يعمل' : linked ? 'مربوط ✔' : 'غير مربوط'}</small>`;
+      row.children[1].textContent = a.name;
+      const cb = row.querySelector('input');
+      cb.checked = enabled(a.id);
+      cb.onchange = () => { S.alertsOff = S.alertsOff || {}; if (cb.checked) delete S.alertsOff[a.id]; else S.alertsOff[a.id] = true; save(); };
+      box.appendChild(row);
+    });
+    if (NATIVE && Android.ttsStatus) {
+      const t = JSON.parse(Android.ttsStatus());
+      $('ttsState').textContent = !t.ready ? 'جاري تجهيز محرك النطق…' : t.arabic ? '✔ النطق العربي جاهز (' + (t.engine || '') + ')' : '⚠ محرك النطق لا يدعم العربية — ثبّت «Google Text-to-Speech» واختر العربية من إعدادات النطق';
+    } else $('ttsState').textContent = 'speechSynthesis' in window ? 'النطق من المتصفح' : 'المتصفح لا يدعم النطق';
+  }
+  $('btnVoiceTest').onclick = () => { const o = S.voice; S.voice = true; say('مرحباً، باب الراكب الأمامي مفتوح'); S.voice = o; setTimeout(renderAlertList, 1500); };
+  if ($('btnTtsSet')) $('btnTtsSet').onclick = () => Android.openTtsSettings && Android.openTtsSettings();
+  document.querySelector('.tab[data-tab="alerts"]').addEventListener('click', renderAlertList);
+
   /* ---------- الخلفيات ---------- */
   const BG_TARGETS = [['speed', 'خلفية العداد', '.speed-card'], ['fuel', 'الخلفية الوسطى', '.fuel-card'], ['apps', 'خلفية التطبيقات', '.apps-card'], ['page', 'خلفية الشاشة كاملة', '#app']];
   const BG_PRESETS = {
@@ -664,6 +741,7 @@
     if (b.length < m.n) return null;
     let x = 0;
     (m.le ? b.slice().reverse() : b).forEach(y => { x = x * 256 + (m.n > 1 ? (y & 255) : y); });
+    if (m.bit != null) { x = (x >> m.bit) & 1; return m.inv ? 1 - x : x; }
     x = x / m.scale;
     return m.mile ? x * 1.609 : x;
   }

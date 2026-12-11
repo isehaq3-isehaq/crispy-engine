@@ -150,7 +150,11 @@ object RemoteDiag {
                 ui            حالة الواجهة (الإعدادات والرحلة والربط)
                 map <اسم> <json>   ربط قيمة: map range {"k":"7:300","i":1,"n":1,"scale":1,"mile":true}
                 unmap <اسم>    إلغاء ربط
+                say <نص>       نطق نص على الشاشة (تجربة الصوت)
+                voice          حالة محرك النطق
             """.trimIndent()
+            "say" -> { Speaker.init(ctx); Speaker.say(cmd.removePrefix(parts[0]).trim()); "تم النطق" }
+            "voice" -> Speaker.status()
             "status" -> status(ctx).removePrefix("```json\n").removeSuffix("\n```")
             "can" -> canText(parts.getOrNull(1) ?: "")
             "get" -> FytCan.get(parts.getOrNull(1) ?: "") ?: "لا توجد قيمة"
@@ -165,6 +169,8 @@ object RemoteDiag {
                     val j = JSONObject(parts.getOrNull(2) ?: return "اكتب json")
                     val clean = JSONObject().put("k", j.getString("k")).put("i", j.optInt("i", 0)).put("n", j.optInt("n", 1))
                         .put("scale", j.optDouble("scale", 1.0)).put("le", j.optBoolean("le", false)).put("mile", j.optBoolean("mile", false))
+                    if (j.has("bit")) clean.put("bit", j.getInt("bit"))
+                    if (j.optBoolean("inv", false)) clean.put("inv", true)
                     if (!clean.getString("k").matches(Regex("\\d+:\\d+"))) return "كود غير صالح"
                     clean.toString()
                 } else "null"

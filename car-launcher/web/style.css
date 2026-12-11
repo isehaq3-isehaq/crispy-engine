@@ -233,3 +233,8 @@ body.sport .rpm-corner b{font-size:28px;font-weight:900}
 .bg-editor{display:flex;flex-direction:column;gap:8px}
 .bg-editor select{width:150px !important}
 .bg-editor .btn{flex:0 0 auto;padding:8px 12px}
+
+.alert-list{display:flex;flex-direction:column;gap:6px}
+.alert-list label{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.alert-list small.ok{color:var(--ok)}
+.alert-list small.off{color:var(--tx3)}

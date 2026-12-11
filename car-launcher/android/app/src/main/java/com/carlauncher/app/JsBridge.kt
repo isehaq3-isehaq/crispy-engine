@@ -120,6 +120,11 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun reportUi(json: String) { RemoteDiag.uiState = json.take(20000) }
     @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }
 
+    /** التنبيهات الصوتية */
+    @JavascriptInterface fun speak(text: String) { Speaker.init(act); Speaker.say(text) }
+    @JavascriptInterface fun ttsStatus(): String { Speaker.init(act); return Speaker.status() }
+    @JavascriptInterface fun openTtsSettings() = open("com.android.settings.TTS_SETTINGS")
+
     @JavascriptInterface fun savedObd(): String = DriveService.prefs(act).getString("obd", "") ?: ""
     @JavascriptInterface fun obdConnect(address: String) { DriveService.obdConnect(act, address) }
     @JavascriptInterface fun obdDisconnect() { DriveService.obdDisconnect(act) }
