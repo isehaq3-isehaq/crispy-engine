@@ -129,6 +129,18 @@
         <path id="arcLimit" class="arc-limit" d=""/>
         <path id="arcRed" class="arc-red" d=""/>
       </svg>
+      <svg class="sgauge" id="sGauge" viewBox="0 0 300 300" aria-hidden="true">
+        <defs>
+          <filter id="sGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <path id="sRim" class="s-rim" d="" filter="url(#sGlow)"/>
+        <g id="sSegs"></g>
+        <g id="sNums"></g>
+        <text class="s-x1000" x="252" y="236">RPM<tspan x="252" dy="11">×1000</tspan></text>
+      </svg>
       <div class="speed-center">
         <div class="speed-num" id="speed">0</div>
         <div class="speed-unit">كم/س</div>
@@ -278,6 +290,7 @@
         <select id="sStyle">
           <option value="classic">كلاسيك</option>
           <option value="sport">رياضي</option>
+          <option value="super">سوبر كار</option>
         </select>
       </label>
       <label>السمة

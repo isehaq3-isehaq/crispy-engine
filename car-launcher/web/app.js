@@ -50,10 +50,40 @@
     const ld = A0 + SWEEP * Math.min(S.limit, max) / max;
     $('arcLimit').setAttribute('d', arc(ld - 1, ld + 1, R + 13));
     $('arcRed').setAttribute('d', arc(A0 + SWEEP * 0.8, A0 + SWEEP, R + 13));
-    buildRose();
+    buildRose(); buildSuper();
     $('limitView').textContent = S.limit;
   }
+  // نمط «سوبر كار»: قوس دوران المحرك من مقاطع مضيئة
+  const SC = [150, 168], SR1 = 106, SR2 = 130, SA0 = 158, SSW = 224, SN = 36, SMAX = 7000, SRED = 6000;
+  const spt = (deg, r) => { const a = deg * Math.PI / 180; return [SC[0] + r * Math.cos(a), SC[1] + r * Math.sin(a)]; };
+  let sSegs = [], sLit = -1;
+  function buildSuper() {
+    const g = $('sSegs'); g.innerHTML = ''; $('sNums').innerHTML = '';
+    const step = SSW / SN;
+    for (let i = 0; i < SN; i++) {
+      const a1 = SA0 + i * step + 0.9, a2 = SA0 + (i + 1) * step - 0.9;
+      const ro = SR2 - (i % 5 === 0 ? 0 : 3);
+      const p = [spt(a1, SR1), spt(a1, ro), spt(a2, ro), spt(a2, SR1)].map(q => q.map(n => n.toFixed(1)).join(' '));
+      const red = (i + 1) / SN * SMAX > SRED;
+      g.insertAdjacentHTML('beforeend', `<path class="s-seg${red ? ' red' : ''}" d="M${p.join(' L')}Z"/>`);
+    }
+    sSegs = [...g.children]; sLit = -1;
+    for (let k = 0; k <= SMAX / 1000; k++) {
+      const [x, y] = spt(SA0 + SSW * k * 1000 / SMAX, SR1 - 17);
+      $('sNums').insertAdjacentHTML('beforeend', `<text class="${k * 1000 >= SRED ? 'red' : ''}" x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}">${k}</text>`);
+    }
+    const [x1, y1] = spt(SA0, SR2 + 6), [x2, y2] = spt(SA0 + SSW, SR2 + 6);
+    $('sRim').setAttribute('d', `M${x1} ${y1} A${SR2 + 6} ${SR2 + 6} 0 1 1 ${x2} ${y2}`);
+  }
+  function drawSuper(v) {
+    if (S.style !== 'super' || !sSegs.length) return;
+    const f = live.rpm != null ? live.rpm / SMAX : v / +S.gaugeMax;
+    const n = Math.round(Math.max(0, Math.min(1, f)) * SN);
+    if (n === sLit) return; sLit = n;
+    sSegs.forEach((el, i) => el.classList.toggle('on', i < n));
+  }
   function drawSpeed(v) {
+    drawSuper(v);
     const max = +S.gaugeMax;
     $('arcVal').setAttribute('d', arc(A0, A0 + SWEEP * Math.min(v, max) / max));
     $('speed').textContent = Math.round(v);
@@ -83,7 +113,8 @@
     document.body.className = document.body.className.replace(/accent-\w+/g, '').trim();
     if (S.accent !== 'teal') document.body.classList.add('accent-' + S.accent);
     setMapTheme(light);
-    document.body.classList.toggle('sport', S.style === 'sport');
+    document.body.classList.toggle('sport', S.style === 'sport' || S.style === 'super');
+    document.body.classList.toggle('super', S.style === 'super');
   }
 
   /* ---------- الوقود والمدى ---------- */
@@ -115,6 +146,7 @@
     $('max').textContent = Math.round(T.max);
     $('coolant').textContent = live.coolant ?? '—';
     if (live.rpm != null) { $('rpmWrap').hidden = false; $('rpm').textContent = Math.round(live.rpm); }
+    drawSuper(live.speed);
     $('heading').textContent = live.heading == null ? '—' : dirName(live.heading);
     $('alt').textContent = live.alt == null ? '—' : Math.round(live.alt) + 'م';
     $('speedSrc').textContent = live.src;

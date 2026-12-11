@@ -358,3 +358,33 @@ body.sport .speed-num{font-size:62px}
 .img-tile i{position:absolute;top:4px;left:4px;font-style:normal;font-size:11px;background:var(--accent);color:#fff;border-radius:6px;padding:1px 5px}
 .img-tile.busy{opacity:.5}
 .muted{opacity:.7;font-size:14px;font-weight:400}
+
+/* ===== نمط «سوبر كار» ===== */
+.sgauge{display:none}
+body.super .gauge{display:none}
+body.super .sgauge{display:block;position:absolute;inset:0;width:100%;height:100%}
+body.super .rpm-corner{display:none}
+body.super .speed-card{
+  background:
+    radial-gradient(ellipse at 50% 38%,rgba(255,120,20,.10),transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.2'/%3E%3C/svg%3E") 0 0/38px 66px,
+    linear-gradient(180deg,#1a1d24,#0b0c10);
+  border-color:#3a2a1a}
+.s-seg{fill:#2a2e36;stroke:#4a505c;stroke-width:.6;transition:fill .12s}
+.s-seg.on{fill:#ff8a00;stroke:#ffb347;filter:drop-shadow(0 0 4px rgba(255,138,0,.8))}
+.s-seg.red{fill:#3a1616;stroke:#6a2222}
+.s-seg.red.on{fill:#ff2a1a;stroke:#ff7a6a;filter:drop-shadow(0 0 5px rgba(255,40,20,.9))}
+.s-rim{fill:none;stroke:#ff8a00;stroke-width:3;stroke-linecap:round}
+#sNums text{font:italic 900 21px system-ui,sans-serif;fill:#11131a;stroke:#ff9a1f;stroke-width:1.6;paint-order:stroke;text-anchor:middle}
+#sNums text.red{stroke:#ff3a2a}
+.s-x1000{font:700 8px system-ui,sans-serif;fill:#ff9a1f;text-anchor:middle}
+body.super .speed-num{font-style:italic;font-weight:900;color:transparent !important;-webkit-text-stroke:2.5px #ff8a00;
+  text-shadow:0 0 14px rgba(255,138,0,.55) !important;letter-spacing:-2px}
+body.super .speed-num.over{-webkit-text-stroke-color:#ff2a1a;text-shadow:0 0 16px rgba(255,40,20,.7) !important}
+body.super .speed-unit{color:#ff9a1f;font-style:italic;font-weight:700}
+body.super .ring{stroke:#ff8a00;stroke-opacity:.55}
+body.super .speed-foot b,body.super .speed-foot span{color:#ffb14a}
+body.super .speed-center{top:92px}
+body.super .speed-num{font-size:56px !important}
+body.super .speed-unit{font-size:13px;margin-top:-2px}
+.sgauge{direction:ltr}
