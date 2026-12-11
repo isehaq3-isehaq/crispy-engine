@@ -27,6 +27,7 @@ class ObdClient(private val adapter: BluetoothAdapter) {
     private lateinit var output: OutputStream
     private val unsupported = HashSet<String>()
     private var toyotaFuel = true
+    private var toyotaLogged = false
 
     fun start(addr: String) {
         if (running && addr == address) return
@@ -132,6 +133,7 @@ class ObdClient(private val adapter: BluetoothAdapter) {
         if (r.contains("UNABLE") || r.contains("ERROR")) throw Exception("السيارة لم ترد — تأكد أن المحرك يعمل")
         unsupported.clear()
         toyotaFuel = true
+        toyotaLogged = false
         Car.fuelUnsupported = false
     }
 
@@ -156,21 +158,31 @@ class ObdClient(private val adapter: BluetoothAdapter) {
         return b
     }
 
-    /** نسبة الوقود الخاصة بتويوتا (عدّاد الطبلون: العنوان 7C0، الأمر 2129، القيمة A/2 لتر) */
+    /**
+     * مستوى الوقود الخاص بتويوتا من عدّاد الطبلون:
+     * الطلب على العنوان 7C0 والرد من 7C8، الأمر 21 29، القيمة A/2 = لترات.
+     */
     private fun toyotaFuelLiters(): Double? {
-        try {
-            cmd("ATSH7C0")
-            val r = cmd("2129", 3000)
-            cmd("ATSH7DF")
+        for (attempt in 1..3) {
+            var r = ""
+            try {
+                cmd("ATSH7C0")
+                cmd("ATCRA7C8")
+                r = cmd("2129", 3000)
+            } finally {
+                try { cmd("ATCRA"); cmd("ATSH7DF") } catch (_: Exception) {}
+            }
             val hex = r.uppercase().replace(Regex("[^0-9A-F]"), "")
             val i = hex.indexOf("6129")
-            if (i >= 0 && i + 6 <= hex.length) return hex.substring(i + 4, i + 6).toInt(16) / 2.0
-            toyotaFuel = false
-            Car.log("قراءة وقود تويوتا غير متاحة")
-        } catch (e: Exception) {
-            try { cmd("ATSH7DF") } catch (_: Exception) {}
-            throw e
+            if (i >= 0 && i + 6 <= hex.length) {
+                val liters = hex.substring(i + 4, i + 6).toInt(16) / 2.0
+                if (!toyotaLogged) { Car.log("وقود تويوتا ✔ ${liters} لتر"); toyotaLogged = true }
+                return liters
+            }
+            Car.log("وقود تويوتا (محاولة $attempt): ${r.replace(Regex("\\s+"), " ").ifEmpty { "لا رد" }}")
         }
+        toyotaFuel = false
+        Car.log("قراءة وقود تويوتا غير متاحة — سيستمر الحساب التقديري")
         return null
     }
 

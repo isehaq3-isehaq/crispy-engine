@@ -129,7 +129,7 @@ input[type=range]{width:100%;accent-color:var(--ac);height:36px}
 @keyframes pulse{50%{opacity:.35}}
 
 /* شاشات أصغر/أكبر: تحجيم متناسب */
-@media (max-width:1000px),(max-height:580px){ .grid{grid-template-columns:330px 1fr 220px} .gauge{width:300px;height:300px} .gauge-wrap{width:300px;height:300px} .speed-center{top:84px} .car-wrap{top:196px;width:150px} .speed-num{font-size:88px} .range{font-size:60px} }
+@media (max-width:1000px),(max-height:580px){ .grid{grid-template-columns:330px 1fr 220px} .gauge{width:300px;height:300px} .gauge-wrap{width:300px;height:300px} .speed-center{top:92px} .car-wrap{top:228px;width:128px} .speed-num{font-size:68px} .range{font-size:60px} .speed-foot{margin-top:14px} .app{height:86px} .app .ic{width:42px;height:42px;font-size:24px} .apps{gap:8px} }
 
 /* السيارة — منظر علوي */
 .car-wrap{position:absolute;left:50%;top:244px;width:150px;transform:translateX(-50%);pointer-events:none}
