@@ -77,13 +77,15 @@
 
     <!-- الملاحة -->
     <section class="card nav-card" id="navCard">
-      <div id="map" class="map" dir="ltr"></div>
+      <div class="map-rot" id="mapRot"><div id="map" class="map" dir="ltr"></div></div>
+      <div class="map-attr" id="mapAttr"></div>
       <div class="map-msg" id="mapMsg">جاري تحديد الموقع…</div>
       <div class="map-btns">
         <button class="map-btn" id="btnZoomIn" aria-label="تكبير">+</button>
         <button class="map-btn" id="btnZoomOut" aria-label="تصغير">−</button>
         <button class="map-btn" id="btnRecenter" aria-label="موقعي">⌖</button>
         <button class="map-btn" id="btnMapType" aria-label="نوع الخريطة">🗺</button>
+        <button class="map-btn" id="btnHeadUp" aria-label="اتجاه الخريطة">⬆</button>
       </div>
       <!-- البحث عن وجهة -->
       <div class="nav-search" id="navSearch">

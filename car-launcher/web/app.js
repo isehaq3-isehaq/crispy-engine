@@ -521,6 +521,7 @@
       }
     }
     $('carWrap').classList.toggle('nohead', live.heading == null);
+    mapRotate(roseDeg);
     $('car').classList.toggle('brake', Date.now() < brakeUntil || (live.speed < 2 && live.gpsOk));
     requestAnimationFrame(frame);
   }
@@ -572,6 +573,7 @@
     if (labels) { map.removeLayer(labels); labels = null; }
     tiles = L.tileLayer(sat ? SAT : STREET, { maxZoom: 19, maxNativeZoom: sat ? 18 : 19, attribution: sat ? 'Esri, Maxar, Earthstar' : '© OpenStreetMap contributors' }).addTo(map);
     tiles._kind = want;
+    $('mapAttr').textContent = sat ? 'Esri, Maxar, Earthstar' : '© OpenStreetMap';
     if (sat) labels = L.tileLayer(SAT_LBL, { maxZoom: 19, maxNativeZoom: 18, opacity: .9 }).addTo(map);
     tiles.on('tileload', () => { if (!tileOk) { tileOk = true; mapMsg(); } });
     tiles.on('tileerror', () => { if (!tileOk) mapMsg('الخريطة تحتاج إنترنت'); });
@@ -580,24 +582,58 @@
   function initMap() {
     if (!window.L) { mapMsg('تعذر تحميل الخريطة'); return; }
     let last = null; try { last = JSON.parse(localStorage.getItem('lastPos')); } catch (e) {} if (!last || last.lat == null) last = null;
-    map = L.map('map', { zoomControl: false, attributionControl: true, zoomSnap: 0.5 }).setView(last ? [last.lat, last.lon] : [23.59, 58.41], last ? 16 : 11);
-    map.attributionControl.setPrefix(false);
+    sizeMapRot();
+    map = L.map('map', { zoomControl: false, attributionControl: false, zoomSnap: 0.5 }).setView(last ? [last.lat, last.lon] : [23.59, 58.41], last ? 16 : 11);
     setMapTheme(document.body.classList.contains('light'));
     carMk = L.marker(last ? [last.lat, last.lon] : [0, 0], { icon: L.divIcon({ className: 'car-dot', html: '<i></i>', iconSize: [36, 36], iconAnchor: [18, 18] }), interactive: false });
     if (last) carMk.addTo(map);
     map.on('dragstart', () => { follow = false; followAt = Date.now(); });
+    window.addEventListener('resize', () => { sizeMapRot(); map.invalidateSize(); });
     if (!last) mapMsg('جاري تحديد الموقع…');
     setTimeout(() => map.invalidateSize(), 300);
   }
+  // الخريطة تدور مع اتجاه السير (السهم دائماً للأعلى): الحاوية أكبر من البطاقة (بطول القطر) وتُدار بـ CSS
+  let mapRotDeg = 0;
+  function sizeMapRot() {
+    const c = $('navCard').getBoundingClientRect(), d = Math.ceil(Math.hypot(c.width, c.height)) + 4;
+    Object.assign($('mapRot').style, { width: d + 'px', height: d + 'px', left: (c.width - d) / 2 + 'px', top: (c.height - d) / 2 + 'px' });
+  }
+  const headUp = () => S.headUp !== false && follow;
+  // مركز الخريطة أمام السيارة قليلاً لتظهر الطريق أمامك والسيارة في الثلث السفلي
+  function aheadOf(ll) {
+    if (!headUp() || live.heading == null) return ll;
+    const h = live.heading * Math.PI / 180, d = $('navCard').clientHeight * 0.22;
+    const pt = map.project(ll).add([Math.sin(h) * d, -Math.cos(h) * d]);
+    return map.unproject(pt);
+  }
+  function mapRotate(deg) {
+    if (!map) return;
+    const target = headUp() ? -deg : 0;
+    const diff = ((target - mapRotDeg) % 360 + 540) % 360 - 180;
+    if (Math.abs(diff) > 0.05) {
+      mapRotDeg = headUp() && Math.abs(diff) < 20 ? target : mapRotDeg + diff * 0.12; // انتقال ناعم عند التبديل
+      $('mapRot').style.transform = `rotate(${mapRotDeg.toFixed(2)}deg)`;
+    }
+    // السهم يشير لاتجاه السير الحقيقي داخل الخريطة؛ مع دورانها يظهر للأعلى
+    const el = carMk && carMk.getElement(); if (el) el.firstChild.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  }
+  // تحويل نقطة لمس على الخريطة المُدارة إلى إحداثيات
+  function touchLatLng(x, y) {
+    const r = $('navCard').getBoundingClientRect(), a = -mapRotDeg * Math.PI / 180;
+    const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+    const sz = map.getSize();
+    return map.containerPointToLatLng([sz.x / 2 + dx * Math.cos(a) - dy * Math.sin(a), sz.y / 2 + dx * Math.sin(a) + dy * Math.cos(a)]);
+  }
+  $('btnHeadUp').onclick = () => { S.headUp = S.headUp === false; save(); $('btnHeadUp').textContent = S.headUp === false ? 'N' : '⬆'; follow = true; };
+  $('btnHeadUp').textContent = S.headUp === false ? 'N' : '⬆';
   let lastPosSave = 0;
   function updateMap() {
     if (!map || live.lat == null) return;
     const ll = [live.lat, live.lon];
     if (!map.hasLayer(carMk)) { carMk.addTo(map); map.setView(ll, 16); if (tileOk) mapMsg(); else if ($('mapMsg').textContent.startsWith('جاري')) mapMsg(); }
     carMk.setLatLng(ll);
-    const el = carMk.getElement(); if (el) el.firstChild.style.transform = `rotate(${live.heading || 0}deg)`;
     if (!follow && Date.now() - followAt > 15000) follow = true;
-    if (follow) map.panTo(ll, { animate: true, duration: 0.6 });
+    if (follow) map.panTo(aheadOf(ll), { animate: true, duration: 0.6 });
     navTick();
     if (Date.now() - lastPosSave > 60000) { lastPosSave = Date.now(); localStorage.setItem('lastPos', JSON.stringify({ lat: live.lat, lon: live.lon })); }
   }
@@ -750,9 +786,12 @@
   $('navQ').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => search($('navQ').value), 900); });
   $('navQ').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(searchT); search($('navQ').value); } });
   $('navQ').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('navQ')) $('navResults').hidden = true; }, 300));
-  if (map) map.on('contextmenu', e => {
-    if (confirm('الملاحة إلى هذا المكان؟')) startNav({ lat: e.latlng.lat, lon: e.latlng.lng, name: 'النقطة المحددة' });
-  });
+  $('map').addEventListener('contextmenu', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (!map) return;
+    const ll = touchLatLng(e.clientX, e.clientY);
+    if (confirm('الملاحة إلى هذا المكان؟')) startNav({ lat: ll.lat, lon: ll.lng, name: 'النقطة المحددة' });
+  }, true);
 
   /* ---------- التنبيهات الصوتية ---------- */
   // تنبيهات من السيارة (تحتاج ربط كود CAN بنفس الاسم) — moving: فقط أثناء الحركة
