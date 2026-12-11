@@ -120,6 +120,12 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun reportUi(json: String) { RemoteDiag.uiState = json.take(20000) }
     @JavascriptInterface fun listImages(): String = ImagePicker.list(act)
     @JavascriptInterface fun loadImage(path: String, max: Int): String = try { ImagePicker.load(path, max.coerceIn(64, 1920)) } catch (_: Throwable) { "" }
+    @JavascriptInterface fun autostart(): Boolean = DriveService.prefs(act).getBoolean("autostart", true)
+    @JavascriptInterface fun setAutostart(on: Boolean) { DriveService.prefs(act).edit().putBoolean("autostart", on).apply() }
+    @JavascriptInterface fun isDefaultHome(): Boolean {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return act.packageManager.resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == act.packageName
+    }
     @JavascriptInterface fun econ(): String = Econ.json()
     @JavascriptInterface fun econReset() = Econ.reset()
     @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }

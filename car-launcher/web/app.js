@@ -334,6 +334,7 @@
   function openSettings() {
     snapshot = JSON.stringify(S);
     for (const [id, k] of Object.entries(fields)) { const el = $(id); el.type === 'checkbox' ? el.checked = S[k] : el.value = S[k]; }
+    if (NATIVE && Android.autostart) { $('sAuto').checked = Android.autostart(); $('homeHint').hidden = !Android.isDefaultHome || Android.isDefaultHome(); }
     renderAppsEditor();
     if (NATIVE) { fillAppPicker(); fillObdDevices(); btDiag(); }
     $('settings').showModal();
@@ -1011,6 +1012,8 @@
     };
     setTimeout(next, 50);
   }
+  if ($('sAuto')) $('sAuto').onchange = () => NATIVE && Android.setAutostart && Android.setAutostart($('sAuto').checked);
+  if ($('btnHomeSet')) $('btnHomeSet').onclick = () => NATIVE && Android.openHomeSettings();
   $('imgOther').onclick = () => { $('imgDlg').close(); pickBgFile(imgFor); };
   function pickBgFile(k) {
     const inp = document.createElement('input');

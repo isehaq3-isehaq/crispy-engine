@@ -131,6 +131,10 @@
       </svg>
       <svg class="sgauge" id="sGauge" viewBox="0 0 300 300" aria-hidden="true">
         <defs>
+          <linearGradient id="sRimG" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ff7300"/><stop offset=".42" stop-color="#ffc61a"/>
+            <stop offset=".72" stop-color="#ff9d00"/><stop offset=".86" stop-color="#ff4a12"/><stop offset="1" stop-color="#ff1e1e"/>
+          </linearGradient>
           <filter id="sGlow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="3" result="b"/>
             <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
@@ -327,6 +331,8 @@
         </select>
       </label>
       <label class="check"><input type="checkbox" id="sWake"> إبقاء الشاشة مضاءة</label>
+      <label class="check native-only"><input type="checkbox" id="sAuto"> فتح اللانشر تلقائياً عند تشغيل السيارة</label>
+      <div class="native-only muted" id="homeHint" hidden>للفتح الأكيد: اجعل اللانشر هو الشاشة الرئيسية الافتراضية <button type="button" class="btn ghost" id="btnHomeSet">تعيين كشاشة رئيسية</button></div>
       <button type="button" class="btn ghost native-only" id="btnHome">⌂ تعيين اللانشر كشاشة رئيسية للجهاز</button>
       <label class="check"><input type="checkbox" id="sDemo"> وضع تجريبي (محاكاة القيادة)</label>
       <h3 class="sub">🎨 الخلفيات</h3>

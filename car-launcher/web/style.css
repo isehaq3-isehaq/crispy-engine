@@ -359,32 +359,40 @@ body.sport .speed-num{font-size:62px}
 .img-tile.busy{opacity:.5}
 .muted{opacity:.7;font-size:14px;font-weight:400}
 
-/* ===== نمط «سوبر كار» ===== */
-.sgauge{display:none}
+/* ===== نمط «سوبر كار» (ألوان مستوحاة من العدادات الرقمية للسيارات الرياضية) ===== */
+.sgauge{display:none;direction:ltr}
 body.super .gauge{display:none}
 body.super .sgauge{display:block;position:absolute;inset:0;width:100%;height:100%}
 body.super .rpm-corner{display:none}
-body.super .speed-card{
+body.super{--ac:#ff9500;--ac2:#e07800}
+body.super:not(.light){--bg:#0c1016;--bg2:#141a22;--card:#1a212b;--card2:#141a22;--line:#3a4553;--tx:#f3f5f8;--tx2:#a3afbe;--tx3:#6b7787}
+body.super #app{background:radial-gradient(900px 420px at 30% -20%,rgba(255,170,30,.10),transparent 60%),linear-gradient(180deg,#121820,#07090d)}
+body.super .card{
   background:
-    radial-gradient(ellipse at 50% 38%,rgba(255,120,20,.10),transparent 60%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.2'/%3E%3C/svg%3E") 0 0/38px 66px,
-    linear-gradient(180deg,#1a1d24,#0b0c10);
-  border-color:#3a2a1a}
-.s-seg{fill:#2a2e36;stroke:#4a505c;stroke-width:.6;transition:fill .12s}
-.s-seg.on{fill:#ff8a00;stroke:#ffb347;filter:drop-shadow(0 0 4px rgba(255,138,0,.8))}
-.s-seg.red{fill:#3a1616;stroke:#6a2222}
-.s-seg.red.on{fill:#ff2a1a;stroke:#ff7a6a;filter:drop-shadow(0 0 5px rgba(255,40,20,.9))}
-.s-rim{fill:none;stroke:#ff8a00;stroke-width:3;stroke-linecap:round}
-#sNums text{font:italic 900 21px system-ui,sans-serif;fill:#11131a;stroke:#ff9a1f;stroke-width:1.6;paint-order:stroke;text-anchor:middle}
-#sNums text.red{stroke:#ff3a2a}
-.s-x1000{font:700 8px system-ui,sans-serif;fill:#ff9a1f;text-anchor:middle}
-body.super .speed-num{font-style:italic;font-weight:900;color:transparent !important;-webkit-text-stroke:2.5px #ff8a00;
-  text-shadow:0 0 14px rgba(255,138,0,.55) !important;letter-spacing:-2px}
-body.super .speed-num.over{-webkit-text-stroke-color:#ff2a1a;text-shadow:0 0 16px rgba(255,40,20,.7) !important}
-body.super .speed-unit{color:#ff9a1f;font-style:italic;font-weight:700}
-body.super .ring{stroke:#ff8a00;stroke-opacity:.55}
-body.super .speed-foot b,body.super .speed-foot span{color:#ffb14a}
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23b8c6d8' stroke-opacity='.13' stroke-width='1.3'/%3E%3C/svg%3E") 0 0/40px 69px,
+    linear-gradient(180deg,#222a35 0%,#161c25 55%,#2a3442 100%)}
+body.super .card::before{background:linear-gradient(270deg,#ffc21a,#ff7a00 50%,transparent)}
+body.super .card::after{background:linear-gradient(90deg,#ff7a00,transparent)}
+body.super .speed-card{background:
+    radial-gradient(ellipse at 50% 36%,rgba(255,150,0,.12),transparent 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23b8c6d8' stroke-opacity='.16' stroke-width='1.3'/%3E%3C/svg%3E") 0 0/40px 69px,
+    linear-gradient(180deg,#1d242e 0%,#141921 50%,#3a4656 100%)}
+.s-seg{fill:#252c37;stroke:#5c6573;stroke-width:.7;transition:fill .12s}
+.s-seg.on{fill:#ff9a00;stroke:#ffd36a;filter:drop-shadow(0 0 4px rgba(255,170,0,.85))}
+.s-seg.red{fill:#b31212;stroke:#ff5a4a;filter:drop-shadow(0 0 3px rgba(255,30,20,.6))}
+.s-seg.red.on{fill:#ff2a1a;stroke:#ffb0a0;filter:drop-shadow(0 0 6px rgba(255,40,20,1))}
+.s-rim{fill:none;stroke:url(#sRimG);stroke-width:3.2;stroke-linecap:round}
+#sNums text{font:italic 900 22px system-ui,sans-serif;fill:#151a22;stroke:#ffb81f;stroke-width:1.7;paint-order:stroke;text-anchor:middle}
+#sNums text.red{stroke:#ff2e22;fill:#2a0c0c}
+.s-x1000{font:700 8px system-ui,sans-serif;fill:#e9edf2;text-anchor:middle}
 body.super .speed-center{top:92px}
-body.super .speed-num{font-size:56px !important}
-body.super .speed-unit{font-size:13px;margin-top:-2px}
-.sgauge{direction:ltr}
+body.super .speed-num{font-size:58px !important;font-style:italic;font-weight:900;color:#1a1208 !important;-webkit-text-stroke:2.6px #ff8c00;
+  text-shadow:0 0 6px rgba(255,200,40,.9),0 0 18px rgba(255,140,0,.6) !important;letter-spacing:-2px}
+body.super .speed-num.over{-webkit-text-stroke-color:#ff2a1a;text-shadow:0 0 8px rgba(255,80,60,.9),0 0 18px rgba(255,30,20,.7) !important}
+body.super .speed-unit{color:#e9edf2;font-style:italic;font-weight:700;font-size:13px;margin-top:-2px}
+body.super .ring{stroke:#ffb000;stroke-opacity:.6}
+body.super .pointer{fill:#ffb000}
+body.super .speed-foot b,body.super .range,body.super .stat b,body.super .clock{color:#fff}
+body.super .speed-foot span,body.super .lbl,body.super .day{color:#ffae2a}
+body.super .range{-webkit-text-stroke:1.5px #ff9500;color:#1a1208;text-shadow:0 0 12px rgba(255,150,0,.5)}
+body.super .speed-src{color:#ffae2a;border-color:#ff9500}

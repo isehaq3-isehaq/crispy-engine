@@ -8,7 +8,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -74,6 +76,42 @@ class DriveService : Service(), LocationListener {
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "لانشر السيارة", NotificationManager.IMPORTANCE_MIN))
         }
+        registerWake()
+    }
+
+    // ===== فتح اللانشر تلقائياً عند تشغيل السيارة =====
+    // شاشات FYT لا تُعيد التشغيل عند إطفاء السيارة بل تنام، فلا يصل BOOT_COMPLETED.
+    // لذلك نلتقط إشارات الاستيقاظ (تشغيل الشاشة + إشارات ACC الخاصة بالشاشات الصينية).
+    private var screenOffAt = 0L
+    private var lastLaunch = 0L
+    private val wakeRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val a = i.action ?: return
+            Car.log("حدث النظام: $a")
+            if (a == Intent.ACTION_SCREEN_OFF || a.contains("ACCOFF", true) || a.contains("acc_off", true) || a.contains("SLEEP", true)) {
+                screenOffAt = System.currentTimeMillis(); return
+            }
+            val now = System.currentTimeMillis()
+            val wasAsleep = screenOffAt > 0 && now - screenOffAt > 15000
+            val accOn = a.contains("ACCON", true) || a.contains("acc_on", true) || a.contains("POWERON", true) || a.contains("WAKE", true)
+            if (!(accOn || wasAsleep) || now - lastLaunch < 20000) return
+            if (!prefs(c).getBoolean("autostart", true)) return
+            lastLaunch = now; screenOffAt = 0
+            try {
+                c.startActivity(Intent(c, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+            } catch (_: Exception) {}
+        }
+    }
+    private fun registerWake() {
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
+            listOf("com.fyt.boot.ACCON", "com.fyt.boot.ACCOFF", "com.syu.acc.on", "com.syu.acc.off",
+                "com.microntek.bootcheck", "com.ts.main.ACC_ON", "com.ts.main.ACC_OFF",
+                "autochips.intent.action.QB_POWERON", "autochips.intent.action.QB_POWEROFF",
+                "android.intent.action.QUICKBOOT_POWERON", "com.android.action.ACC_ON", "com.android.action.ACC_OFF").forEach { addAction(it) }
+        }
+        try { registerReceiver(wakeRx, f) } catch (_: Exception) {}
     }
 
     @Suppress("DEPRECATION")
@@ -162,6 +200,7 @@ class DriveService : Service(), LocationListener {
     override fun onProviderDisabled(provider: String) { Car.log("GPS مطفأ") }
 
     override fun onDestroy() {
+        try { unregisterReceiver(wakeRx) } catch (_: Exception) {}
         try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(this) } catch (_: Exception) {}
         gpsOn = false
         super.onDestroy()

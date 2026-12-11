@@ -70,6 +70,9 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.fyt.boot.ACCON" />
+                <action android:name="com.syu.acc.on" />
+                <action android:name="autochips.intent.action.QB_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
