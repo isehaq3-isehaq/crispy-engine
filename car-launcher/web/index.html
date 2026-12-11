@@ -69,7 +69,7 @@
       </div>
 
       <div class="fuel-actions">
-        <button class="btn" id="btnRefuel">⛽ تعبئة كاملة</button>
+        <button class="btn" id="btnRefuel" hidden>⛽ تعبئة كاملة</button>
         <button class="btn ghost" id="btnFuelSet">تعديل الوقود</button>
         <button class="btn ghost" id="btnTripReset">تصفير الرحلة</button>
       </div>
@@ -83,11 +83,23 @@
         <button class="map-btn" id="btnZoomIn" aria-label="تكبير">+</button>
         <button class="map-btn" id="btnZoomOut" aria-label="تصغير">−</button>
         <button class="map-btn" id="btnRecenter" aria-label="موقعي">⌖</button>
+        <button class="map-btn" id="btnMapType" aria-label="نوع الخريطة">🗺</button>
+      </div>
+      <!-- البحث عن وجهة -->
+      <div class="nav-search" id="navSearch">
+        <input type="search" id="navQ" placeholder="🔍 إلى أين؟ (أو اضغط مطوّلاً على الخريطة)" autocomplete="off" enterkeyhint="search">
+        <div class="nav-results" id="navResults" hidden></div>
+      </div>
+      <!-- إرشاد المنعطف القادم -->
+      <div class="nav-turn" id="navTurn" hidden>
+        <div class="nav-arrow" id="navArrow">↑</div>
+        <div class="nav-txt"><b id="navDist">—</b><span id="navInstr">—</span></div>
       </div>
       <div class="nav-bar">
-        <button class="nav-go" id="btnNavMaps">🧭 الملاحة</button>
+        <button class="nav-go" id="btnNavMaps">🧭 خرائط جوجل</button>
         <button class="nav-b" id="btnNavHome">🏠 المنزل</button>
-        <button class="nav-b" id="btnNavWaze">Waze</button>
+        <button class="nav-b nav-stop" id="btnNavStop" hidden>✕ إنهاء</button>
+        <div class="nav-eta" id="navEta" hidden></div>
       </div>
     </section>
 
@@ -139,7 +151,7 @@
             <circle class="ring" r="62"/>
             <g class="rose" id="rose"></g>
             <path class="pointer" d="M0 -63 L-5 -54 L5 -54Z"/>
-            <g class="car" id="car" transform="scale(.88)">
+            <g class="car" id="car" transform="scale(.96)">
               <ellipse cx="1.5" cy="2" rx="21" ry="45" fill="#000" opacity=".35"/>
               <!-- المرايا -->
               <path class="paint" d="M-17 -15 L-24 -18 Q-26 -14 -24 -11 L-17 -10Z"/>

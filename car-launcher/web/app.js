@@ -500,12 +500,12 @@
     const g = $('rose'); if (g.childNodes.length) return;
     let h = '';
     for (let d = 0; d < 360; d += 10) {
-      const m = d % 30 === 0, a = (d - 90) * Math.PI / 180, r1 = 61, r2 = m ? 54 : 57.5;
+      const m = d % 30 === 0, a = (d - 90) * Math.PI / 180, r1 = 62, r2 = m ? 55 : 58.5;
       h += `<line class="${m ? 'm' : ''}" x1="${(r1 * Math.cos(a)).toFixed(2)}" y1="${(r1 * Math.sin(a)).toFixed(2)}" x2="${(r2 * Math.cos(a)).toFixed(2)}" y2="${(r2 * Math.sin(a)).toFixed(2)}"/>`;
     }
     [['ش', 0, 'n'], ['ق', 90, ''], ['ج', 180, ''], ['غ', 270, '']].forEach(([t, d, c]) => {
       const a = (d - 90) * Math.PI / 180;
-      h += `<text class="${c}" data-x="${(46 * Math.cos(a)).toFixed(2)}" data-y="${(46 * Math.sin(a)).toFixed(2)}" x="${(46 * Math.cos(a)).toFixed(2)}" y="${(46 * Math.sin(a)).toFixed(2)}">${t}</text>`;
+      h += `<text class="${c}" data-x="${(48 * Math.cos(a)).toFixed(2)}" data-y="${(48 * Math.sin(a)).toFixed(2)}" x="${(48 * Math.cos(a)).toFixed(2)}" y="${(48 * Math.sin(a)).toFixed(2)}">${t}</text>`;
     });
     g.innerHTML = h;
   }
@@ -555,13 +555,24 @@
 
   /* ---------- الخريطة (الملاحة في الوسط) ---------- */
   let map = null, tiles = null, carMk = null, follow = true, followAt = 0, mapLight = null, tileOk = false;
-  // خرائط OpenStreetMap المجانية (بدون مفتاح) — تُعتَّم بفلتر في الوضع الليلي
+  // القمر الصناعي (Esri) افتراضياً أو خرائط الشوارع (OpenStreetMap) — كلاهما بدون مفتاح
+  const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  const SAT_LBL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+  const STREET = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  let labels = null;
   function setMapTheme(light) {
-    if (!map || mapLight === light) return;
-    mapLight = light;
-    $('map').classList.toggle('dark', !light);
-    if (tiles) return;
-    tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    if (!map) return;
+    if (light != null) mapLight = light;
+    const sat = (S.mapType || 'sat') === 'sat';
+    $('map').classList.toggle('dark', !sat && !mapLight);
+    $('btnMapType').textContent = sat ? '🗺' : '🛰';
+    const want = sat ? 'sat' : 'street';
+    if (tiles && tiles._kind === want) return;
+    if (tiles) map.removeLayer(tiles);
+    if (labels) { map.removeLayer(labels); labels = null; }
+    tiles = L.tileLayer(sat ? SAT : STREET, { maxZoom: 19, maxNativeZoom: sat ? 18 : 19, attribution: sat ? 'Esri, Maxar, Earthstar' : '© OpenStreetMap contributors' }).addTo(map);
+    tiles._kind = want;
+    if (sat) labels = L.tileLayer(SAT_LBL, { maxZoom: 19, maxNativeZoom: 18, opacity: .9 }).addTo(map);
     tiles.on('tileload', () => { if (!tileOk) { tileOk = true; mapMsg(); } });
     tiles.on('tileerror', () => { if (!tileOk) mapMsg('الخريطة تحتاج إنترنت'); });
   }
@@ -587,14 +598,19 @@
     const el = carMk.getElement(); if (el) el.firstChild.style.transform = `rotate(${live.heading || 0}deg)`;
     if (!follow && Date.now() - followAt > 15000) follow = true;
     if (follow) map.panTo(ll, { animate: true, duration: 0.6 });
+    navTick();
     if (Date.now() - lastPosSave > 60000) { lastPosSave = Date.now(); localStorage.setItem('lastPos', JSON.stringify({ lat: live.lat, lon: live.lon })); }
   }
+  $('btnMapType').onclick = () => { S.mapType = (S.mapType || 'sat') === 'sat' ? 'street' : 'sat'; save(); setMapTheme(); };
   $('btnZoomIn').onclick = () => map && map.zoomIn();
   $('btnZoomOut').onclick = () => map && map.zoomOut();
   $('btnRecenter').onclick = () => { follow = true; if (map && live.lat != null) map.setView([live.lat, live.lon], Math.max(map.getZoom(), 16)); };
   const MAPS = 'com.google.android.apps.maps';
-  $('btnNavMaps').onclick = () => launch(MAPS);
-  $('btnNavWaze').onclick = () => launch('com.waze');
+  $('btnNavMaps').onclick = () => {
+    if (!nav) return launch(MAPS);
+    const q = nav.dest.lat + ',' + nav.dest.lon;
+    launch(NATIVE ? `intent:google.navigation:q=${q}#Intent;package=${MAPS};end` : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`);
+  };
   // المنزل: ضغط = ملاحة للمنزل، ضغط مطوّل = حفظ الموقع الحالي كمنزل
   (() => {
     const b = $('btnNavHome'); let t = null, long = false;
@@ -607,11 +623,136 @@
     b.onclick = () => {
       if (long) return;
       if (!S.home) return saveHome();
-      const q = S.home.lat + ',' + S.home.lon;
-      launch(NATIVE ? `intent:google.navigation:q=${q}#Intent;package=${MAPS};end` : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`);
+      startNav({ lat: S.home.lat, lon: S.home.lon, name: 'المنزل' });
     };
   })();
   initMap();
+
+  /* ---------- الملاحة داخل اللانشر (OSRM + Nominatim) مع إرشاد صوتي عربي ---------- */
+  let nav = null, routeLine = null, destMk = null, offCount = 0, lastReroute = 0;
+  const ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
+  const DIR_TXT = { right: 'انعطف يميناً', left: 'انعطف يساراً', 'slight right': 'انحرف قليلاً لليمين', 'slight left': 'انحرف قليلاً لليسار',
+    'sharp right': 'انعطف بحدة لليمين', 'sharp left': 'انعطف بحدة لليسار', straight: 'استمر للأمام', uturn: 'استدر للخلف' };
+  const DIR_ARROW = { right: '↱', left: '↰', 'slight right': '↗', 'slight left': '↖', 'sharp right': '⤷', 'sharp left': '⤶', straight: '↑', uturn: '⤺' };
+  const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 0 : 1) + ' كم' : (Math.max(10, Math.round(m / 10) * 10)) + ' م';
+  const sayDist = m => m >= 1000 ? (m / 1000).toFixed(1).replace('.0', '') + ' كيلومتر' : (Math.round(m / 50) * 50 || 50) + ' متر';
+  function instr(st) {
+    const m = st.maneuver, mod = m.modifier || 'straight', name = st.name ? ' إلى ' + st.name : '';
+    switch (m.type) {
+      case 'depart': return 'انطلق' + (st.name ? ' على ' + st.name : '');
+      case 'arrive': return 'وصلت إلى وجهتك';
+      case 'roundabout': case 'rotary': case 'roundabout turn':
+        return 'في الدوار اخرج من المخرج ' + (ORD[(m.exit || 1) - 1] || m.exit) + name;
+      case 'exit roundabout': case 'exit rotary': return 'اخرج من الدوار' + name;
+      case 'fork': return 'عند التفرع الزم ' + (/left/.test(mod) ? 'اليسار' : 'اليمين') + name;
+      case 'merge': return 'اندمج ' + (/left/.test(mod) ? 'يساراً' : 'يميناً') + name;
+      case 'on ramp': return 'خذ المنحدر ' + (/left/.test(mod) ? 'يساراً' : 'يميناً') + name;
+      case 'off ramp': return 'خذ المخرج ' + (/left/.test(mod) ? 'يساراً' : 'يميناً') + name;
+      case 'end of road': return 'في نهاية الطريق ' + (DIR_TXT[mod] || 'انعطف') + name;
+      case 'continue': case 'new name': return (mod === 'straight' ? 'استمر' : DIR_TXT[mod] || 'استمر') + name;
+      default: return (DIR_TXT[mod] || 'استمر') + name;
+    }
+  }
+  const arrowOf = st => /roundabout|rotary/.test(st.maneuver.type) ? '⟳' : st.maneuver.type === 'arrive' ? '🏁' : DIR_ARROW[st.maneuver.modifier || 'straight'] || '↑';
+  const llDist = (a, b) => hav({ lat: a[0], lon: a[1] }, { lat: b[0], lon: b[1] }) * 1000;
+  function distToRoute(p) {
+    // أقرب مسافة تقريبية من الموقع إلى خط المسار (بالمتر)
+    let best = 1e9; const c = nav.coords, k = Math.cos(p[0] * Math.PI / 180);
+    for (let i = Math.max(0, nav.near - 30); i < Math.min(c.length - 1, nav.near + 200); i++) {
+      const ax = c[i][1] * k, ay = c[i][0], bx = c[i + 1][1] * k, by = c[i + 1][0], px = p[1] * k, py = p[0];
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-12;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy) * 111320;
+      if (d < best) { best = d; nav.near = i; }
+    }
+    return best;
+  }
+  async function route(from, dest) {
+    const u = `https://router.project-osrm.org/route/v1/driving/${from[1]},${from[0]};${dest.lon},${dest.lat}?overview=full&geometries=geojson&steps=true`;
+    const r = await fetch(u); const j = await r.json();
+    if (j.code !== 'Ok' || !j.routes.length) throw new Error(j.message || 'لا يوجد مسار');
+    return j.routes[0];
+  }
+  async function startNav(dest, quiet) {
+    if (live.lat == null) return alert('انتظر تحديد الموقع أولاً');
+    mapMsg('جاري حساب المسار…');
+    try {
+      const rt = await route([live.lat, live.lon], dest);
+      nav = { dest, rt, steps: rt.legs[0].steps, i: 1, said: {}, near: 0, coords: rt.geometry.coordinates.map(c => [c[1], c[0]]) };
+      if (routeLine) map.removeLayer(routeLine);
+      routeLine = L.polyline(nav.coords, { color: getComputedStyle(document.body).getPropertyValue('--ac').trim() || '#18e0c4', weight: 7, opacity: .9 }).addTo(map);
+      if (destMk) map.removeLayer(destMk);
+      destMk = L.marker([dest.lat, dest.lon], { icon: L.divIcon({ className: 'dest-dot', html: '🏁', iconSize: [30, 30], iconAnchor: [6, 28] }) }).addTo(map);
+      if (!quiet) { map.fitBounds(routeLine.getBounds(), { padding: [40, 40] }); follow = false; followAt = Date.now() - 9000; }
+      mapMsg();
+      $('navSearch').hidden = true; $('navTurn').hidden = false; $('btnNavStop').hidden = false; $('navEta').hidden = false; $('btnNavHome').hidden = true;
+      if (!quiet) say('بدأت الملاحة إلى ' + (dest.name || 'الوجهة') + '، المسافة ' + sayDist(rt.distance));
+      navTick();
+    } catch (e) { mapMsg(); alert('تعذر حساب المسار: ' + e.message + '\n(يحتاج إنترنت)'); }
+  }
+  function stopNav(arrived) {
+    if (arrived) say('وصلت إلى وجهتك');
+    nav = null;
+    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+    if (destMk) { map.removeLayer(destMk); destMk = null; }
+    $('navSearch').hidden = false; $('navTurn').hidden = true; $('btnNavStop').hidden = true; $('navEta').hidden = true; $('btnNavHome').hidden = false;
+  }
+  function navTick() {
+    if (!nav || live.lat == null) return;
+    const p = [live.lat, live.lon];
+    if (llDist(p, [nav.dest.lat, nav.dest.lon]) < 35) return stopNav(true);
+    // تقدم الخطوات: إذا اقتربنا من مناورة الخطوة الحالية ننتقل للتالية
+    let st = nav.steps[nav.i];
+    while (st && llDist(p, [st.maneuver.location[1], st.maneuver.location[0]]) < 22 && nav.i < nav.steps.length - 1) { nav.i++; st = nav.steps[nav.i]; }
+    if (!st) return;
+    const d = llDist(p, [st.maneuver.location[1], st.maneuver.location[0]]);
+    const text = instr(st);
+    $('navArrow').textContent = arrowOf(st); $('navInstr').textContent = text; $('navDist').textContent = fmtDist(d);
+    // المتبقي
+    let rem = d; for (let k = nav.i; k < nav.steps.length; k++) rem += nav.steps[k].distance;
+    rem -= nav.steps[nav.i].distance;
+    rem = Math.max(d, rem);
+    const sec = rem / Math.max(nav.rt.distance / nav.rt.duration, 5), eta = new Date(Date.now() + sec * 1000);
+    $('navEta').textContent = fmtDist(rem) + ' • ' + Math.round(sec / 60) + ' د • ' + eta.toLocaleTimeString('ar-u-nu-' + (S.digits === 'latn' ? 'latn' : 'arab'), { hour: 'numeric', minute: '2-digit' });
+    // الإرشاد الصوتي: مرة مبكرة ومرة عند الاقتراب
+    const key = nav.i, sp = Math.max(live.speed || 0, 20);
+    const early = Math.min(800, Math.max(250, sp * 8)), now = Math.max(60, sp * 2);
+    if (!nav.said[key + 'a'] && d <= early && d > now * 1.5) { nav.said[key + 'a'] = 1; say('بعد ' + sayDist(d) + '، ' + text); }
+    if (!nav.said[key + 'b'] && d <= now) { nav.said[key + 'b'] = 1; nav.said[key + 'a'] = 1; say(text); }
+    // الخروج عن المسار: إعادة الحساب
+    if (distToRoute(p) > 60) offCount++; else offCount = 0;
+    if (offCount >= 4 && Date.now() - lastReroute > 20000) { lastReroute = Date.now(); offCount = 0; say('جاري إعادة حساب المسار'); startNav(nav.dest, true); }
+  }
+  $('btnNavStop').onclick = () => { if (confirm('إنهاء الملاحة؟')) stopNav(); };
+  // البحث
+  let searchT = null;
+  async function search(q) {
+    const box = $('navResults');
+    if (q.trim().length < 2) { box.hidden = true; return; }
+    const near = live.lat != null ? `&viewbox=${live.lon - 1},${live.lat + 1},${live.lon + 1},${live.lat - 1}` : '';
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ar&q=${encodeURIComponent(q)}${near}`);
+      const j = await r.json();
+      box.innerHTML = '';
+      if (!j.length) { box.innerHTML = '<div class="nr-empty">لا توجد نتائج</div>'; box.hidden = false; return; }
+      j.forEach(x => {
+        const b = document.createElement('button'); b.type = 'button';
+        const dist = live.lat != null ? ' • ' + fmtDist(llDist([live.lat, live.lon], [+x.lat, +x.lon])) : '';
+        b.innerHTML = '<b></b><small></small>';
+        b.firstChild.textContent = x.name || x.display_name.split(',')[0];
+        b.lastChild.textContent = x.display_name.split(',').slice(1, 3).join('،') + dist;
+        b.onclick = () => { box.hidden = true; $('navQ').value = ''; $('navQ').blur(); startNav({ lat: +x.lat, lon: +x.lon, name: b.firstChild.textContent }); };
+        box.appendChild(b);
+      });
+      box.hidden = false;
+    } catch (e) { box.innerHTML = '<div class="nr-empty">البحث يحتاج إنترنت</div>'; box.hidden = false; }
+  }
+  $('navQ').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => search($('navQ').value), 900); });
+  $('navQ').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(searchT); search($('navQ').value); } });
+  $('navQ').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('navQ')) $('navResults').hidden = true; }, 300));
+  if (map) map.on('contextmenu', e => {
+    if (confirm('الملاحة إلى هذا المكان؟')) startNav({ lat: e.latlng.lat, lon: e.latlng.lng, name: 'النقطة المحددة' });
+  });
 
   /* ---------- التنبيهات الصوتية ---------- */
   // تنبيهات من السيارة (تحتاج ربط كود CAN بنفس الاسم) — moving: فقط أثناء الحركة

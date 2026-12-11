@@ -248,11 +248,11 @@ body.sport .rpm-corner b{font-size:28px;font-weight:900}
 .speed-card{justify-content:space-between;padding:8px 8px 6px;gap:2px}
 .gauge-wrap{width:270px;height:270px;flex-shrink:0}
 .gauge{width:270px;height:270px;margin-top:0}
-.speed-center{top:80px}
+.speed-center{top:76px}
 .speed-num{font-size:62px}
 body.sport .speed-num{font-size:70px}
 .speed-unit{font-size:15px}
-.car-wrap{top:172px;width:100px}
+.car-wrap{top:160px;width:122px}
 .speed-foot{margin-top:0;grid-template-columns:1fr 110px 1fr}
 .speed-foot b{font-size:16px}
 .speed-src{top:0;left:-14px}
@@ -278,7 +278,6 @@ body.sport .rpm-corner b{font-size:23px}
 .stat b{font-size:20px}
 .fuel-actions{flex-wrap:wrap;gap:6px}
 .fuel-actions .btn{padding:9px 6px;font-size:13px}
-.fuel-actions .btn:first-child{flex-basis:100%}
 
 /* بطاقة الملاحة */
 .nav-card{padding:0;display:flex;flex-direction:column}
@@ -308,3 +307,39 @@ body.sport .apps-row .app:active .ic{box-shadow:0 0 0 2px var(--ac),0 0 20px var
 body.sport .map-btn,body.sport .nav-bar button{border-radius:4px}
 body.sport .nav-bar .nav-go{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);font-style:italic}
 .map.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)}
+
+/* أرقام العداد: أحمر مائل للبرتقالي */
+#ticks text{fill:#ff5a1f !important}
+.speed-num{color:#ff5a1f}
+body.sport .speed-num{color:#ff5a1f;text-shadow:0 0 22px rgba(255,90,31,.45)}
+.speed-num.over{color:var(--bad)}
+.btn[hidden]{display:none}
+
+/* البحث والإرشاد */
+.nav-search{position:absolute;top:10px;left:62px;right:10px;z-index:600}
+.nav-search[hidden],.nav-turn[hidden],.nav-eta[hidden],.nav-bar button[hidden]{display:none}
+#navQ{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 92%,transparent);color:var(--tx);font:inherit;font-size:15px;padding:0 14px;outline:none}
+#navQ:focus{border-color:var(--ac)}
+.nav-results{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:260px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.nav-results[hidden]{display:none}
+.nav-results button{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:9px 14px;border-bottom:1px solid var(--line);text-align:right}
+.nav-results button:active{background:var(--bg2)}
+.nav-results b{font-size:15px}
+.nav-results small{font-size:12px;color:var(--tx2)}
+.nr-empty{padding:12px;color:var(--tx2);font-size:14px}
+.nav-turn{position:absolute;top:10px;left:62px;right:10px;z-index:600;display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--card) 94%,transparent);border:1px solid var(--line);border-inline-start:4px solid var(--ac);border-radius:12px;padding:8px 12px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.nav-arrow{font-size:40px;line-height:1;color:var(--ac);min-width:44px;text-align:center;font-weight:900}
+.nav-txt{display:flex;flex-direction:column;min-width:0}
+.nav-txt b{font-size:24px;font-variant-numeric:tabular-nums;color:var(--tx)}
+.nav-txt span{font-size:14px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-eta{flex:1.2;display:flex;align-items:center;justify-content:center;height:46px;border-radius:12px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);font-size:13px;font-weight:700;white-space:nowrap;padding:0 8px}
+.nav-stop{color:var(--bad) !important}
+.dest-dot{font-size:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+body.sport .nav-turn,body.sport #navQ,body.sport .nav-eta{border-radius:4px}
+body.sport .nav-txt b{font-style:italic}
+.speed-unit{margin-top:-2px}
+.map-msg{top:auto;bottom:66px}
+.nav-bar button{white-space:nowrap;padding:0 10px}
+.speed-num{font-size:58px}
+body.sport .speed-num{font-size:62px}
+.speed-unit{font-size:14px;line-height:1.1}
