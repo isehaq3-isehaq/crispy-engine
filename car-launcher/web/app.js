@@ -555,12 +555,13 @@
 
   /* ---------- الخريطة (الملاحة في الوسط) ---------- */
   let map = null, tiles = null, carMk = null, follow = true, followAt = 0, mapLight = null, tileOk = false;
-  const TILE = l => l ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+  // خرائط OpenStreetMap المجانية (بدون مفتاح) — تُعتَّم بفلتر في الوضع الليلي
   function setMapTheme(light) {
     if (!map || mapLight === light) return;
     mapLight = light;
-    if (tiles) map.removeLayer(tiles);
-    tiles = L.tileLayer(TILE(light), { subdomains: 'abcd', maxZoom: 19, attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+    $('map').classList.toggle('dark', !light);
+    if (tiles) return;
+    tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
     tiles.on('tileload', () => { if (!tileOk) { tileOk = true; mapMsg(); } });
     tiles.on('tileerror', () => { if (!tileOk) mapMsg('الخريطة تحتاج إنترنت'); });
   }

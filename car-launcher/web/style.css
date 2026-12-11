@@ -307,3 +307,4 @@ body.sport .apps-row .app span:last-child{font-style:italic;letter-spacing:.2px;
 body.sport .apps-row .app:active .ic{box-shadow:0 0 0 2px var(--ac),0 0 20px var(--ac)}
 body.sport .map-btn,body.sport .nav-bar button{border-radius:4px}
 body.sport .nav-bar .nav-go{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);font-style:italic}
+.map.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)}
