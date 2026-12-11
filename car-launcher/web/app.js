@@ -364,10 +364,12 @@
       const r = +$('mapRange').value, o = +$('mapOdo').value;
       if (r > 0) {
         // قد يعرضها التطبيق بالكيلو أو يخزنها بالميل أو ×10
-        let c = findCodes(r, [1, 0.1]);
-        if (!c.length) c = findCodes(r / 1.609, [1, 0.1]).map(x => ({ ...x, mile: true }));
+        // الرقم كما يظهر (ميل أو كم)؛ اللانشر يعرضه دائماً بالكيلومتر
+        const isMi = $('mapUnit').value === 'mi';
+        let c = findCodes(r, [1, 0.1]).map(x => ({ ...x, mile: isMi }));
+        if (!c.length) c = isMi ? findCodes(r * 1.609, [1, 0.1]) : findCodes(r / 1.609, [1, 0.1]).map(x => ({ ...x, mile: true }));
         c.sort((x, y) => x.n - y.n || x.i - y.i);
-        if (c.length) { m.range = c[0]; msgs.push(`المسافة المتبقية ✔ اخترت ${m.range.k}` + (new Set(c.map(x => x.k)).size > 1 ? `\nاحتمالات أخرى: ${[...new Set(c.map(x => x.k))].filter(k => k !== m.range.k).slice(0, 8).join('، ')}` : '')); }
+        if (c.length) { m.range = c[0]; msgs.push(`المسافة المتبقية ✔ اخترت ${m.range.k}${m.range.mile ? ' (ميل ← يُعرض بالكيلومتر)' : ''}` + (new Set(c.map(x => x.k)).size > 1 ? `\nاحتمالات أخرى: ${[...new Set(c.map(x => x.k))].filter(k => k !== m.range.k).slice(0, 8).join('، ')}` : '')); }
         else msgs.push('لم أجد المسافة المتبقية — افتح «معلومات أساسية» 10 ثوانٍ ثم حاول');
       }
       if (o > 0) {

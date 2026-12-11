@@ -266,7 +266,7 @@
       <div class="obd-row"><button type="button" class="btn" id="btnDiagExport">💾 حفظ ملفات التشخيص في Download</button></div>
       <h3 class="sub">ربط بيانات السيارة تلقائياً</h3>
       <p class="hint">افتح «معلومات المركبة» ← «معلومات أساسية» ثم ارجع هنا واكتب الأرقام كما تظهر هناك الآن، واضغط «ابحث واربط».</p>
-      <label>المسافة المتبقية (عدد الأميال) بالكيلومتر<input type="number" id="mapRange" placeholder="مثلاً 67"></label>
+      <label>المسافة المتبقية (عدد الأميال)<span class="grow"></span><input type="number" id="mapRange" placeholder="مثلاً 67" style="width:110px"><select id="mapUnit" style="width:90px"><option value="mi">ميل</option><option value="km">كم</option></select></label>
       <label>العداد الكلي Total trip بالكيلومتر (اختياري)<input type="number" id="mapOdo" placeholder="مثلاً 211989"></label>
       <div class="obd-row"><button type="button" class="btn" id="btnMap">🔗 ابحث واربط</button><button type="button" class="btn ghost" id="btnMapClear">إلغاء الربط</button></div>
       <pre class="log" id="mapOut">—</pre>
