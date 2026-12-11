@@ -264,6 +264,9 @@
     <div class="pane" data-pane="diag">
       <p class="hint">يحدد نوع الشاشة وتطبيقات السيارة فيها، لنعرف كيف نقرأ بيانات «معلومات المركبة» (المسافة المتبقية، الاستهلاك، الإطارات) من صندوق CAN مباشرة.</p>
       <div class="obd-row"><button type="button" class="btn" id="btnDiagExport">💾 حفظ ملفات التشخيص في Download</button></div>
+      <h3 class="sub">بيانات CAN الحية من الشاشة <span id="canState" class="mini">—</span></h3>
+      <p class="hint">كل سطر = كود ← قيمته. الأحدث تغيّراً في الأعلى. قارن الأرقام بما يظهر في «معلومات المركبة» (مثلاً المسافة المتبقية 81 ميل ≈ 130 كم، ضغط الإطارات، الاستهلاك).</p>
+      <pre class="log diag can" id="canOut">—</pre>
       <pre class="log diag" id="diagOut">—</pre>
     </div>
 

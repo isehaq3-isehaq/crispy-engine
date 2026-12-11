@@ -168,3 +168,5 @@ body.native .bt-status.native-only{display:flex !important}
 #obdManual{background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
 .log.diag{height:230px;font-size:11px}
 .pane>*{flex-shrink:0}
+.sub{font-size:15px;display:flex;gap:8px;align-items:center;margin-top:4px}
+.log.can{height:260px;direction:ltr;unicode-bidi:normal;font-family:monospace}

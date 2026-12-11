@@ -87,6 +87,9 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun btDevices(): String = BtHelper.devices(act)
     @JavascriptInterface fun btPair(address: String) = BtHelper.pair(act, address)
 
+    @JavascriptInterface fun canStart() = FytCan.start(act)
+    @JavascriptInterface fun canDump(): String = FytCan.dump()
+
     @JavascriptInterface fun diagReport(): String = DiagHelper.report(act)
     @JavascriptInterface fun diagExport(): String {
         if (android.os.Build.VERSION.SDK_INT < 29 &&

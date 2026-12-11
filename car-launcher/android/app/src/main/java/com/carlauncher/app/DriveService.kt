@@ -97,6 +97,7 @@ class DriveService : Service(), LocationListener {
         }
 
         startGps()
+        FytCan.start(this)   // بيانات صندوق CAN في شاشات FYT
         // إعادة الاتصال تلقائياً بآخر قطعة OBD
         prefs(this).getString("obd", null)?.let { addr ->
             if (Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT)) obdConnect(this, addr)

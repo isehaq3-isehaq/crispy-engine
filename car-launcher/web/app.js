@@ -332,7 +332,20 @@
       Android.btPair(v); Android.obdConnect(v);
     };
     $('btnDiagExport').onclick = () => { $('diagOut').textContent = 'جاري الحفظ…'; setTimeout(() => { $('diagOut').textContent = Android.diagExport() + '\n\n' + Android.diagReport(); }, 50); };
-    document.querySelector('.tab[data-tab="diag"]').addEventListener('click', () => { $('diagOut').textContent = Android.diagReport(); });
+    let canTimer = null;
+    function canRefresh() {
+      if (!$('settings').open || !document.querySelector('.pane[data-pane="diag"]').classList.contains('active')) { clearInterval(canTimer); canTimer = null; return; }
+      const d = JSON.parse(Android.canDump()), now = Date.now();
+      $('canState').textContent = { on: 'متصل', wait: 'جاري الاتصال…', none: 'غير متاح', off: 'متوقف' }[d.state] || d.state;
+      $('canOut').textContent = d.values.length ? d.values.slice(0, 150).map(x => {
+        const ago = Math.round((now - x.at) / 1000);
+        return `${x.k.padEnd(8)} = ${x.v}   (${x.n}× ، قبل ${ago}ث)`;
+      }).join('\n') : 'لا توجد بيانات بعد — تأكد أن السيارة تعمل';
+    }
+    document.querySelector('.tab[data-tab="diag"]').addEventListener('click', () => {
+      $('diagOut').textContent = Android.diagReport();
+      if (Android.canStart) { Android.canStart(); canRefresh(); clearInterval(canTimer); canTimer = setInterval(canRefresh, 1000); }
+    });
     $('btnScan').onclick = () => { Android.btScan(); setTimeout(btDiag, 500); };
     $('btnBtOn').onclick = () => { Android.btEnable(); setTimeout(() => { btDiag(); fillObdDevices(); }, 3000); };
     $('btnBtSettings').onclick = () => Android.openBluetoothSettings();
