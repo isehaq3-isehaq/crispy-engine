@@ -1,0 +1,425 @@
+:root{
+  --bg:#05080d; --bg2:#0b111a; --card:#0e1621; --card2:#121c29; --line:#1d2a3a;
+  --tx:#e9f1fb; --tx2:#8597ad; --tx3:#4f6075;
+  --ac:#18e0c4; --ac2:#0fb7a0; --warn:#ffb020; --bad:#ff4d6d; --ok:#3ddc84;
+  --r:18px;
+  font-family: "Segoe UI","Noto Sans Arabic","Roboto",Tahoma,sans-serif;
+}
+body.accent-blue{--ac:#3aa0ff;--ac2:#2275d6}
+body.accent-amber{--ac:#ffc04d;--ac2:#e09a12}
+body.accent-red{--ac:#ff4d6d;--ac2:#d62848}
+body.light{
+  --bg:#e8edf3; --bg2:#dfe6ee; --card:#ffffff; --card2:#f3f6fa; --line:#d5dde7;
+  --tx:#0d1724; --tx2:#53647a; --tx3:#9aa8b8;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+#app{
+  height:100vh;display:flex;flex-direction:column;
+  background:radial-gradient(1200px 500px at 70% -20%, color-mix(in srgb,var(--ac) 10%,transparent), transparent 60%), var(--bg);
+}
+
+/* شريط علوي */
+.topbar{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;gap:12px;flex-shrink:0}
+.tb-right{display:flex;align-items:center;gap:14px}
+.clock{font-size:30px;font-weight:700;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.datebox{display:grid;grid-template-columns:auto auto;column-gap:10px;row-gap:0;align-items:baseline;line-height:1.25}
+.day{font-size:17px;font-weight:700;color:var(--ac)}
+.date{font-size:15px;color:var(--tx)}
+.hijri{grid-column:1 / -1;font-size:13px;color:var(--tx2)}
+.tb-center{flex:1;text-align:center;font-weight:700;font-size:16px;color:var(--bad);min-height:20px}
+.tb-center.show{animation:pulse 1.2s infinite}
+.tb-left{display:flex;align-items:center;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);background:var(--card);border:1px solid var(--line);padding:6px 10px;border-radius:99px;direction:ltr}
+.chip .dot{width:8px;height:8px;border-radius:50%;background:var(--tx3)}
+.chip.on .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.chip.wait .dot{background:var(--warn)}
+.icon-btn{width:40px;height:40px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:20px;display:grid;place-items:center}
+.icon-btn:active{transform:scale(.94)}
+
+/* الشبكة */
+.grid{flex:1;display:grid;grid-template-columns:286px 1fr 330px;gap:12px;padding:0 12px 12px;min-height:0}
+.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:var(--r);position:relative;overflow:hidden;min-height:0}
+.lbl{font-size:13px;color:var(--tx2)}
+
+/* السرعة */
+.speed-card{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px}
+.gauge{width:330px;height:330px;margin-top:-6px}
+.arc-bg{fill:none;stroke:var(--line);stroke-width:16;stroke-linecap:round}
+.arc-val{fill:none;stroke:url(#gGrad);stroke-width:16;stroke-linecap:round;transition:d .25s}
+.arc-limit{fill:none;stroke:var(--bad);stroke-width:4;opacity:.8}
+#ticks line{stroke:var(--tx3);stroke-width:2}
+#ticks line.major{stroke:var(--tx2);stroke-width:3}
+#ticks text{fill:var(--tx);font-size:17px;text-anchor:middle;dominant-baseline:middle;font-weight:800}
+.gauge-wrap{position:relative;width:330px;height:330px}
+.speed-center{position:absolute;top:104px;left:0;right:0;text-align:center;pointer-events:none}
+.speed-num{font-size:74px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-2px;transition:color .3s}
+.speed-num.over{color:var(--bad);text-shadow:0 0 24px color-mix(in srgb,var(--bad) 60%,transparent)}
+.speed-unit{font-size:17px;color:var(--tx2);margin-top:0}
+.speed-src{position:absolute;top:12px;left:12px;font-size:11px;letter-spacing:1px;color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 40%,transparent);padding:2px 8px;border-radius:99px}
+.speed-foot{display:grid;grid-template-columns:repeat(3,1fr);width:100%;gap:6px;margin-top:6px}
+.speed-foot>div{text-align:center;display:flex;flex-direction:column;gap:2px}
+.speed-foot b{font-size:19px;font-variant-numeric:tabular-nums}
+
+/* الوقود */
+.fuel-card{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.range-block{text-align:center}
+.range{font-size:72px;font-weight:800;line-height:1.05;color:var(--ac);font-variant-numeric:tabular-nums;text-shadow:0 0 30px color-mix(in srgb,var(--ac) 30%,transparent)}
+.range small{font-size:20px;color:var(--tx2);margin-inline-start:6px;font-weight:600;text-shadow:none}
+.range.low{color:var(--bad)}
+.range-note{font-size:12px;color:var(--tx3)}
+.fuel-bar-wrap{display:flex;align-items:center;gap:10px}
+.fuel-icon{font-size:22px}
+.fuel-bar{flex:1;height:20px;border-radius:99px;background:var(--bg2);border:1px solid var(--line);position:relative;overflow:hidden}
+.fuel-fill{position:absolute;inset:0 0 0 auto;width:0;border-radius:99px;background:linear-gradient(270deg,var(--ac2),var(--ac));transition:width .6s}
+.fuel-fill.low{background:linear-gradient(270deg,#b8233d,var(--bad))}
+.fuel-mark{position:absolute;top:4px;bottom:4px;width:2px;background:color-mix(in srgb,var(--bg) 60%,transparent)}
+.fuel-pct{font-size:16px;color:var(--tx2);min-width:58px;text-align:left}
+.fuel-pct b{font-size:22px;color:var(--tx)}
+.fuel-sub{display:flex;justify-content:space-between;font-size:12px;color:var(--tx3);padding:0 34px 0 70px;margin-top:-6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:1;min-height:0}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;justify-content:center}
+.stat b{font-size:24px;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat small{font-size:11px;color:var(--tx3)}
+.fuel-actions{display:flex;gap:8px}
+.btn{flex:1;white-space:nowrap;background:var(--ac);color:#03110f;font-weight:700;border-radius:12px;padding:11px 10px;font-size:15px}
+body.light .btn:not(.ghost){color:#fff}
+.btn.ghost{background:var(--bg2);color:var(--tx);border:1px solid var(--line)}
+.btn:active{transform:scale(.97)}
+
+/* التطبيقات */
+.apps-card{padding:14px;display:flex;flex-direction:column;gap:10px}
+.apps-head{display:flex;justify-content:space-between;font-size:14px;color:var(--tx2)}
+.rpm b{color:var(--ac);font-variant-numeric:tabular-nums}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start;overflow:auto}
+.app{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:100px;border-radius:16px;background:var(--bg2);border:1px solid var(--line);font-size:14px;text-decoration:none;color:var(--tx)}
+.app .ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-size:28px;color:#fff}
+.app:active{transform:scale(.95);background:var(--card)}
+
+/* النوافذ */
+dialog{margin:auto;border:0;background:transparent;color:var(--tx)}
+dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(4px)}
+.sheet{width:760px;max-height:560px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+.sheet.small{width:440px}
+.sheet h2{font-size:20px}
+.tabs{display:flex;gap:6px;background:var(--bg2);padding:4px;border-radius:12px}
+.tab{flex:1;padding:9px;border-radius:9px;color:var(--tx2);font-size:14px}
+.tab.active{background:var(--card);color:var(--tx);box-shadow:0 1px 0 var(--line)}
+.pane{display:none;overflow:auto;max-height:340px;padding:2px;flex-direction:column;gap:10px}
+.pane.active{display:flex}
+.pane label{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:15px}
+.pane label.check{justify-content:flex-start}
+.pane input[type=number],.pane input[type=text],.pane select{width:200px;background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
+.pane input[type=checkbox]{width:22px;height:22px;accent-color:var(--ac)}
+.hint{font-size:13px;color:var(--tx2);line-height:1.7}
+.hint code{direction:ltr;display:inline-block;background:var(--bg2);padding:0 6px;border-radius:6px}
+.obd-row{display:flex;gap:8px}
+.log{direction:ltr;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;height:110px;overflow:auto;color:var(--tx2);white-space:pre-wrap}
+.app-edit{display:grid;grid-template-columns:60px 1fr 1.6fr 40px;gap:6px}
+.app-edit input{width:100% !important}
+.app-edit button{background:var(--bg2);border:1px solid var(--line);border-radius:10px;color:var(--bad)}
+.sheet-foot{display:flex;gap:8px;margin-top:auto}
+.fuel-slider-val{text-align:center;font-size:20px;color:var(--tx2)}
+.fuel-slider-val b{font-size:56px;color:var(--ac)}
+input[type=range]{width:100%;accent-color:var(--ac);height:36px}
+.quick{display:flex;gap:6px}
+.quick button{flex:1;padding:10px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;font-size:17px}
+
+@keyframes pulse{50%{opacity:.35}}
+
+/* شاشات أصغر/أكبر: تحجيم متناسب */
+
+/* السيارة — منظر علوي */
+.car-wrap{position:absolute;left:50%;top:210px;width:120px;transform:translateX(-50%);pointer-events:none}
+.compass{width:100%;height:auto;display:block;overflow:visible}
+.car{--paint:#eef0ee}
+.car .paint{fill:var(--paint)}
+.car .headlight{fill:#cfd8e3;stroke:#7f8a96;stroke-width:.6}
+.car .tail path{fill:#6b1220;stroke:#3a0a12;stroke-width:.6}
+.car .tail-glow{opacity:0;transition:opacity .15s}
+.car .tail-glow path{fill:#ff2a3d}
+.car.brake .tail path{fill:#ff3347}
+.car.brake .tail-glow{opacity:1}
+body:not(.light) .car .headlight{fill:#f4fbff;filter:drop-shadow(0 0 4px #bfe6ff)}
+body:not(.light) .car .tail path{fill:#a3172a}
+
+/* نسخة APK */
+.native-only{display:none !important}
+body.native .native-only{display:revert !important}
+body.native .obd-row.native-only{display:flex !important}
+body.native .web-only{display:none !important}
+.mini{font-size:12px;color:var(--ac);border:1px solid color-mix(in srgb,var(--ac) 40%,transparent);border-radius:99px;padding:3px 10px}
+.app img.ic{object-fit:contain;background:none;border-radius:12px}
+.grow{flex:1;min-width:0}
+.obd-row select{background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
+#appPick{width:100%;background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
+.sheet.drawer{width:900px;max-height:560px}
+.drawer-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;overflow:auto;max-height:400px;padding:2px}
+.drawer-grid .app{height:104px;font-size:13px;padding:4px;text-align:center}
+.drawer-grid .app span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.obd-row .btn{flex:0 0 auto;padding:11px 14px}
+.apps-head{align-items:center;gap:8px;white-space:nowrap}
+.apps-head .rpm{margin-inline-start:auto}
+.log{unicode-bidi:plaintext}
+.bt-status{font-size:13px;color:var(--tx2);display:flex;align-items:center;gap:8px}
+body.native .bt-status.native-only{display:flex !important}
+#obdManual{background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
+.log.diag{height:230px;font-size:11px}
+.pane>*{flex-shrink:0}
+.sub{font-size:15px;display:flex;gap:8px;align-items:center;margin-top:4px}
+.log.can{height:260px;direction:ltr;unicode-bidi:normal;font-family:monospace}
+
+/* البوصلة */
+.compass .ring{fill:color-mix(in srgb,var(--bg) 55%,transparent);stroke:var(--line);stroke-width:1.5}
+.compass .rose line{stroke:var(--tx3);stroke-width:1}
+.compass .rose line.m{stroke:var(--tx2);stroke-width:1.8}
+.compass .rose text{fill:var(--tx2);font-size:11px;font-weight:800;text-anchor:middle;dominant-baseline:central}
+.compass .rose text.n{fill:var(--bad)}
+.compass .pointer{fill:var(--ac)}
+.car-wrap.nohead .rose{opacity:.45}
+
+/* RPM في زاوية بطاقة السرعة */
+.rpm-corner{position:absolute;top:10px;right:14px;display:flex;flex-direction:column;align-items:center;line-height:1;direction:ltr}
+.rpm-corner b{font-size:24px;color:var(--ac);font-variant-numeric:tabular-nums}
+.rpm-corner span{font-size:10px;letter-spacing:2px;color:var(--tx2);margin-top:2px}
+.rpm-corner[hidden]{display:none}
+.arc-red{display:none;fill:none}
+
+/* ======== النمط الرياضي ======== */
+body.sport{--ac:#ff2b3a;--ac2:#c3121f;--r:6px}
+body.sport.accent-blue{--ac:#3aa0ff;--ac2:#2275d6}
+body.sport.accent-amber{--ac:#ffb000;--ac2:#e08a00}
+body.sport:not(.light){--bg:#060709;--bg2:#0f1115;--card:#121419;--card2:#0b0c0f;--line:#262a31;--tx2:#9aa1ab;--tx3:#565d68}
+body.sport #app{background:
+  repeating-linear-gradient(45deg,rgba(255,255,255,.022) 0 2px,transparent 2px 7px),
+  radial-gradient(900px 420px at 75% -15%,color-mix(in srgb,var(--ac) 16%,transparent),transparent 60%),var(--bg)}
+body.sport .card{border-radius:4px;clip-path:polygon(22px 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%,0 22px)}
+body.sport .card::before{content:'';position:absolute;top:0;right:0;width:45%;height:3px;background:linear-gradient(270deg,var(--ac),transparent)}
+body.sport .card::after{content:'';position:absolute;bottom:0;left:0;width:30%;height:2px;background:linear-gradient(90deg,var(--ac),transparent);opacity:.6}
+body.sport .speed-num,body.sport .range,body.sport .stat b,body.sport .clock,body.sport .speed-foot b,body.sport .rpm-corner b,body.sport #ticks text{font-style:italic}
+body.sport .speed-num{font-size:84px;font-weight:900;letter-spacing:-3px;text-shadow:0 0 22px color-mix(in srgb,var(--ac) 45%,transparent)}
+body.sport .speed-unit{letter-spacing:1px;color:var(--ac)}
+body.sport .arc-bg{stroke-width:22;stroke-linecap:butt;stroke-dasharray:5 2.6;opacity:.9}
+body.sport .arc-val{stroke-width:22;stroke-linecap:butt;stroke-dasharray:5 2.6}
+body.sport #gGrad stop:nth-child(1){stop-color:#ffd000}
+body.sport #gGrad stop:nth-child(2){stop-color:#ff7a00}
+body.sport #gGrad stop:nth-child(3){stop-color:#ff1e2d}
+body.sport .arc-red{display:block;stroke:#ff1e2d;stroke-width:5;filter:drop-shadow(0 0 4px #ff1e2d)}
+body.sport #ticks text{font-weight:900;fill:var(--tx)}
+body.sport #ticks line.major{stroke:var(--tx)}
+body.sport .speed-src{border-radius:3px}
+body.sport .range{color:var(--tx);text-shadow:0 0 26px color-mix(in srgb,var(--ac) 55%,transparent)}
+body.sport .range small{color:var(--ac)}
+body.sport .fuel-bar{border-radius:3px;height:18px}
+body.sport .fuel-fill{border-radius:0;background:repeating-linear-gradient(270deg,var(--ac) 0 12px,transparent 12px 15px)}
+body.sport .fuel-fill.low{background:repeating-linear-gradient(270deg,#ff1e2d 0 12px,transparent 12px 15px)}
+body.sport .stat{border-radius:3px;border-inline-start:3px solid var(--ac)}
+body.sport .btn{border-radius:3px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);font-style:italic;letter-spacing:.3px}
+body.sport .btn:not(.ghost){color:#fff}
+body.sport .app{border-radius:6px}
+body.sport .app .ic{border-radius:10px}
+body.sport .icon-btn,body.sport .chip{border-radius:4px}
+body.sport .day{color:var(--ac)}
+body.sport .compass .ring{stroke:color-mix(in srgb,var(--ac) 55%,var(--line));stroke-width:2}
+body.sport .rpm-corner b{font-size:28px;font-weight:900}
+.speed-foot{grid-template-columns:1fr 130px 1fr;align-items:end}
+.foot-head b{font-size:16px;color:var(--ac)}
+
+/* خلفيات مخصصة: نصوص فاتحة دائماً فوقها */
+.bg-custom{--tx:#eef4fb;--tx2:#b3c0cf;--tx3:#748397;--bg2:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);color:var(--tx)}
+.card.bg-custom .stat,.card.bg-custom .app{backdrop-filter:blur(3px)}
+.bg-editor{display:flex;flex-direction:column;gap:8px}
+.bg-editor select{width:150px !important}
+.bg-editor .btn{flex:0 0 auto;padding:8px 12px}
+
+.alert-list{display:flex;flex-direction:column;gap:6px}
+.alert-list label{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.alert-list small.ok{color:var(--ok)}
+.alert-list small.off{color:var(--tx3)}
+
+/* الأبواب المفتوحة في صورة السيارة */
+.car .door{display:none}
+.car .door.open{display:inline}
+.car .door .gap{fill:#ff2a3d;animation:pulse 1s infinite}
+.car .door .lid{stroke:#ff2a3d;stroke-width:.8;filter:drop-shadow(0 0 2px #ff2a3d)}
+
+/* ======== التخطيط: الوقود يمين — الملاحة وسط — العداد والتطبيقات يسار ======== */
+.speed-card{justify-content:space-between;padding:8px 8px 6px;gap:2px}
+.gauge-wrap{width:270px;height:270px;flex-shrink:0}
+.gauge{width:270px;height:270px;margin-top:0}
+.speed-center{top:76px}
+.speed-num{font-size:62px}
+body.sport .speed-num{font-size:70px}
+.speed-unit{font-size:15px}
+.car-wrap{top:160px;width:122px}
+.speed-foot{margin-top:0;grid-template-columns:1fr 110px 1fr}
+.speed-foot b{font-size:16px}
+.speed-src{top:0;left:-14px}
+.rpm-corner{top:-4px;right:-14px}
+.rpm-corner b{font-size:21px}
+body.sport .rpm-corner b{font-size:23px}
+
+.apps-row{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;overflow:visible}
+.apps-row .app{height:auto;padding:4px 0 2px;gap:3px;background:none;border:0;font-size:11px;border-radius:12px}
+.apps-row .app:active{background:var(--bg2)}
+.apps-row .app span:last-child{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.apps-row .app .ic{width:44px;height:44px;font-size:22px;border-radius:13px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.apps-row .app img.ic{background:var(--bg2);padding:5px}
+
+/* الوقود في عمود ضيق */
+.fuel-card{padding:12px 12px;gap:8px}
+.range{font-size:58px}
+.fuel-sub{padding:0 30px 0 52px}
+.fuel-pct{min-width:48px}
+.fuel-pct b{font-size:19px}
+.stats{grid-template-columns:repeat(2,1fr);gap:6px}
+.stat{padding:5px 9px}
+.stat b{font-size:20px}
+.fuel-actions{flex-wrap:wrap;gap:6px}
+.fuel-actions .btn{padding:9px 6px;font-size:13px}
+
+/* بطاقة الملاحة */
+.nav-card{padding:0;display:flex;flex-direction:column}
+.map{background:var(--bg2);z-index:0}
+.map-msg{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:500;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);padding:6px 14px;border-radius:99px;font-size:13px;color:var(--tx2);white-space:nowrap}
+.map-msg[hidden]{display:none}
+.map-btns{position:absolute;left:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:6px}
+.map-btn{width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);font-size:22px;font-weight:700;color:var(--tx)}
+.map-btn.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.nav-bar{position:absolute;bottom:10px;left:10px;right:10px;z-index:500;display:flex;gap:8px}
+.nav-bar button{height:46px;border-radius:12px;font-weight:700;font-size:15px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);color:var(--tx);padding:0 14px}
+.nav-bar .nav-go{flex:1;background:var(--ac);color:#03110f;border:0}
+body.light .nav-bar .nav-go,body.sport .nav-bar .nav-go{color:#fff}
+.leaflet-container{font:inherit;background:var(--bg2)}
+.leaflet-control-attribution{font-size:9px !important;background:rgba(0,0,0,.35) !important;color:#aaa !important;margin-bottom:62px !important}
+.leaflet-control-attribution a{color:#ccc !important}
+.car-dot i{display:block;width:36px;height:36px;transition:transform .5s;
+  background:radial-gradient(circle,color-mix(in srgb,var(--ac) 35%,transparent) 0 40%,transparent 41%);position:relative}
+.car-dot i::after{content:'';position:absolute;left:50%;top:50%;width:0;height:0;transform:translate(-50%,-62%);
+  border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:22px solid var(--ac);filter:drop-shadow(0 0 4px var(--ac))}
+
+/* أيقونات رياضية */
+body.sport .apps-row .app .ic{border-radius:50%;background:radial-gradient(circle at 32% 28%,#30343b,#0b0c0f 70%);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 75%,transparent),0 0 12px color-mix(in srgb,var(--ac) 35%,transparent),inset 0 -3px 6px rgba(0,0,0,.6)}
+body.sport .apps-row .app img.ic{padding:9px}
+body.sport .apps-row .app span:last-child{font-style:italic;letter-spacing:.2px;color:var(--tx2)}
+body.sport .apps-row .app:active .ic{box-shadow:0 0 0 2px var(--ac),0 0 20px var(--ac)}
+body.sport .map-btn,body.sport .nav-bar button{border-radius:4px}
+body.sport .nav-bar .nav-go{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);font-style:italic}
+.map.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.55)}
+
+/* أرقام العداد: أحمر مائل للبرتقالي */
+#ticks text{fill:#ff5a1f !important}
+.speed-num{color:#ff5a1f}
+body.sport .speed-num{color:#ff5a1f;text-shadow:0 0 22px rgba(255,90,31,.45)}
+.speed-num.over{color:var(--bad)}
+.btn[hidden]{display:none}
+
+/* البحث والإرشاد */
+.nav-search{position:absolute;top:10px;left:62px;right:10px;z-index:600}
+.nav-search[hidden],.nav-turn[hidden],.nav-eta[hidden],.nav-bar button[hidden]{display:none}
+#navQ{width:100%;height:44px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 92%,transparent);color:var(--tx);font:inherit;font-size:15px;padding:0 14px;outline:none}
+#navQ:focus{border-color:var(--ac)}
+.nav-results{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:260px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.nav-results[hidden]{display:none}
+.nav-results button{display:flex;flex-direction:column;align-items:flex-start;width:100%;padding:9px 14px;border-bottom:1px solid var(--line);text-align:right}
+.nav-results button:active{background:var(--bg2)}
+.nav-results b{font-size:15px}
+.nav-results small{font-size:12px;color:var(--tx2)}
+.nr-empty{padding:12px;color:var(--tx2);font-size:14px}
+.nav-turn{position:absolute;top:10px;left:62px;right:10px;z-index:600;display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--card) 94%,transparent);border:1px solid var(--line);border-inline-start:4px solid var(--ac);border-radius:12px;padding:8px 12px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.nav-arrow{font-size:40px;line-height:1;color:var(--ac);min-width:44px;text-align:center;font-weight:900}
+.nav-txt{display:flex;flex-direction:column;min-width:0}
+.nav-txt b{font-size:24px;font-variant-numeric:tabular-nums;color:var(--tx)}
+.nav-txt span{font-size:14px;color:var(--tx2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-eta{flex:1.2;display:flex;align-items:center;justify-content:center;height:46px;border-radius:12px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);font-size:13px;font-weight:700;white-space:nowrap;padding:0 8px}
+.nav-stop{color:var(--bad) !important}
+.dest-dot{font-size:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+body.sport .nav-turn,body.sport #navQ,body.sport .nav-eta{border-radius:4px}
+body.sport .nav-txt b{font-style:italic}
+.speed-unit{margin-top:-2px}
+.map-msg{top:auto;bottom:66px}
+.nav-bar button{white-space:nowrap;padding:0 10px}
+.speed-num{font-size:58px}
+body.sport .speed-num{font-size:62px}
+.speed-unit{font-size:14px;line-height:1.1}
+
+/* الخريطة الدوّارة */
+.nav-card{overflow:hidden}
+.map-rot{position:absolute;z-index:0;transform-origin:50% 50%;will-change:transform}
+.map-rot .map{width:100%;height:100%}
+.map-attr{position:absolute;right:6px;bottom:62px;z-index:500;font-size:9px;color:#ccc;background:rgba(0,0,0,.35);padding:1px 5px;border-radius:4px;pointer-events:none}
+.leaflet-control-attribution{display:none}
+
+.img-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:62vh;overflow:auto;padding:2px}
+.img-tile{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--card2,#222);padding:0}
+.img-tile img{width:100%;height:100%;object-fit:cover;display:block}
+.img-tile i{position:absolute;top:4px;left:4px;font-style:normal;font-size:11px;background:var(--accent);color:#fff;border-radius:6px;padding:1px 5px}
+.img-tile.busy{opacity:.5}
+.muted{opacity:.7;font-size:14px;font-weight:400}
+
+/* ===== نمط «سوبر كار» (ألوان مستوحاة من العدادات الرقمية للسيارات الرياضية) ===== */
+.sgauge{display:none;direction:ltr}
+body.super .gauge{display:none}
+body.super .sgauge{display:block;position:absolute;inset:0;width:100%;height:100%}
+body.super .rpm-corner{display:none}
+body.super{--ac:#ff9500;--ac2:#e07800}
+body.super:not(.light){--bg:#0c1016;--bg2:#141a22;--card:#1a212b;--card2:#141a22;--line:#3a4553;--tx:#f3f5f8;--tx2:#a3afbe;--tx3:#6b7787}
+body.super #app{background:radial-gradient(900px 420px at 30% -20%,rgba(255,170,30,.10),transparent 60%),linear-gradient(180deg,#121820,#07090d)}
+body.super .card{
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23b8c6d8' stroke-opacity='.13' stroke-width='1.3'/%3E%3C/svg%3E") 0 0/40px 69px,
+    linear-gradient(180deg,#222a35 0%,#161c25 55%,#2a3442 100%)}
+body.super .card::before{background:linear-gradient(270deg,#ffc21a,#ff7a00 50%,transparent)}
+body.super .card::after{background:linear-gradient(90deg,#ff7a00,transparent)}
+body.super .speed-card{background:
+    radial-gradient(ellipse at 50% 36%,rgba(255,150,0,.12),transparent 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23b8c6d8' stroke-opacity='.16' stroke-width='1.3'/%3E%3C/svg%3E") 0 0/40px 69px,
+    linear-gradient(180deg,#1d242e 0%,#141921 50%,#3a4656 100%)}
+.s-seg{fill:#252c37;stroke:#5c6573;stroke-width:.7;transition:fill .12s}
+.s-seg.on{fill:#ff9a00;stroke:#ffd36a;filter:drop-shadow(0 0 4px rgba(255,170,0,.85))}
+.s-seg.red{fill:#b31212;stroke:#ff5a4a;filter:drop-shadow(0 0 3px rgba(255,30,20,.6))}
+.s-seg.red.on{fill:#ff2a1a;stroke:#ffb0a0;filter:drop-shadow(0 0 6px rgba(255,40,20,1))}
+.s-rim{fill:none;stroke:url(#sRimG);stroke-width:3.2;stroke-linecap:round}
+#sNums text{font:italic 900 22px system-ui,sans-serif;fill:#151a22;stroke:#ffb81f;stroke-width:1.7;paint-order:stroke;text-anchor:middle}
+#sNums text.red{stroke:#ff2e22;fill:#2a0c0c}
+.s-x1000{font:700 8px system-ui,sans-serif;fill:#e9edf2;text-anchor:middle}
+body.super .speed-center{top:92px}
+body.super .speed-num{font-size:58px !important;font-style:italic;font-weight:900;color:#1a1208 !important;-webkit-text-stroke:2.6px #ff8c00;
+  text-shadow:0 0 6px rgba(255,200,40,.9),0 0 18px rgba(255,140,0,.6) !important;letter-spacing:-2px}
+body.super .speed-num.over{-webkit-text-stroke-color:#ff2a1a;text-shadow:0 0 8px rgba(255,80,60,.9),0 0 18px rgba(255,30,20,.7) !important}
+body.super .speed-unit{color:#e9edf2;font-style:italic;font-weight:700;font-size:13px;margin-top:-2px}
+body.super .ring{stroke:#ffb000;stroke-opacity:.6}
+body.super .pointer{fill:#ffb000}
+body.super .speed-foot b,body.super .range,body.super .stat b,body.super .clock{color:#fff}
+body.super .speed-foot span,body.super .lbl,body.super .day{color:#ffae2a}
+body.super .range{-webkit-text-stroke:1.5px #ff9500;color:#1a1208;text-shadow:0 0 12px rgba(255,150,0,.5)}
+body.super .speed-src{color:#ffae2a;border-color:#ff9500}
+
+/* ناقل الحركة P R N D */
+.foot-gear{flex-direction:row !important;justify-content:center;align-items:flex-end;gap:7px;direction:ltr;padding-bottom:2px}
+.foot-gear i{font:italic 900 17px system-ui,sans-serif;color:#8ea3bc;opacity:.85;line-height:1;transition:all .25s}
+.foot-gear i.on{font-size:36px;opacity:1;color:#1a1208;-webkit-text-stroke:2px var(--ac);text-shadow:0 0 6px color-mix(in srgb,var(--ac) 80%,#fff),0 0 16px var(--ac)}
+.foot-gear i[data-g="R"].on{-webkit-text-stroke-color:#ff2a1a;text-shadow:0 0 6px #ff7060,0 0 16px #ff2a1a}
+.foot-gear.guess i.on{opacity:.85}
+.foot-gear.pop i.on{animation:gearPop .35s ease-out}
+@keyframes gearPop{0%{transform:scale(1.5)}100%{transform:scale(1)}}
+body:not(.sport) .foot-gear i.on{color:var(--tx);-webkit-text-stroke:0;text-shadow:0 0 12px var(--ac)}
+
+/* لمسة زرقاء مثل العداد في الصورة */
+body.super .card{
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23a9cdf5' stroke-opacity='.16' stroke-width='1.3'/%3E%3C/svg%3E") 0 0/40px 69px,
+    linear-gradient(180deg,#1f2d3f 0%,#152030 55%,#34506f 100%)}
+body.super .speed-card{background:
+    radial-gradient(ellipse at 50% 36%,rgba(255,150,0,.12),transparent 58%),
+    radial-gradient(ellipse at 50% 100%,rgba(70,150,255,.28),transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16v32L28 64 0 48V16zM28 64v33M0 48v49M56 48v49' fill='none' stroke='%23a9cdf5' stroke-opacity='.2' stroke-width='1.3'/%3E%3C/svg%3E") 0 0/40px 69px,
+    linear-gradient(180deg,#1c2a3c 0%,#132030 50%,#3d5d82 100%)}
+body.super #app{background:radial-gradient(900px 420px at 30% -20%,rgba(255,170,30,.10),transparent 60%),radial-gradient(1000px 500px at 50% 120%,rgba(60,130,230,.25),transparent 60%),linear-gradient(180deg,#101b28,#070b12)}
+body.super:not(.light){--line:#3b5372;--card2:#132030}
+body.super .ring{stroke:#5aa8ff;stroke-opacity:.7}
+body.super .compass .rose line,body.super .rose line{stroke:#8fc3ff}
+body.super .car-wrap{filter:drop-shadow(0 6px 14px rgba(60,140,255,.45))}
+body.super .stat{border-color:#3b5372}

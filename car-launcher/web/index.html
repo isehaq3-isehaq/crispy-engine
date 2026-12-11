@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05080d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>لانشر السيارة</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- الشريط العلوي -->
+  <header class="topbar">
+    <div class="tb-right">
+      <span class="clock" id="clock">--:--</span>
+      <div class="datebox">
+        <span class="day" id="day">—</span>
+        <span class="date" id="date">—</span>
+        <span class="hijri" id="hijri"></span>
+      </div>
+    </div>
+    <div class="tb-center" id="alertBar"></div>
+    <div class="tb-left">
+      <span class="chip" id="gpsChip" title="GPS"><i class="dot"></i>GPS</span>
+      <span class="chip" id="obdChip" title="OBD"><i class="dot"></i>OBD</span>
+      <button class="icon-btn" id="btnFull" aria-label="ملء الشاشة">⛶</button>
+      <button class="icon-btn native-only" id="btnDrawer" aria-label="كل التطبيقات">▦</button>
+      <button class="icon-btn" id="btnSettings" aria-label="الإعدادات">⚙</button>
+      <button class="icon-btn native-only" id="btnExit" aria-label="خروج" title="خروج من اللانشر">⏻</button>
+    </div>
+  </header>
+
+  <main class="grid">
+
+    <!-- الوقود والمدى -->
+    <section class="card fuel-card">
+      <div class="range-block">
+        <div class="lbl">المسافة المتبقية</div>
+        <div class="range"><span id="range">—</span><small>كم</small></div>
+        <div class="range-note" id="rangeNote">تقدير حسب مستوى الوقود ومعدل الاستهلاك</div>
+      </div>
+
+      <div class="fuel-bar-wrap">
+        <div class="fuel-icon">⛽</div>
+        <div class="fuel-bar"><div class="fuel-fill" id="fuelFill"></div>
+          <span class="fuel-mark" style="right:25%"></span>
+          <span class="fuel-mark" style="right:50%"></span>
+          <span class="fuel-mark" style="right:75%"></span>
+        </div>
+        <div class="fuel-pct"><b id="fuelPct">—</b>%</div>
+      </div>
+      <div class="fuel-sub">
+        <span>E</span><span id="fuelLiters">— لتر</span><span>F</span>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span class="lbl">الاستهلاك</span><b id="cons">—</b><small id="consNote">ل/100كم</small></div>
+        <div class="stat"><span class="lbl">مسافة الرحلة</span><b id="trip">0.0</b><small>كم</small></div>
+        <div class="stat"><span class="lbl">زمن الرحلة</span><b id="tripTime">0:00</b><small>س:د</small></div>
+        <div class="stat"><span class="lbl">المتوسط</span><b id="avg">0</b><small>كم/س</small></div>
+        <div class="stat"><span class="lbl">أقصى سرعة</span><b id="max">0</b><small>كم/س</small></div>
+        <div class="stat"><span class="lbl">حرارة المحرك</span><b id="coolant">—</b><small>°م</small></div>
+      </div>
+
+      <div class="fuel-actions">
+        <button class="btn" id="btnRefuel" hidden>⛽ تعبئة كاملة</button>
+        <button class="btn ghost" id="btnFuelSet">تعديل الوقود</button>
+        <button class="btn ghost" id="btnTripReset">تصفير الرحلة</button>
+      </div>
+    </section>
+
+    <!-- الملاحة -->
+    <section class="card nav-card" id="navCard">
+      <div class="map-rot" id="mapRot"><div id="map" class="map" dir="ltr"></div></div>
+      <div class="map-attr" id="mapAttr"></div>
+      <div class="map-msg" id="mapMsg">جاري تحديد الموقع…</div>
+      <div class="map-btns">
+        <button class="map-btn" id="btnZoomIn" aria-label="تكبير">+</button>
+        <button class="map-btn" id="btnZoomOut" aria-label="تصغير">−</button>
+        <button class="map-btn" id="btnRecenter" aria-label="موقعي">⌖</button>
+        <button class="map-btn" id="btnMapType" aria-label="نوع الخريطة">🗺</button>
+        <button class="map-btn" id="btnHeadUp" aria-label="اتجاه الخريطة">⬆</button>
+        <button class="map-btn" id="btnTraffic" aria-label="حركة المرور">🚦</button>
+      </div>
+      <!-- البحث عن وجهة -->
+      <div class="nav-search" id="navSearch">
+        <input type="search" id="navQ" placeholder="🔍 إلى أين؟ (أو اضغط مطوّلاً على الخريطة)" autocomplete="off" enterkeyhint="search">
+        <div class="nav-results" id="navResults" hidden></div>
+      </div>
+      <!-- إرشاد المنعطف القادم -->
+      <div class="nav-turn" id="navTurn" hidden>
+        <div class="nav-arrow" id="navArrow">↑</div>
+        <div class="nav-txt"><b id="navDist">—</b><span id="navInstr">—</span></div>
+      </div>
+      <div class="nav-bar">
+        <button class="nav-go" id="btnNavMaps">🧭 خرائط جوجل</button>
+        <button class="nav-b" id="btnNavHome">🏠 المنزل</button>
+        <button class="nav-b nav-stop" id="btnNavStop" hidden>✕ إنهاء</button>
+        <div class="nav-eta" id="navEta" hidden></div>
+      </div>
+    </section>
+
+    <section class="card speed-card">
+      <div class="apps apps-row" id="appsTop"></div>
+      <div class="gauge-wrap">
+        <div class="speed-src" id="speedSrc">GPS</div>
+        <div class="rpm-corner" id="rpmWrap" hidden><b id="rpm">0</b><span>RPM</span></div>
+      <svg class="gauge" viewBox="0 0 300 300" aria-hidden="true">
+        <defs>
+          <linearGradient id="gGrad" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#18e0c4"/>
+            <stop offset=".6" stop-color="#3aa0ff"/>
+            <stop offset="1" stop-color="#ff4d6d"/>
+          </linearGradient>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="ticks"></g>
+        <path id="arcBg" class="arc-bg" d=""/>
+        <path id="arcVal" class="arc-val" d="" filter="url(#glow)"/>
+        <path id="arcLimit" class="arc-limit" d=""/>
+        <path id="arcRed" class="arc-red" d=""/>
+      </svg>
+      <svg class="sgauge" id="sGauge" viewBox="0 0 300 300" aria-hidden="true">
+        <defs>
+          <linearGradient id="sRimG" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#ff7300"/><stop offset=".42" stop-color="#ffc61a"/>
+            <stop offset=".72" stop-color="#ff9d00"/><stop offset=".86" stop-color="#ff4a12"/><stop offset="1" stop-color="#ff1e1e"/>
+          </linearGradient>
+          <filter id="sGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <path id="sRim" class="s-rim" d="" filter="url(#sGlow)"/>
+        <g id="sSegs"></g>
+        <g id="sNums"></g>
+        <text class="s-x1000" x="252" y="236">RPM<tspan x="252" dy="11">×1000</tspan></text>
+      </svg>
+      <div class="speed-center">
+        <div class="speed-num" id="speed">0</div>
+        <div class="speed-unit">كم/س</div>
+      </div>
+        <div class="car-wrap" id="carWrap">
+          <svg class="compass" viewBox="-64 -64 128 128" aria-label="البوصلة والسيارة">
+            <defs>
+              <linearGradient id="bodyShade" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#000" stop-opacity=".35"/>
+                <stop offset=".22" stop-color="#fff" stop-opacity=".16"/>
+                <stop offset=".5" stop-color="#fff" stop-opacity=".04"/>
+                <stop offset=".78" stop-color="#fff" stop-opacity=".16"/>
+                <stop offset="1" stop-color="#000" stop-opacity=".35"/>
+              </linearGradient>
+              <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#22344a"/><stop offset="1" stop-color="#0a1320"/>
+              </linearGradient>
+              <linearGradient id="roofGlass" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#2c4460"/><stop offset=".5" stop-color="#0b1522"/><stop offset="1" stop-color="#1b2c40"/>
+              </linearGradient>
+              <filter id="tailGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.5"/></filter>
+            </defs>
+            <circle class="ring" r="62"/>
+            <g class="rose" id="rose"></g>
+            <path class="pointer" d="M0 -63 L-5 -54 L5 -54Z"/>
+            <g class="car" id="car" transform="scale(.96)">
+              <ellipse cx="1.5" cy="2" rx="21" ry="45" fill="#000" opacity=".35"/>
+              <!-- المرايا -->
+              <path class="paint" d="M-17 -15 L-24 -18 Q-26 -14 -24 -11 L-17 -10Z"/>
+              <path class="paint" d="M17 -15 L24 -18 Q26 -14 24 -11 L17 -10Z"/>
+              <!-- الهيكل -->
+              <path class="paint" d="M-15 -39 C-8 -44 8 -44 15 -39 C18 -31 18.5 -12 18 0 C18.5 14 18 30 16 37 C10 42.5 -10 42.5 -16 37 C-18 30 -18.5 14 -18 0 C-18.5 -12 -18 -31 -15 -39Z"/>
+              <path fill="url(#bodyShade)" d="M-15 -39 C-8 -44 8 -44 15 -39 C18 -31 18.5 -12 18 0 C18.5 14 18 30 16 37 C10 42.5 -10 42.5 -16 37 C-18 30 -18.5 14 -18 0 C-18.5 -12 -18 -31 -15 -39Z"/>
+              <!-- خطوط الغطاء -->
+              <path d="M-9 -38 Q-10 -30 -10 -21 M9 -38 Q10 -30 10 -21" stroke="#000" stroke-opacity=".2" stroke-width=".8" fill="none"/>
+              <!-- الزجاج الأمامي -->
+              <path fill="url(#glass)" d="M-14.5 -20 Q0 -25 14.5 -20 L12.5 -8 Q0 -10.5 -12.5 -8Z"/>
+              <!-- السقف -->
+              <rect class="paint" x="-12.5" y="-8.5" width="25" height="26" rx="3.5"/>
+              <rect x="-12.5" y="-8.5" width="25" height="26" rx="3.5" fill="#fff" opacity=".06"/>
+              <!-- فتحة السقف -->
+              <rect x="-8" y="-5.5" width="16" height="11.5" rx="1.8" fill="url(#roofGlass)" stroke="#000" stroke-opacity=".35" stroke-width=".6"/>
+              <path d="M-5.5 3.5 L0 -4 M-2 4 L3.5 -3.5" stroke="#fff" stroke-opacity=".18" stroke-width=".9" fill="none"/>
+              <!-- الزجاج الجانبي -->
+              <path fill="#13202f" d="M-16.5 -17 L-13.5 -8 L-13.5 17 L-16.5 22Z M16.5 -17 L13.5 -8 L13.5 17 L16.5 22Z"/>
+              <!-- الزجاج الخلفي -->
+              <path fill="url(#glass)" d="M-12.5 18 Q0 20 12.5 18 L13.5 27.5 Q0 30.5 -13.5 27.5Z"/>
+              <!-- الشنطة -->
+              <path d="M-12 33 Q0 35 12 33" stroke="#000" stroke-opacity=".2" stroke-width=".8" fill="none"/>
+              <!-- الأبواب والصندوق والغطاء عند فتحها -->
+              <g class="door" id="v_door_fl"><rect class="gap" x="-18.6" y="-13" width="3" height="17"/><path class="paint lid" d="M-19 -13 L-16 -13 L-16 4 L-19 4Z" transform="rotate(42 -17.5 -13)"/></g>
+              <g class="door" id="v_door_fr"><rect class="gap" x="15.6" y="-13" width="3" height="17"/><path class="paint lid" d="M19 -13 L16 -13 L16 4 L19 4Z" transform="rotate(-42 17.5 -13)"/></g>
+              <g class="door" id="v_door_rl"><rect class="gap" x="-18.6" y="4.5" width="3" height="15"/><path class="paint lid" d="M-19 4.5 L-16 4.5 L-16 19.5 L-19 19.5Z" transform="rotate(42 -17.5 4.5)"/></g>
+              <g class="door" id="v_door_rr"><rect class="gap" x="15.6" y="4.5" width="3" height="15"/><path class="paint lid" d="M19 4.5 L16 4.5 L16 19.5 L19 19.5Z" transform="rotate(-42 17.5 4.5)"/></g>
+              <g class="door" id="v_trunk"><path class="gap" d="M-13 29 Q0 31 13 29 L15 37 Q0 42 -15 37Z"/><path class="paint lid" d="M-13 29 Q0 31 13 29 L15 37 Q0 42 -15 37Z" transform="translate(0 8)"/></g>
+              <g class="door" id="v_hood"><path class="gap" d="M-14 -38 Q0 -42.5 14 -38 L14.5 -21 Q0 -24 -14.5 -21Z"/><path class="paint lid" d="M-14 -38 Q0 -42.5 14 -38 L14.5 -21 Q0 -24 -14.5 -21Z" transform="translate(0 -9)"/></g>
+              <!-- المصابيح الأمامية -->
+              <path class="headlight" d="M-15.5 -37.5 L-7 -41.5 L-5.5 -39 L-14 -34Z"/>
+              <path class="headlight" d="M15.5 -37.5 L7 -41.5 L5.5 -39 L14 -34Z"/>
+              <!-- المصابيح الخلفية -->
+              <g class="tail">
+                <path d="M-16.5 33 L-15.5 37.5 L-7 40.5 L-8 37.5Z"/>
+                <path d="M16.5 33 L15.5 37.5 L7 40.5 L8 37.5Z"/>
+              </g>
+              <g class="tail-glow" filter="url(#tailGlow)">
+                <path d="M-16.5 33 L-15.5 37.5 L-7 40.5 L-8 37.5Z"/>
+                <path d="M16.5 33 L15.5 37.5 L7 40.5 L8 37.5Z"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <div class="speed-foot">
+        <div><span class="lbl">حد السرعة</span><b id="limitView">120</b></div>
+        <div class="foot-gear" id="gearBox" aria-label="ناقل الحركة"><b id="heading" hidden>—</b><i data-g="P">P</i><i data-g="R">R</i><i data-g="N">N</i><i data-g="D">D</i></div>
+        <div><span class="lbl">الارتفاع</span><b id="alt">—</b></div>
+      </div>
+      <div class="apps apps-row" id="appsBottom"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- نافذة الإعدادات -->
+<dialog id="settings">
+  <form method="dialog" class="sheet">
+    <h2>الإعدادات</h2>
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="car">السيارة</button>
+      <button type="button" class="tab" data-tab="obd">OBD بلوتوث</button>
+      <button type="button" class="tab" data-tab="apps">التطبيقات</button>
+      <button type="button" class="tab" data-tab="display">العرض</button>
+      <button type="button" class="tab" data-tab="alerts">التنبيهات</button>
+      <button type="button" class="tab native-only" data-tab="diag">تشخيص</button>
+    </div>
+
+    <div class="pane active" data-pane="car">
+      <label>سعة خزان الوقود (لتر)<input type="number" id="sTank" min="20" max="150" step="1"></label>
+      <label>معدل الاستهلاك (لتر/100كم)<input type="number" id="sCons" min="3" max="30" step="0.1"></label>
+      <label class="check"><input type="checkbox" id="sLearn"> حساب الاستهلاك تلقائياً في الخلفية (أثناء السير فقط، بدون وقت الوقوف)</label>
+      <label>تنبيه الوقود المنخفض عند (كم متبقية)<input type="number" id="sLowRange" min="10" max="200" step="5"></label>
+      <label>حد السرعة للتنبيه (كم/س)<input type="number" id="sLimit" min="40" max="220" step="5"></label>
+      <label class="check"><input type="checkbox" id="sBeep"> صوت تنبيه عند تجاوز السرعة</label>
+      <label>تصحيح السرعة (%) — لمطابقة عداد السيارة<input type="number" id="sSpeedCal" min="-15" max="15" step="1"></label>
+    </div>
+
+    <div class="pane" data-pane="obd">
+      <p class="hint native-only">شغّل السيارة ← اضغط <b>بحث عن القطعة</b> ← اختر <b>OBDII</b> ← اضغط <b>اتصال</b>. الاقتران يتم تلقائياً بالرمز 1234 أو 0000، وبعدها يتصل وحده كلما شغّلت السيارة.</p>
+      <div class="obd-row native-only">
+        <select id="obdDev" class="grow"></select>
+        <button type="button" class="btn" id="btnScan">🔍 بحث عن القطعة</button>
+        <button type="button" class="btn ghost" id="btnRefreshDev">تحديث</button>
+        <button type="button" class="btn ghost" id="btnBtSettings">إعدادات البلوتوث</button>
+      </div>
+      <div class="obd-row native-only">
+        <input type="text" id="obdManual" class="grow" dir="ltr" placeholder="أو اكتب عنوان القطعة يدوياً مثل 00:1D:A5:68:98:8B">
+        <button type="button" class="btn ghost" id="btnManual">اتصال بالعنوان</button>
+      </div>
+      <div class="bt-status native-only"><span id="btStatus">—</span> <button type="button" class="mini" id="btnBtOn" style="display:none">تشغيل البلوتوث</button></div>
+      <p class="hint web-only">لقراءة الوقود والسرعة الحقيقية من كمبيوتر السيارة: ركّب قطعة <b>OBD-II بلوتوث BLE</b> (ELM327 BLE / Vgate iCar Pro BLE) في منفذ OBD أسفل المقود، ثم اضغط اتصال. يعمل في متصفح Chrome على أندرويد.</p>
+      <div class="obd-row">
+        <button type="button" class="btn" id="btnObd">اتصال بقطعة OBD</button>
+        <button type="button" class="btn ghost" id="btnObdOff">قطع الاتصال</button>
+      </div>
+      <pre class="log" id="obdLog">غير متصل</pre>
+      <p class="hint">ملاحظة: بعض سيارات تويوتا لا ترسل نسبة الوقود عبر OBD القياسي (PID 2F). في هذه الحالة يستمر اللانشر بحساب الوقود تقديرياً من المسافة المقطوعة.</p>
+    </div>
+
+    <div class="pane" data-pane="apps">
+      <p class="hint">أضف تطبيقات الشاشة. اكتب اسم الحزمة (Package) مثل <code>com.google.android.apps.maps</code> أو رابطاً يبدأ بـ https.</p>
+      <select id="appPick" class="native-only"></select>
+      <div id="appsEditor"></div>
+      <button type="button" class="btn ghost" id="btnAddApp">+ إضافة تطبيق</button>
+    </div>
+
+    <div class="pane" data-pane="alerts">
+      <label class="check"><input type="checkbox" id="sVoice"> التنبيهات الصوتية بالعربي</label>
+      <div class="obd-row"><button type="button" class="btn" id="btnVoiceTest">🔊 تجربة الصوت</button><button type="button" class="btn ghost native-only" id="btnTtsSet">إعدادات النطق في الجهاز</button></div>
+      <p class="hint" id="ttsState">—</p>
+      <h3 class="sub">التنبيهات</h3>
+      <p class="hint">«مربوط ✔» يعني أن اللانشر يقرأ هذه القيمة من السيارة. غير المربوط يُربط عن بُعد في جلسة فحص (افتح الأبواب واحداً تلو الآخر).</p>
+      <div id="alertList" class="alert-list"></div>
+    </div>
+
+    <div class="pane" data-pane="display">
+      <label>نمط اللانشر
+        <select id="sStyle">
+          <option value="classic">كلاسيك</option>
+          <option value="sport">رياضي</option>
+          <option value="super">سوبر كار</option>
+        </select>
+      </label>
+      <label>السمة
+        <select id="sTheme">
+          <option value="auto">تلقائي (ليلي بعد المغرب)</option>
+          <option value="dark">ليلي</option>
+          <option value="light">نهاري</option>
+        </select>
+      </label>
+      <label>لون التمييز
+        <select id="sAccent">
+          <option value="teal">فيروزي</option>
+          <option value="blue">أزرق</option>
+          <option value="amber">ذهبي</option>
+          <option value="red">أحمر رياضي</option>
+        </select>
+      </label>
+      <label>أقصى رقم في العداد
+        <select id="sGaugeMax"><option>180</option><option>220</option><option>260</option></select>
+      </label>
+      <label>الأرقام في الوقت والتاريخ
+        <select id="sDigits"><option value="arab">عربية ٠١٢٣</option><option value="latn">إنجليزية 0123</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="sHijri"> إظهار التاريخ الهجري</label>
+      <label>لون السيارة
+        <select id="sCarColor">
+          <option value="#eef0ee">أبيض لؤلؤي</option>
+          <option value="#b9bec4">فضي</option>
+          <option value="#5d6268">رمادي</option>
+          <option value="#16181b">أسود</option>
+          <option value="#8e1b22">أحمر</option>
+          <option value="#2c3e5c">أزرق</option>
+          <option value="#b8a88a">بيج ذهبي</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="sWake"> إبقاء الشاشة مضاءة</label>
+      <label class="check native-only"><input type="checkbox" id="sAuto"> فتح اللانشر تلقائياً عند تشغيل السيارة</label>
+      <div class="native-only muted" id="homeHint" hidden>للفتح الأكيد: اجعل اللانشر هو الشاشة الرئيسية الافتراضية <button type="button" class="btn ghost" id="btnHomeSet">تعيين كشاشة رئيسية</button></div>
+      <button type="button" class="btn ghost native-only" id="btnHome">⌂ تعيين اللانشر كشاشة رئيسية للجهاز</button>
+      <label class="check"><input type="checkbox" id="sDemo"> وضع تجريبي (محاكاة القيادة)</label>
+      <h3 class="sub">🎨 الخلفيات</h3>
+      <p class="hint">اختر خلفية جاهزة أو صورة من الجهاز لكل جزء. التغيير يُطبَّق فوراً.</p>
+      <div id="bgEditor" class="bg-editor"></div>
+      <label>تعتيم الصور (لوضوح الأرقام)<input type="range" id="bgDim" min="0" max="85" step="5" style="width:220px"></label>
+    </div>
+
+    <div class="pane" data-pane="diag">
+      <p class="hint">يحدد نوع الشاشة وتطبيقات السيارة فيها، لنعرف كيف نقرأ بيانات «معلومات المركبة» (المسافة المتبقية، الاستهلاك، الإطارات) من صندوق CAN مباشرة.</p>
+      <div class="obd-row"><button type="button" class="btn" id="btnDiagExport">💾 حفظ ملفات التشخيص في Download</button></div>
+      <h3 class="sub">🛰 التشخيص عن بُعد <span id="rdState" class="mini">—</span></h3>
+      <p class="hint">يرسل بيانات اللانشر إلى صفحة تشخيص في GitHub، فيقدر المطوّر يفحص ويربط القيم من بعيد. يحتاج إنترنت ورمز GitHub بصلاحية Issues فقط لمستودع crispy-engine. لا يُرسل موقعك.</p>
+      <label>رمز GitHub (Token)<input type="password" id="rdToken" style="width:340px" placeholder="الصقه هنا — github_pat_…" autocomplete="off"></label>
+      <div class="obd-row"><button type="button" class="btn ghost" id="btnRdNew">🔑 إنشاء رمز</button><button type="button" class="btn" id="btnRdOn">تشغيل</button><button type="button" class="btn ghost" id="btnRdOff">إيقاف</button></div>
+      <h3 class="sub">ربط بيانات السيارة تلقائياً</h3>
+      <p class="hint">افتح «معلومات المركبة» ← «معلومات أساسية» ثم ارجع هنا واكتب الأرقام كما تظهر هناك الآن، واضغط «ابحث واربط».</p>
+      <label>المسافة المتبقية (عدد الأميال)<span class="grow"></span><input type="number" id="mapRange" placeholder="مثلاً 67" style="width:110px"><select id="mapUnit" style="width:90px"><option value="mi">ميل</option><option value="km">كم</option></select></label>
+      <label>العداد الكلي Total trip بالكيلومتر (اختياري)<input type="number" id="mapOdo" placeholder="مثلاً 211989"></label>
+      <div class="obd-row"><button type="button" class="btn" id="btnMap">🔗 ابحث واربط</button><button type="button" class="btn ghost" id="btnMapClear">إلغاء الربط</button></div>
+      <pre class="log" id="mapOut">—</pre>
+      <h3 class="sub">بيانات CAN الحية من الشاشة <span id="canState" class="mini">—</span></h3>
+      <p class="hint">كل سطر = كود ← قيمته. الأحدث تغيّراً في الأعلى. قارن الأرقام بما يظهر في «معلومات المركبة» (مثلاً المسافة المتبقية 81 ميل ≈ 130 كم، ضغط الإطارات، الاستهلاك).</p>
+      <pre class="log diag can" id="canOut">—</pre>
+      <pre class="log diag" id="diagOut">—</pre>
+    </div>
+
+    <div class="sheet-foot">
+      <button class="btn" id="btnSave" value="save">حفظ</button>
+      <button class="btn ghost" value="cancel">إغلاق</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- كل التطبيقات -->
+<dialog id="drawer">
+  <form method="dialog" class="sheet drawer">
+    <h2 id="drawerTitle">كل التطبيقات</h2>
+    <div class="drawer-grid" id="drawerGrid"></div>
+    <div class="sheet-foot"><button class="btn ghost" value="cancel">إغلاق</button></div>
+  </form>
+</dialog>
+
+<!-- منتقي الصور الداخلي -->
+<dialog id="imgDlg">
+  <form method="dialog" class="sheet drawer">
+    <h2>اختر صورة <small id="imgInfo" class="muted"></small></h2>
+    <div class="img-grid" id="imgGrid"></div>
+    <div class="sheet-foot"><button type="button" class="btn ghost" id="imgOther">تطبيق آخر…</button><button class="btn ghost" value="cancel">إغلاق</button></div>
+  </form>
+</dialog>
+
+<!-- نافذة تعديل الوقود -->
+<dialog id="fuelDlg">
+  <form method="dialog" class="sheet small">
+    <h2>مستوى الوقود الحالي</h2>
+    <div class="fuel-slider-val"><b id="fuelDlgVal">50</b>%</div>
+    <input type="range" id="fuelDlgRange" min="0" max="100" step="1">
+    <div class="quick">
+      <button type="button" data-v="12">⅛</button><button type="button" data-v="25">¼</button>
+      <button type="button" data-v="50">½</button><button type="button" data-v="75">¾</button>
+      <button type="button" data-v="100">ممتلئ</button>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn" value="ok">تم</button>
+      <button class="btn ghost" value="cancel">إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="obd.js"></script>
+<script src="lib/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

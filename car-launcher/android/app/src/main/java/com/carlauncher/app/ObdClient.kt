@@ -1,0 +1,220 @@
+package com.carlauncher.app
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothSocket
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
+
+/**
+ * اتصال بقطعة ELM327 عبر البلوتوث الكلاسيكي (SPP) — نفس طريقة تطبيقات Torque و Car Launcher.
+ * يعمل في خيط مستقل ويعيد الاتصال تلقائياً عند الانقطاع (مثلاً عند إطفاء السيارة وتشغيلها).
+ */
+@SuppressLint("MissingPermission")
+class ObdClient(private val adapter: BluetoothAdapter) {
+
+    companion object {
+        private val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+    }
+
+    @Volatile private var address: String? = null
+    @Volatile private var running = false
+    private var thread: Thread? = null
+    private var socket: BluetoothSocket? = null
+    private lateinit var input: InputStream
+    private lateinit var output: OutputStream
+    private val unsupported = HashSet<String>()
+    private var toyotaFuel = true
+    private var toyotaLogged = false
+
+    fun start(addr: String) {
+        if (running && addr == address) return
+        stop()
+        address = addr
+        running = true
+        thread = Thread({ loop() }, "obd").also { it.start() }
+    }
+
+    fun stop() {
+        running = false
+        try { socket?.close() } catch (_: Exception) {}
+        thread?.interrupt()
+        thread = null
+        setState("off")
+    }
+
+    private fun setState(s: String) {
+        Car.obdState = s
+        if (s != "on") { Car.obdSpeed = null; Car.rpm = null }
+        Car.notifyChanged()
+    }
+
+    private fun loop() {
+        var attempt = 0
+        while (running) {
+            try {
+                setState("wait")
+                connect()
+                attempt = 0
+                init()
+                setState("on")
+                poll()
+            } catch (e: Exception) {
+                if (!running) break
+                Car.log("انقطع: ${e.message ?: e.javaClass.simpleName}")
+            }
+            try { socket?.close() } catch (_: Exception) {}
+            if (!running) break
+            setState("wait")
+            attempt++
+            // إعادة المحاولة: 3 ثوانٍ ثم تزيد حتى 30 ثانية
+            try { Thread.sleep((3000L * attempt).coerceAtMost(30000L)) } catch (_: InterruptedException) { break }
+        }
+        setState("off")
+    }
+
+    private fun connect() {
+        val addr = address ?: throw Exception("لا توجد قطعة محددة")
+        val dev: BluetoothDevice = adapter.getRemoteDevice(addr)
+        try { adapter.cancelDiscovery() } catch (_: Exception) {}
+        Car.log("جاري الاتصال بـ ${dev.name ?: addr}")
+        val attempts = listOf<() -> BluetoothSocket>(
+            { dev.createRfcommSocketToServiceRecord(SPP) },
+            { dev.createInsecureRfcommSocketToServiceRecord(SPP) },
+            { dev.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(dev, 1) as BluetoothSocket },
+        )
+        var last: Exception? = null
+        for (make in attempts) {
+            try {
+                val s = make()
+                s.connect()
+                socket = s
+                input = s.inputStream
+                output = s.outputStream
+                Car.log("تم الاتصال ✔")
+                return
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: Exception("فشل الاتصال")
+    }
+
+    /** يرسل أمراً ويقرأ حتى علامة الجاهزية ">" */
+    private fun cmd(c: String, timeout: Long = 2500): String {
+        while (input.available() > 0) input.read()
+        output.write((c + "\r").toByteArray())
+        output.flush()
+        val sb = StringBuilder()
+        val end = System.currentTimeMillis() + timeout
+        while (System.currentTimeMillis() < end) {
+            if (input.available() > 0) {
+                val ch = input.read()
+                if (ch < 0) throw Exception("انتهى الاتصال")
+                if (ch.toChar() == '>') break
+                sb.append(ch.toChar())
+            } else {
+                Thread.sleep(8)
+            }
+        }
+        return sb.toString().replace("SEARCHING...", "").trim()
+    }
+
+    private fun init() {
+        for ((c, t) in listOf("ATZ" to 3000L, "ATE0" to 1500L, "ATL0" to 1500L, "ATS0" to 1500L,
+                              "ATH0" to 1500L, "ATAT1" to 1500L, "ATSP0" to 1500L)) {
+            val r = cmd(c, t)
+            Car.log("$c → ${r.replace(Regex("\\s+"), " ")}")
+        }
+        val r = cmd("0100", 10000)
+        Car.log("0100 → ${r.replace(Regex("\\s+"), " ")}")
+        if (r.contains("UNABLE") || r.contains("ERROR")) throw Exception("السيارة لم ترد — تأكد أن المحرك يعمل")
+        unsupported.clear()
+        toyotaFuel = true
+        toyotaLogged = false
+        Car.fuelUnsupported = false
+    }
+
+    private fun bytes(res: String, pid: String): IntArray? {
+        val hex = res.uppercase().replace(Regex("[^0-9A-F]"), "")
+        val i = hex.indexOf("41$pid")
+        if (i < 0) return null
+        val out = ArrayList<Int>()
+        var j = i + 4
+        while (j + 2 <= hex.length && out.size < 4) { out.add(hex.substring(j, j + 2).toInt(16)); j += 2 }
+        return if (out.isEmpty()) null else out.toIntArray()
+    }
+
+    private fun query(pid: String): IntArray? {
+        if (pid in unsupported) return null
+        val r = cmd("01$pid")
+        val b = bytes(r, pid)
+        if (b == null && (r.contains("NO DATA") || r.contains("?") || r.contains("ERROR"))) {
+            unsupported.add(pid)
+            Car.log("PID $pid غير مدعوم")
+        }
+        return b
+    }
+
+    /**
+     * مستوى الوقود الخاص بتويوتا من عدّاد الطبلون:
+     * الطلب على العنوان 7C0 والرد من 7C8، الأمر 21 29، القيمة A/2 = لترات.
+     */
+    private fun toyotaFuelLiters(): Double? {
+        for (attempt in 1..3) {
+            var r = ""
+            try {
+                cmd("ATSH7C0")
+                cmd("ATCRA7C8")
+                r = cmd("2129", 3000)
+            } finally {
+                try { cmd("ATCRA"); cmd("ATSH7DF") } catch (_: Exception) {}
+            }
+            val hex = r.uppercase().replace(Regex("[^0-9A-F]"), "")
+            val i = hex.indexOf("6129")
+            if (i >= 0 && i + 6 <= hex.length) {
+                val liters = hex.substring(i + 4, i + 6).toInt(16) / 2.0
+                if (!toyotaLogged) { Car.log("وقود تويوتا ✔ ${liters} لتر"); toyotaLogged = true }
+                return liters
+            }
+            Car.log("وقود تويوتا (محاولة $attempt): ${r.replace(Regex("\\s+"), " ").ifEmpty { "لا رد" }}")
+        }
+        toyotaFuel = false
+        Car.log("قراءة وقود تويوتا غير متاحة — سيستمر الحساب التقديري")
+        return null
+    }
+
+    private fun poll() {
+        var n = 0
+        var lastSpeedAt = System.currentTimeMillis()
+        while (running) {
+            query("0D")?.let {
+                val now = System.currentTimeMillis()
+                val dt = (now - lastSpeedAt) / 1000.0
+                lastSpeedAt = now
+                val v = it[0]
+                Car.obdSpeed = v
+                Car.obdSpeedAt = now
+                if (dt in 0.0..5.0) Car.addMotion(v * dt / 3600.0, if (v > 3) dt else 0.0)
+            }
+            query("0C")?.let { if (it.size >= 2) Car.rpm = ((it[0] shl 8) + it[1]) / 4 }
+            if (n % 10 == 0) {
+                query("05")?.let { Car.coolant = it[0] - 40 }
+                val f = query("2F")
+                if (f != null) {
+                    Car.fuelPct = f[0] * 100.0 / 255.0
+                    Car.fuelLiters = null
+                } else if ("2F" in unsupported) {
+                    val l = if (toyotaFuel) toyotaFuelLiters() else null
+                    if (l != null) { Car.fuelLiters = l; Car.fuelPct = null }
+                    else if (!toyotaFuel) Car.fuelUnsupported = true
+                }
+            }
+            Car.notifyChanged()
+            n++
+            Thread.sleep(150)
+        }
+    }
+}
