@@ -943,7 +943,44 @@
       el.classList.toggle('bg-custom', !!css);
     });
   }
+  // منتقي الصور الداخلي (الشاشة لا تحتوي تطبيقاً لاختيار الصور)
+  function saveBgImage(k, url) {
+    try { localStorage.setItem('bgimg_' + k, url); BG[k] = 'img'; saveBg(); applyBg(); renderBgEditor(); }
+    catch (e) { alert('الصورة كبيرة جداً، جرّب صورة أصغر'); }
+  }
+  let imgFor = null;
   function pickBgImage(k) {
+    if (!NATIVE || !Android.listImages) return pickBgFile(k);
+    imgFor = k;
+    const r = JSON.parse(Android.listImages());
+    if (!r.perm) { window.onImgPerm = ok => ok ? pickBgImage(k) : alert('يجب السماح بالوصول للصور'); return; }
+    const g = $('imgGrid'); g.innerHTML = '';
+    const items = r.items || [];
+    $('imgInfo').textContent = items.length ? `(${items.length})` : '';
+    if (!items.length) g.innerHTML = '<p class="muted">لا توجد صور. انسخ صوراً إلى ذاكرة الشاشة (مجلد Pictures أو Download) أو أدخل فلاشة USB فيها صور.</p>';
+    const queue = [];
+    items.forEach(it => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'img-tile';
+      b.innerHTML = (it.usb ? '<i>USB</i>' : '') + '<img alt="">';
+      b.onclick = () => {
+        b.classList.add('busy');
+        setTimeout(() => {
+          const url = Android.loadImage(it.p, 1280);
+          $('imgDlg').close();
+          if (url) saveBgImage(imgFor, url); else alert('تعذر فتح الصورة');
+        }, 30);
+      };
+      g.appendChild(b); queue.push([b.lastChild, it.p]);
+    });
+    $('imgDlg').showModal();
+    const next = () => { // تحميل المصغرات واحدة تلو الأخرى حتى لا تتجمد الشاشة
+      if (!$('imgDlg').open || !queue.length) return;
+      const [img, p] = queue.shift(); img.src = Android.loadImage(p, 200) || ''; setTimeout(next, 15);
+    };
+    setTimeout(next, 50);
+  }
+  $('imgOther').onclick = () => { $('imgDlg').close(); pickBgFile(imgFor); };
+  function pickBgFile(k) {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
     inp.onchange = () => {
@@ -956,10 +993,7 @@
           const c = document.createElement('canvas');
           c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
           c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-          try {
-            localStorage.setItem('bgimg_' + k, c.toDataURL('image/jpeg', 0.82));
-            BG[k] = 'img'; saveBg(); applyBg(); renderBgEditor();
-          } catch (e) { alert('الصورة كبيرة جداً، جرّب صورة أصغر'); }
+          saveBgImage(k, c.toDataURL('image/jpeg', 0.82));
         };
         im.src = rd.result;
       };

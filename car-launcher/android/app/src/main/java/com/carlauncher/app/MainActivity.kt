@@ -143,6 +143,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 8) { web.evaluateJavascript("window.onImgPerm && window.onImgPerm(${grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED})", null); return }
         DriveService.start(this)
     }
 

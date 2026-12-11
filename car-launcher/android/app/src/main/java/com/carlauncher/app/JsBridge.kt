@@ -118,6 +118,8 @@ class JsBridge(private val act: MainActivity) {
             .put("state", RemoteDiag.state).put("info", RemoteDiag.info).toString()
     }
     @JavascriptInterface fun reportUi(json: String) { RemoteDiag.uiState = json.take(20000) }
+    @JavascriptInterface fun listImages(): String = ImagePicker.list(act)
+    @JavascriptInterface fun loadImage(path: String, max: Int): String = try { ImagePicker.load(path, max.coerceIn(64, 1920)) } catch (_: Throwable) { "" }
     @JavascriptInterface fun econ(): String = Econ.json()
     @JavascriptInterface fun econReset() = Econ.reset()
     @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }

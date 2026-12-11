@@ -351,3 +351,10 @@ body.sport .speed-num{font-size:62px}
 .map-rot .map{width:100%;height:100%}
 .map-attr{position:absolute;right:6px;bottom:62px;z-index:500;font-size:9px;color:#ccc;background:rgba(0,0,0,.35);padding:1px 5px;border-radius:4px;pointer-events:none}
 .leaflet-control-attribution{display:none}
+
+.img-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-height:62vh;overflow:auto;padding:2px}
+.img-tile{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--card2,#222);padding:0}
+.img-tile img{width:100%;height:100%;object-fit:cover;display:block}
+.img-tile i{position:absolute;top:4px;left:4px;font-style:normal;font-size:11px;background:var(--accent);color:#fff;border-radius:6px;padding:1px 5px}
+.img-tile.busy{opacity:.5}
+.muted{opacity:.7;font-size:14px;font-weight:400}
