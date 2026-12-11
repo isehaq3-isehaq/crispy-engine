@@ -89,6 +89,10 @@ class JsBridge(private val act: MainActivity) {
 
     @JavascriptInterface fun canStart() = FytCan.start(act)
     @JavascriptInterface fun canDump(): String = FytCan.dump()
+    @JavascriptInterface fun canGet(key: String): String {
+        val p = key.split(":")
+        return if (p.size == 2) FytCan.get(p[0].toIntOrNull() ?: -1, p[1].toIntOrNull() ?: -1) ?: "" else ""
+    }
 
     @JavascriptInterface fun diagReport(): String = DiagHelper.report(act)
     @JavascriptInterface fun diagExport(): String {

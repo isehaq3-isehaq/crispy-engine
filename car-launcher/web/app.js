@@ -86,7 +86,7 @@
   }
   function render() {
     const pct = fuelPct(), liters = pct / 100 * S.tank;
-    const range = liters / (S.cons / 100);
+    const range = live.canRange != null ? live.canRange : liters / (S.cons / 100);
     const low = range <= S.lowRange;
     $('range').textContent = Math.round(range);
     $('range').parentElement.classList.toggle('low', low);
@@ -94,7 +94,8 @@
     $('fuelLiters').textContent = liters.toFixed(1) + ' لتر';
     $('fuelFill').style.width = pct + '%';
     $('fuelFill').classList.toggle('low', low);
-    $('rangeNote').textContent = live.obdFuel != null ? 'مستوى الوقود من كمبيوتر السيارة (OBD)'
+    $('rangeNote').textContent = live.canRange != null ? 'من كمبيوتر السيارة (CAN)' + (live.odo ? ` • العداد ${Math.round(live.odo).toLocaleString('en')} كم` : '')
+      : live.obdFuel != null ? 'مستوى الوقود من كمبيوتر السيارة (OBD)'
       : 'تقدير حسب المسافة المقطوعة ومعدل الاستهلاك';
     $('cons').textContent = (+S.cons).toFixed(1);
     $('trip').textContent = T.dist.toFixed(1);
@@ -332,6 +333,53 @@
       Android.btPair(v); Android.obdConnect(v);
     };
     $('btnDiagExport').onclick = () => { $('diagOut').textContent = 'جاري الحفظ…'; setTimeout(() => { $('diagOut').textContent = Android.diagExport() + '\n\n' + Android.diagReport(); }, 50); };
+    /* ---- ربط أكواد CAN بالقيم (تعلّم تلقائي) ---- */
+    const ints = v => (v.split('  ')[0].match(/-?\d+/g) || []).map(Number);
+    // يفك رقماً من بايت واحد أو بايتين أو ثلاثة متتالية (ترتيب كبير/صغير)
+    function decode(arr, m) {
+      const b = arr.slice(m.i, m.i + m.n);
+      if (b.length < m.n) return null;
+      let x = 0;
+      (m.le ? b.slice().reverse() : b).forEach(y => { x = x * 256 + (m.n > 1 ? (y & 255) : y); });
+      return x / m.scale;
+    }
+    function findCodes(target, scales) {
+      const d = JSON.parse(Android.canDump()), out = [];
+      d.values.forEach(e => {
+        if (e.n > 100 || e.k === '7:57') return; // تجاهل البيانات الخام السريعة و RPM
+        const arr = ints(e.v);
+        for (let i = 0; i < arr.length; i++) for (const n of [1, 2, 3]) for (const le of (n > 1 ? [false, true] : [false])) for (const scale of scales) {
+          const m = { k: e.k, i, n, le, scale }, x = decode(arr, m);
+          if (x != null && Math.abs(x - target) <= (target > 1000 ? 1 : 0.5)) out.push(m);
+        }
+      });
+      return out;
+    }
+    const mapText = () => {
+      const m = S.canMap || {};
+      return ['range', 'odo', 'rpm'].map(k => m[k] ? `${{ range: 'المسافة المتبقية', odo: 'العداد', rpm: 'RPM' }[k]}: كود ${m[k].k} (بايت ${m[k].i}${m[k].n > 1 ? '×' + m[k].n : ''}${m[k].scale !== 1 ? ' ÷' + m[k].scale : ''})` : '').filter(Boolean).join('\n') || 'لا يوجد ربط بعد';
+    };
+    $('btnMap').onclick = () => {
+      const msgs = [], m = S.canMap = S.canMap || {};
+      const r = +$('mapRange').value, o = +$('mapOdo').value;
+      if (r > 0) {
+        // قد يعرضها التطبيق بالكيلو أو يخزنها بالميل أو ×10
+        let c = findCodes(r, [1, 0.1]);
+        if (!c.length) c = findCodes(r / 1.609, [1, 0.1]).map(x => ({ ...x, mile: true }));
+        c.sort((x, y) => x.n - y.n || x.i - y.i);
+        if (c.length) { m.range = c[0]; msgs.push(`المسافة المتبقية ✔ اخترت ${m.range.k}` + (new Set(c.map(x => x.k)).size > 1 ? `\nاحتمالات أخرى: ${[...new Set(c.map(x => x.k))].filter(k => k !== m.range.k).slice(0, 8).join('، ')}` : '')); }
+        else msgs.push('لم أجد المسافة المتبقية — افتح «معلومات أساسية» 10 ثوانٍ ثم حاول');
+      }
+      if (o > 0) {
+        const c = findCodes(o, [1, 0.1]);
+        if (c.length) { m.odo = c[0]; msgs.push(`العداد ✔ (${m.odo.k})`); } else msgs.push('لم أجد العداد');
+      }
+      if (!m.rpm) m.rpm = { k: '7:57', i: 0, n: 1, le: false, scale: 1 };
+      save();
+      $('mapOut').textContent = msgs.join('\n') + '\n\n' + mapText();
+    };
+    $('btnMapClear').onclick = () => { S.canMap = {}; save(); live.canRange = null; $('mapOut').textContent = mapText(); };
+
     let canTimer = null;
     function canRefresh() {
       if (!$('settings').open || !document.querySelector('.pane[data-pane="diag"]').classList.contains('active')) { clearInterval(canTimer); canTimer = null; return; }
@@ -344,6 +392,7 @@
     }
     document.querySelector('.tab[data-tab="diag"]').addEventListener('click', () => {
       $('diagOut').textContent = Android.diagReport();
+      $('mapOut').textContent = mapText();
       if (Android.canStart) { Android.canStart(); canRefresh(); clearInterval(canTimer); canTimer = setInterval(canRefresh, 1000); }
     });
     $('btnScan').onclick = () => { Android.btScan(); setTimeout(btDiag, 500); };
@@ -449,6 +498,29 @@
   };
   // زر الرجوع / Home في أندرويد: يغلق النوافذ المفتوحة
   window.onBack = () => document.querySelectorAll('dialog[open]').forEach(x => x.close());
+
+  /* ---------- قراءة القيم المربوطة من CAN ---------- */
+  function canRead(name) {
+    const m = (S.canMap || {})[name];
+    if (!m || !NATIVE || !Android.canGet) return null;
+    const v = Android.canGet(m.k);
+    if (!v) return null;
+    const arr = (v.split('  ')[0].match(/-?\d+/g) || []).map(Number);
+    const b = arr.slice(m.i, m.i + m.n);
+    if (b.length < m.n) return null;
+    let x = 0;
+    (m.le ? b.slice().reverse() : b).forEach(y => { x = x * 256 + (m.n > 1 ? (y & 255) : y); });
+    x = x / m.scale;
+    return m.mile ? x * 1.609 : x;
+  }
+  if (NATIVE) setInterval(() => {
+    const r = canRead('range');
+    live.canRange = r != null && r >= 0 && r < 1500 ? r : null;
+    if (live.canRange != null) T.fuelL = Math.min(S.tank, live.canRange * S.cons / 100);
+    const rpm = canRead('rpm');
+    if (rpm != null && rpm >= 0 && rpm < 9000 && live.obdFuel == null && !live.obdOn) live.rpm = rpm;
+    live.odo = canRead('odo');
+  }, 1000);
 
   /* ---------- بدء التشغيل ---------- */
   buildGauge(); renderApps(); tick(); drawSpeed(0); render();
