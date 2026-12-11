@@ -544,7 +544,82 @@
   // زر الرجوع / Home في أندرويد: يغلق النوافذ المفتوحة
   window.onBack = () => document.querySelectorAll('dialog[open]').forEach(x => x.close());
 
-  /* ---------- التشخيص عن بعد + الخروج ---------- */
+  /* ---------- الخلفيات ---------- */
+  const BG_TARGETS = [['speed', 'خلفية العداد', '.speed-card'], ['fuel', 'الخلفية الوسطى', '.fuel-card'], ['apps', 'خلفية التطبيقات', '.apps-card'], ['page', 'خلفية الشاشة كاملة', '#app']];
+  const BG_PRESETS = {
+    def: ['افتراضي', ''],
+    carbon: ['كربون', 'repeating-linear-gradient(45deg,#17191d 0 4px,#0c0d10 4px 8px)'],
+    black: ['أسود', '#000'],
+    navy: ['أزرق ليلي', 'linear-gradient(160deg,#0d2244,#040a15)'],
+    red: ['أحمر داكن', 'linear-gradient(160deg,#4a0b14,#120305)'],
+    purple: ['بنفسجي', 'linear-gradient(160deg,#30154a,#0b0613)'],
+    green: ['أخضر داكن', 'linear-gradient(160deg,#0c3a2f,#03100c)'],
+    sunset: ['غروب', 'linear-gradient(160deg,#5a2408,#2a0c2c 60%,#0a0612)'],
+    steel: ['معدني', 'linear-gradient(160deg,#3a4049,#14171b 55%,#262a30)'],
+    grid: ['شبكة', 'linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px) 0 0/22px 22px,linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px) 0 0/22px 22px,#07090c'],
+    img: ['📷 صورة', '']
+  };
+  const BG = Object.assign({ dim: 40 }, load('bg', {}));
+  const saveBg = () => localStorage.setItem('bg', JSON.stringify(BG));
+  function applyBg() {
+    BG_TARGETS.forEach(([k, , sel]) => {
+      const el = document.querySelector(sel), p = BG[k] || 'def';
+      let css = BG_PRESETS[p] ? BG_PRESETS[p][1] : '';
+      if (p === 'img') {
+        const img = localStorage.getItem('bgimg_' + k);
+        const d = (BG.dim || 0) / 100;
+        css = img ? `linear-gradient(rgba(0,0,0,${d}),rgba(0,0,0,${d})),url("${img}") center/cover no-repeat` : '';
+      }
+      el.style.background = css;
+      el.classList.toggle('bg-custom', !!css);
+    });
+  }
+  function pickBgImage(k) {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const sc = Math.min(1, 1280 / Math.max(im.width, im.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          try {
+            localStorage.setItem('bgimg_' + k, c.toDataURL('image/jpeg', 0.82));
+            BG[k] = 'img'; saveBg(); applyBg(); renderBgEditor();
+          } catch (e) { alert('الصورة كبيرة جداً، جرّب صورة أصغر'); }
+        };
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    };
+    inp.click();
+  }
+  function renderBgEditor() {
+    const box = $('bgEditor'); box.innerHTML = '';
+    BG_TARGETS.forEach(([k, name]) => {
+      const row = document.createElement('label');
+      row.innerHTML = `<span></span><span class="grow"></span><select></select><button type="button" class="btn ghost">📷</button>`;
+      row.firstChild.textContent = name;
+      const sel = row.querySelector('select');
+      Object.entries(BG_PRESETS).forEach(([v, [t]]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
+      sel.value = BG[k] || 'def';
+      sel.onchange = () => {
+        if (sel.value === 'img' && !localStorage.getItem('bgimg_' + k)) { sel.value = BG[k] || 'def'; return pickBgImage(k); }
+        BG[k] = sel.value; saveBg(); applyBg();
+      };
+      row.querySelector('button').onclick = e => { e.preventDefault(); pickBgImage(k); };
+      box.appendChild(row);
+    });
+    $('bgDim').value = BG.dim;
+  }
+  $('bgDim').oninput = () => { BG.dim = +$('bgDim').value; saveBg(); applyBg(); };
+  renderBgEditor(); applyBg();
+
+
   if (NATIVE) {
     if (Android.exitApp) $('btnExit').onclick = () => { if (confirm('الخروج من اللانشر وإيقافه؟')) Android.exitApp(); };
     window.remoteSetMap = (name, m) => {

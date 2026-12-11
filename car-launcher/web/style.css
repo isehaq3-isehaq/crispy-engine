@@ -226,3 +226,10 @@ body.sport .compass .ring{stroke:color-mix(in srgb,var(--ac) 55%,var(--line));st
 body.sport .rpm-corner b{font-size:28px;font-weight:900}
 .speed-foot{grid-template-columns:1fr 130px 1fr;align-items:end}
 .foot-head b{font-size:16px;color:var(--ac)}
+
+/* خلفيات مخصصة: نصوص فاتحة دائماً فوقها */
+.bg-custom{--tx:#eef4fb;--tx2:#b3c0cf;--tx3:#748397;--bg2:rgba(255,255,255,.07);--line:rgba(255,255,255,.12);color:var(--tx)}
+.card.bg-custom .stat,.card.bg-custom .app{backdrop-filter:blur(3px)}
+.bg-editor{display:flex;flex-direction:column;gap:8px}
+.bg-editor select{width:150px !important}
+.bg-editor .btn{flex:0 0 auto;padding:8px 12px}

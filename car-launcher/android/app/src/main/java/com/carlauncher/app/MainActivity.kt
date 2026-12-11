@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private var pageReady = false
     private var pushQueued = false
     private var lastPush = 0L
+    private var fileCb: android.webkit.ValueCallback<Array<Uri>>? = null
 
     private val ticker = object : Runnable {
         override fun run() { push(); ui.postDelayed(this, 1000) }
@@ -53,7 +54,16 @@ class MainActivity : Activity() {
             allowFileAccess = false
             textZoom = 100
         }
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            // اختيار صورة للخلفية من الجهاز
+            override fun onShowFileChooser(view: WebView, cb: android.webkit.ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null)
+                fileCb = cb
+                val i = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+                return try { startActivityForResult(Intent.createChooser(i, "اختر صورة"), 42); true }
+                catch (_: Exception) { fileCb = null; false }
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(request.url)
@@ -145,6 +155,15 @@ class MainActivity : Activity() {
             c.show(WindowInsetsCompat.Type.systemBars())
         }
         DriveService.prefs(this).edit().putBoolean("full", on).apply()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 42) {
+            fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            fileCb = null
+        }
     }
 
     override fun onResume() {
