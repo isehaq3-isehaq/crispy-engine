@@ -105,6 +105,9 @@
       : live.obdFuel != null ? 'مستوى الوقود من كمبيوتر السيارة (OBD)'
       : 'تقدير حسب المسافة المقطوعة ومعدل الاستهلاك';
     $('cons').textContent = (+S.cons).toFixed(1);
+    const e = live.econ;
+    $('consNote').textContent = S.learn && e && e.l100 ? (e.state && e.state.startsWith('يحسب') ? 'ل/100كم • يُحسب الآن' : 'ل/100كم • أثناء السير')
+      : S.learn && e && e.dist > 0 ? `ل/100كم • يتعلّم ${e.dist.toFixed(1)}/3 كم` : 'ل/100كم';
     $('trip').textContent = T.dist.toFixed(1);
     const m = Math.floor(T.drive / 60);
     $('tripTime').textContent = Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
@@ -972,7 +975,7 @@
       try {
         Android.reportUi(JSON.stringify({
           settings: { ...S, apps: undefined }, trip: T,
-          live: { speed: live.speed, src: live.src, rpm: live.rpm, coolant: live.coolant, canRange: live.canRange, odo: live.odo, obdOn: live.obdOn, obdFuel: live.obdFuel },
+          live: { speed: live.speed, src: live.src, rpm: live.rpm, coolant: live.coolant, canRange: live.canRange, odo: live.odo, econ: live.econ, obdOn: live.obdOn, obdFuel: live.obdFuel },
           range: $('range') ? $('range').textContent : null, note: $('rangeNote') ? $('rangeNote').textContent : null,
           screen: innerWidth + 'x' + innerHeight
         }));
@@ -1002,6 +1005,14 @@
     const rpm = canRead('rpm');
     if (rpm != null && rpm >= 0 && rpm < 9000 && live.obdFuel == null && !live.obdOn) live.rpm = rpm;
     live.odo = canRead('odo');
+    // الاستهلاك المحسوب في الخلفية أثناء السير فقط (من خدمة أندرويد)
+    if (Android.econ) try {
+      const e = JSON.parse(Android.econ()); live.econ = e;
+      if (S.learn && e.l100 > 3 && e.l100 < 30) {
+        const c = +e.l100.toFixed(1);
+        if (c !== +S.cons) { S.cons = c; if (Date.now() - (live.econSaved || 0) > 60000) { save(); live.econSaved = Date.now(); } }
+      }
+    } catch (_) {}
   }, 1000);
 
   /* ---------- بدء التشغيل ---------- */

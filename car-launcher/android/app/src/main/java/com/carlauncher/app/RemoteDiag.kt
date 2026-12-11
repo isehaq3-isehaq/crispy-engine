@@ -152,9 +152,26 @@ object RemoteDiag {
                 unmap <اسم>    إلغاء ربط
                 say <نص>       نطق نص على الشاشة (تجربة الصوت)
                 voice          حالة محرك النطق
+                econ           حساب الاستهلاك أثناء السير
+                econ key 7:2033 5   تغيير مصدر متوسط السيارة (كود وبايت)
+                econ reset     تصفير حساب الاستهلاك
             """.trimIndent()
             "say" -> { Speaker.init(ctx); Speaker.say(cmd.removePrefix(parts[0]).trim()); "تم النطق" }
             "voice" -> Speaker.status()
+            "econ" -> {
+                val a = cmd.split(Regex("\\s+"))
+                when (a.getOrNull(1)) {
+                    "reset" -> { Econ.reset(); "تم التصفير" }
+                    "key" -> {
+                        val k = a.getOrNull(2) ?: return "اكتب الكود"
+                        if (!k.matches(Regex("\\d+:\\d+"))) return "كود غير صالح"
+                        Econ.key = k; Econ.idx = a.getOrNull(3)?.toIntOrNull() ?: 5
+                        DriveService.prefs(ctx).edit().putString("econ_key", k).putInt("econ_idx", Econ.idx).apply()
+                        "تم — ${Econ.key} بايت ${Econ.idx}"
+                    }
+                    else -> JSONObject(Econ.json()).toString(1)
+                }
+            }
             "status" -> status(ctx).removePrefix("```json\n").removeSuffix("\n```")
             "can" -> canText(parts.getOrNull(1) ?: "")
             "get" -> FytCan.get(parts.getOrNull(1) ?: "") ?: "لا توجد قيمة"

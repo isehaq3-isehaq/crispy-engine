@@ -53,6 +53,7 @@ class DriveService : Service(), LocationListener {
         fun stopAll(ctx: Context) {
             try { obd?.stop() } catch (_: Exception) {}
             RemoteDiag.stop()
+            Econ.stop()
             ctx.stopService(Intent(ctx, DriveService::class.java))
         }
 
@@ -107,6 +108,8 @@ class DriveService : Service(), LocationListener {
         FytCan.start(this)   // بيانات صندوق CAN في شاشات FYT
         RemoteDiag.start(this)   // التشخيص عن بعد (إن كان مفعّلاً)
         Speaker.init(this)       // النطق العربي للتنبيهات
+        prefs(this).let { p -> Econ.key = p.getString("econ_key", "7:2033") ?: "7:2033"; Econ.idx = p.getInt("econ_idx", 5) }
+        Econ.start(this)         // حساب الاستهلاك أثناء السير في الخلفية
         // إعادة الاتصال تلقائياً بآخر قطعة OBD
         prefs(this).getString("obd", null)?.let { addr ->
             if (Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT)) obdConnect(this, addr)

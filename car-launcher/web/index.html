@@ -60,7 +60,7 @@
       </div>
 
       <div class="stats">
-        <div class="stat"><span class="lbl">الاستهلاك</span><b id="cons">—</b><small>ل/100كم</small></div>
+        <div class="stat"><span class="lbl">الاستهلاك</span><b id="cons">—</b><small id="consNote">ل/100كم</small></div>
         <div class="stat"><span class="lbl">مسافة الرحلة</span><b id="trip">0.0</b><small>كم</small></div>
         <div class="stat"><span class="lbl">زمن الرحلة</span><b id="tripTime">0:00</b><small>س:د</small></div>
         <div class="stat"><span class="lbl">المتوسط</span><b id="avg">0</b><small>كم/س</small></div>
@@ -227,7 +227,7 @@
     <div class="pane active" data-pane="car">
       <label>سعة خزان الوقود (لتر)<input type="number" id="sTank" min="20" max="150" step="1"></label>
       <label>معدل الاستهلاك (لتر/100كم)<input type="number" id="sCons" min="3" max="30" step="0.1"></label>
-      <label class="check"><input type="checkbox" id="sLearn"> تعلّم الاستهلاك تلقائياً عند كل تعبئة كاملة</label>
+      <label class="check"><input type="checkbox" id="sLearn"> حساب الاستهلاك تلقائياً في الخلفية (أثناء السير فقط، بدون وقت الوقوف)</label>
       <label>تنبيه الوقود المنخفض عند (كم متبقية)<input type="number" id="sLowRange" min="10" max="200" step="5"></label>
       <label>حد السرعة للتنبيه (كم/س)<input type="number" id="sLimit" min="40" max="220" step="5"></label>
       <label class="check"><input type="checkbox" id="sBeep"> صوت تنبيه عند تجاوز السرعة</label>
