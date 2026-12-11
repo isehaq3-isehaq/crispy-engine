@@ -1,0 +1,50 @@
+name: Car Launcher APK
+
+on:
+  push:
+    paths:
+      - 'car-launcher/**'
+      - '.github/workflows/car-launcher-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        working-directory: car-launcher/android
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          msg=$(grep -E "^e: |error:|What went wrong|Could not|> " "$RUNNER_TEMP/build.log" | head -60 | cut -c1-300)
+          msg="${msg//'%'/'%25'}"; msg="${msg//$'\n'/'%0A'}"
+          echo "::error title=Build failed::$msg"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp car-launcher/android/app/build/outputs/apk/release/app-release.apk CarLauncher.apk
+          TAG="car-launcher-v1.0.${{ github.run_number }}"
+          gh release create "$TAG" CarLauncher.apk \
+            --target "${{ github.sha }}" \
+            --title "لانشر السيارة v1.0.${{ github.run_number }}" \
+            --notes "ملف التثبيت: CarLauncher.apk — نزّله على شاشة السيارة وثبّته."

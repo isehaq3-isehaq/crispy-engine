@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05080d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>لانشر السيارة</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- الشريط العلوي -->
+  <header class="topbar">
+    <div class="tb-right">
+      <span class="clock" id="clock">--:--</span>
+      <div class="datebox">
+        <span class="day" id="day">—</span>
+        <span class="date" id="date">—</span>
+        <span class="hijri" id="hijri"></span>
+      </div>
+    </div>
+    <div class="tb-center" id="alertBar"></div>
+    <div class="tb-left">
+      <span class="chip" id="gpsChip" title="GPS"><i class="dot"></i>GPS</span>
+      <span class="chip" id="obdChip" title="OBD"><i class="dot"></i>OBD</span>
+      <button class="icon-btn" id="btnFull" aria-label="ملء الشاشة">⛶</button>
+      <button class="icon-btn" id="btnSettings" aria-label="الإعدادات">⚙</button>
+    </div>
+  </header>
+
+  <main class="grid">
+
+    <!-- عداد السرعة -->
+    <section class="card speed-card">
+      <div class="gauge-wrap">
+      <svg class="gauge" viewBox="0 0 300 300" aria-hidden="true">
+        <defs>
+          <linearGradient id="gGrad" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#18e0c4"/>
+            <stop offset=".6" stop-color="#3aa0ff"/>
+            <stop offset="1" stop-color="#ff4d6d"/>
+          </linearGradient>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="ticks"></g>
+        <path id="arcBg" class="arc-bg" d=""/>
+        <path id="arcVal" class="arc-val" d="" filter="url(#glow)"/>
+        <path id="arcLimit" class="arc-limit" d=""/>
+      </svg>
+      <div class="speed-center">
+        <div class="speed-num" id="speed">0</div>
+        <div class="speed-unit">كم/س</div>
+      </div>
+        <div class="car-wrap" id="carWrap">
+          <svg class="car" id="car" viewBox="-12 -16 224 112" aria-label="كامري — منظر علوي">
+            <defs>
+              <linearGradient id="bodyShade" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#000" stop-opacity=".35"/>
+                <stop offset=".22" stop-color="#fff" stop-opacity=".18"/>
+                <stop offset=".5" stop-color="#fff" stop-opacity=".05"/>
+                <stop offset=".78" stop-color="#fff" stop-opacity=".18"/>
+                <stop offset="1" stop-color="#000" stop-opacity=".35"/>
+              </linearGradient>
+              <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#0a1320"/><stop offset="1" stop-color="#22344a"/>
+              </linearGradient>
+              <filter id="tailGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
+            </defs>
+            <!-- خطوط الطريق -->
+            <line class="lane" id="laneA" x1="-12" y1="-10" x2="212" y2="-10"/>
+            <line class="lane" id="laneB" x1="-12" y1="90" x2="212" y2="90"/>
+            <!-- ظل -->
+            <ellipse cx="102" cy="44" rx="100" ry="38" fill="#000" opacity=".35"/>
+            <!-- المرايا -->
+            <path class="paint" d="M70 7 L64 0 Q68 -3 76 0 L80 7Z"/>
+            <path class="paint" d="M70 73 L64 80 Q68 83 76 80 L80 73Z"/>
+            <!-- الهيكل -->
+            <path class="paint" d="M12 18 C4 28 4 52 12 62 C20 70 40 73 60 73 L162 73 C181 73 192 68 194 58 C197 48 197 32 194 22 C192 12 181 7 162 7 L60 7 C40 7 20 10 12 18Z"/>
+            <path fill="url(#bodyShade)" d="M12 18 C4 28 4 52 12 62 C20 70 40 73 60 73 L162 73 C181 73 192 68 194 58 C197 48 197 32 194 22 C192 12 181 7 162 7 L60 7 C40 7 20 10 12 18Z"/>
+            <!-- خطوط الغطاء -->
+            <path d="M22 24 Q40 20 60 19 M22 56 Q40 60 60 61" stroke="#000" stroke-opacity=".18" stroke-width="1.2" fill="none"/>
+            <!-- الزجاج الأمامي -->
+            <path fill="url(#glass)" d="M62 13 Q60 40 62 67 L90 61 Q88 40 90 19Z"/>
+            <!-- السقف -->
+            <rect class="paint" x="90" y="18" width="46" height="44" rx="6"/>
+            <rect x="90" y="18" width="46" height="44" rx="6" fill="#fff" opacity=".07"/>
+            <!-- الزجاج الجانبي -->
+            <path fill="#13202f" d="M66 10 L140 11 L136 17 L90 17Z M66 70 L140 69 L136 63 L90 63Z"/>
+            <!-- الزجاج الخلفي -->
+            <path fill="url(#glass)" d="M136 19 Q138 40 136 61 L158 66 Q162 40 158 14Z"/>
+            <!-- الشنطة -->
+            <path d="M162 16 Q168 40 162 64" stroke="#000" stroke-opacity=".2" stroke-width="1.2" fill="none"/>
+            <!-- المصابيح الأمامية -->
+            <path class="headlight" d="M11 20 L30 11 L38 12 L20 25Z"/>
+            <path class="headlight" d="M11 60 L30 69 L38 68 L20 55Z"/>
+            <!-- المصابيح الخلفية -->
+            <g class="tail">
+              <path d="M180 9 L193 19 L194 27 L184 22 L174 10Z"/>
+              <path d="M180 71 L193 61 L194 53 L184 58 L174 70Z"/>
+            </g>
+            <g class="tail-glow" filter="url(#tailGlow)">
+              <path d="M180 9 L193 19 L194 27 L184 22 L174 10Z"/>
+              <path d="M180 71 L193 61 L194 53 L184 58 L174 70Z"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <div class="speed-src" id="speedSrc">GPS</div>
+      <div class="speed-foot">
+        <div><span class="lbl">الاتجاه</span><b id="heading">—</b></div>
+        <div><span class="lbl">حد السرعة</span><b id="limitView">120</b></div>
+        <div><span class="lbl">الارتفاع</span><b id="alt">—</b></div>
+      </div>
+    </section>
+
+    <!-- الوقود والمدى -->
+    <section class="card fuel-card">
+      <div class="range-block">
+        <div class="lbl">المسافة المتبقية</div>
+        <div class="range"><span id="range">—</span><small>كم</small></div>
+        <div class="range-note" id="rangeNote">تقدير حسب مستوى الوقود ومعدل الاستهلاك</div>
+      </div>
+
+      <div class="fuel-bar-wrap">
+        <div class="fuel-icon">⛽</div>
+        <div class="fuel-bar"><div class="fuel-fill" id="fuelFill"></div>
+          <span class="fuel-mark" style="right:25%"></span>
+          <span class="fuel-mark" style="right:50%"></span>
+          <span class="fuel-mark" style="right:75%"></span>
+        </div>
+        <div class="fuel-pct"><b id="fuelPct">—</b>%</div>
+      </div>
+      <div class="fuel-sub">
+        <span>E</span><span id="fuelLiters">— لتر</span><span>F</span>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span class="lbl">الاستهلاك</span><b id="cons">—</b><small>ل/100كم</small></div>
+        <div class="stat"><span class="lbl">مسافة الرحلة</span><b id="trip">0.0</b><small>كم</small></div>
+        <div class="stat"><span class="lbl">زمن الرحلة</span><b id="tripTime">0:00</b><small>س:د</small></div>
+        <div class="stat"><span class="lbl">المتوسط</span><b id="avg">0</b><small>كم/س</small></div>
+        <div class="stat"><span class="lbl">أقصى سرعة</span><b id="max">0</b><small>كم/س</small></div>
+        <div class="stat"><span class="lbl">حرارة المحرك</span><b id="coolant">—</b><small>°م</small></div>
+      </div>
+
+      <div class="fuel-actions">
+        <button class="btn" id="btnRefuel">⛽ تعبئة كاملة</button>
+        <button class="btn ghost" id="btnFuelSet">تعديل الوقود</button>
+        <button class="btn ghost" id="btnTripReset">تصفير الرحلة</button>
+      </div>
+    </section>
+
+    <!-- التطبيقات -->
+    <section class="card apps-card">
+      <div class="apps-head">
+        <span>التطبيقات</span>
+        <button class="mini native-only" id="btnDrawer">▦ الكل</button>
+        <span class="rpm" id="rpmWrap" hidden>RPM <b id="rpm">0</b></span>
+      </div>
+      <div class="apps" id="apps"></div>
+    </section>
+
+  </main>
+</div>
+
+<!-- نافذة الإعدادات -->
+<dialog id="settings">
+  <form method="dialog" class="sheet">
+    <h2>الإعدادات</h2>
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="car">السيارة</button>
+      <button type="button" class="tab" data-tab="obd">OBD بلوتوث</button>
+      <button type="button" class="tab" data-tab="apps">التطبيقات</button>
+      <button type="button" class="tab" data-tab="display">العرض</button>
+    </div>
+
+    <div class="pane active" data-pane="car">
+      <label>سعة خزان الوقود (لتر)<input type="number" id="sTank" min="20" max="150" step="1"></label>
+      <label>معدل الاستهلاك (لتر/100كم)<input type="number" id="sCons" min="3" max="30" step="0.1"></label>
+      <label class="check"><input type="checkbox" id="sLearn"> تعلّم الاستهلاك تلقائياً عند كل تعبئة كاملة</label>
+      <label>تنبيه الوقود المنخفض عند (كم متبقية)<input type="number" id="sLowRange" min="10" max="200" step="5"></label>
+      <label>حد السرعة للتنبيه (كم/س)<input type="number" id="sLimit" min="40" max="220" step="5"></label>
+      <label class="check"><input type="checkbox" id="sBeep"> صوت تنبيه عند تجاوز السرعة</label>
+      <label>تصحيح السرعة (%) — لمطابقة عداد السيارة<input type="number" id="sSpeedCal" min="-15" max="15" step="1"></label>
+    </div>
+
+    <div class="pane" data-pane="obd">
+      <p class="hint native-only">١) اقترن بقطعة OBD مرة واحدة من إعدادات البلوتوث في الشاشة (الاسم غالباً <b>OBDII</b> والرمز <b>1234</b> أو <b>0000</b>). ٢) اخترها هنا واضغط اتصال — بعدها يتصل تلقائياً كلما شغّلت السيارة.</p>
+      <div class="obd-row native-only">
+        <select id="obdDev" class="grow"></select>
+        <button type="button" class="btn ghost" id="btnRefreshDev">تحديث</button>
+        <button type="button" class="btn ghost" id="btnBtSettings">إعدادات البلوتوث</button>
+      </div>
+      <p class="hint web-only">لقراءة الوقود والسرعة الحقيقية من كمبيوتر السيارة: ركّب قطعة <b>OBD-II بلوتوث BLE</b> (ELM327 BLE / Vgate iCar Pro BLE) في منفذ OBD أسفل المقود، ثم اضغط اتصال. يعمل في متصفح Chrome على أندرويد.</p>
+      <div class="obd-row">
+        <button type="button" class="btn" id="btnObd">اتصال بقطعة OBD</button>
+        <button type="button" class="btn ghost" id="btnObdOff">قطع الاتصال</button>
+      </div>
+      <pre class="log" id="obdLog">غير متصل</pre>
+      <p class="hint">ملاحظة: بعض سيارات تويوتا لا ترسل نسبة الوقود عبر OBD القياسي (PID 2F). في هذه الحالة يستمر اللانشر بحساب الوقود تقديرياً من المسافة المقطوعة.</p>
+    </div>
+
+    <div class="pane" data-pane="apps">
+      <p class="hint">أضف تطبيقات الشاشة. اكتب اسم الحزمة (Package) مثل <code>com.google.android.apps.maps</code> أو رابطاً يبدأ بـ https.</p>
+      <select id="appPick" class="native-only"></select>
+      <div id="appsEditor"></div>
+      <button type="button" class="btn ghost" id="btnAddApp">+ إضافة تطبيق</button>
+    </div>
+
+    <div class="pane" data-pane="display">
+      <label>السمة
+        <select id="sTheme">
+          <option value="auto">تلقائي (ليلي بعد المغرب)</option>
+          <option value="dark">ليلي</option>
+          <option value="light">نهاري</option>
+        </select>
+      </label>
+      <label>لون التمييز
+        <select id="sAccent">
+          <option value="teal">فيروزي</option>
+          <option value="blue">أزرق</option>
+          <option value="amber">ذهبي</option>
+          <option value="red">أحمر رياضي</option>
+        </select>
+      </label>
+      <label>أقصى رقم في العداد
+        <select id="sGaugeMax"><option>180</option><option>220</option><option>260</option></select>
+      </label>
+      <label>الأرقام في الوقت والتاريخ
+        <select id="sDigits"><option value="arab">عربية ٠١٢٣</option><option value="latn">إنجليزية 0123</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="sHijri"> إظهار التاريخ الهجري</label>
+      <label>لون السيارة
+        <select id="sCarColor">
+          <option value="#eef0ee">أبيض لؤلؤي</option>
+          <option value="#b9bec4">فضي</option>
+          <option value="#5d6268">رمادي</option>
+          <option value="#16181b">أسود</option>
+          <option value="#8e1b22">أحمر</option>
+          <option value="#2c3e5c">أزرق</option>
+          <option value="#b8a88a">بيج ذهبي</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="sWake"> إبقاء الشاشة مضاءة</label>
+      <button type="button" class="btn ghost native-only" id="btnHome">⌂ تعيين اللانشر كشاشة رئيسية للجهاز</button>
+      <label class="check"><input type="checkbox" id="sDemo"> وضع تجريبي (محاكاة القيادة)</label>
+    </div>
+
+    <div class="sheet-foot">
+      <button class="btn" id="btnSave" value="save">حفظ</button>
+      <button class="btn ghost" value="cancel">إغلاق</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- كل التطبيقات -->
+<dialog id="drawer">
+  <form method="dialog" class="sheet drawer">
+    <h2>كل التطبيقات</h2>
+    <div class="drawer-grid" id="drawerGrid"></div>
+    <div class="sheet-foot"><button class="btn ghost" value="cancel">إغلاق</button></div>
+  </form>
+</dialog>
+
+<!-- نافذة تعديل الوقود -->
+<dialog id="fuelDlg">
+  <form method="dialog" class="sheet small">
+    <h2>مستوى الوقود الحالي</h2>
+    <div class="fuel-slider-val"><b id="fuelDlgVal">50</b>%</div>
+    <input type="range" id="fuelDlgRange" min="0" max="100" step="1">
+    <div class="quick">
+      <button type="button" data-v="12">⅛</button><button type="button" data-v="25">¼</button>
+      <button type="button" data-v="50">½</button><button type="button" data-v="75">¾</button>
+      <button type="button" data-v="100">ممتلئ</button>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn" value="ok">تم</button>
+      <button class="btn ghost" value="cancel">إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="obd.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

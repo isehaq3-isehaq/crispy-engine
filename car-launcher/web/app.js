@@ -1,0 +1,423 @@
+/* لانشر السيارة — المنطق الرئيسي */
+(() => {
+  const $ = id => document.getElementById(id);
+  const DEFAULT_APPS = [
+    { icon: '🗺️', name: 'خرائط جوجل', target: 'com.google.android.apps.maps', color: '#1e8e3e' },
+    { icon: '🚙', name: 'Waze', target: 'com.waze', color: '#21a9d6' },
+    { icon: '▶', name: 'يوتيوب', target: 'com.google.android.youtube', color: '#e62117' },
+    { icon: '♫', name: 'سبوتيفاي', target: 'com.spotify.music', color: '#1db954' },
+    { icon: '🎵', name: 'يوتيوب ميوزك', target: 'com.google.android.apps.youtube.music', color: '#c4302b' },
+    { icon: '🎧', name: 'أنغامي', target: 'com.anghami', color: '#7b2ff7' },
+    { icon: '💬', name: 'واتساب', target: 'com.whatsapp', color: '#128c7e' },
+    { icon: '⚙', name: 'الإعدادات', target: 'com.android.settings', color: '#546e7a' },
+  ];
+  const DEF = {
+    tank: 70, cons: 9.5, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', apps: DEFAULT_APPS,
+  };
+  const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
+  let S = load('settings', DEF);
+  let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });
+  const NATIVE = !!(window.Android && window.Android.isNative);
+  const live = { speed: 0, src: 'GPS', obdSpeed: null, obdFuel: null, fuelUnsupported: false, coolant: null, rpm: null, heading: null, alt: null, gpsOk: false, lastFix: null, obdOn: false };
+  const save = () => { localStorage.setItem('settings', JSON.stringify(S)); };
+  const saveTrip = () => localStorage.setItem('trip', JSON.stringify(T));
+
+  /* ---------- العداد ---------- */
+  const CX = 150, CY = 150, R = 122, A0 = 135, SWEEP = 270;
+  const pt = (deg, r = R) => { const a = deg * Math.PI / 180; return [CX + r * Math.cos(a), CY + r * Math.sin(a)]; };
+  function arc(from, to, r = R) {
+    if (to - from < 0.01) to = from + 0.01;
+    const [x1, y1] = pt(from, r), [x2, y2] = pt(to, r);
+    return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+  }
+  function buildGauge() {
+    const g = $('ticks'); g.innerHTML = '';
+    const max = +S.gaugeMax, step = max > 200 ? 20 : 20;
+    for (let v = 0; v <= max; v += step / 2) {
+      const deg = A0 + SWEEP * v / max, major = v % step === 0;
+      const [x1, y1] = pt(deg, R - 14), [x2, y2] = pt(deg, R - (major ? 26 : 20));
+      g.insertAdjacentHTML('beforeend', `<line class="${major ? 'major' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+      if (major && (v % (step * 2) === 0 || max <= 180)) {
+        const [tx, ty] = pt(deg, R - 40);
+        g.insertAdjacentHTML('beforeend', `<text x="${tx}" y="${ty}">${v}</text>`);
+      }
+    }
+    $('arcBg').setAttribute('d', arc(A0, A0 + SWEEP));
+    const ld = A0 + SWEEP * Math.min(S.limit, max) / max;
+    $('arcLimit').setAttribute('d', arc(ld - 1, ld + 1, R + 13));
+    $('limitView').textContent = S.limit;
+  }
+  function drawSpeed(v) {
+    const max = +S.gaugeMax;
+    $('arcVal').setAttribute('d', arc(A0, A0 + SWEEP * Math.min(v, max) / max));
+    $('speed').textContent = Math.round(v);
+    $('speed').classList.toggle('over', v > S.limit);
+  }
+
+  /* ---------- الوقت والتاريخ ---------- */
+  function tick() {
+    const d = new Date();
+    const nu = S.digits === 'latn' ? 'latn' : 'arab';
+    $('clock').textContent = d.toLocaleTimeString('ar-u-nu-' + nu, { hour: 'numeric', minute: '2-digit' });
+    $('day').textContent = d.toLocaleDateString('ar', { weekday: 'long' });
+    $('date').textContent = d.toLocaleDateString('ar-u-nu-' + nu, { day: 'numeric', month: 'long', year: 'numeric' });
+    let hj = '';
+    if (S.hijri) {
+      try { hj = d.toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-' + nu, { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
+      if (hj && !/هـ/.test(hj)) hj += ' هـ';
+    }
+    $('hijri').textContent = hj;
+    $('car').style.setProperty('--paint', S.carColor);
+    applyTheme(d);
+  }
+  function applyTheme(d = new Date()) {
+    const h = d.getHours();
+    const light = S.theme === 'light' || (S.theme === 'auto' && h >= 6 && h < 17);
+    document.body.classList.toggle('light', light);
+    document.body.className = document.body.className.replace(/accent-\w+/g, '').trim();
+    if (S.accent !== 'teal') document.body.classList.add('accent-' + S.accent);
+  }
+
+  /* ---------- الوقود والمدى ---------- */
+  function fuelPct() {
+    if (live.obdFuel != null) return live.obdFuel;
+    return Math.max(0, Math.min(100, T.fuelL / S.tank * 100));
+  }
+  function render() {
+    const pct = fuelPct(), liters = pct / 100 * S.tank;
+    const range = liters / (S.cons / 100);
+    const low = range <= S.lowRange;
+    $('range').textContent = Math.round(range);
+    $('range').parentElement.classList.toggle('low', low);
+    $('fuelPct').textContent = Math.round(pct);
+    $('fuelLiters').textContent = liters.toFixed(1) + ' لتر';
+    $('fuelFill').style.width = pct + '%';
+    $('fuelFill').classList.toggle('low', low);
+    $('rangeNote').textContent = live.obdFuel != null ? 'مستوى الوقود من كمبيوتر السيارة (OBD)'
+      : 'تقدير حسب المسافة المقطوعة ومعدل الاستهلاك';
+    $('cons').textContent = (+S.cons).toFixed(1);
+    $('trip').textContent = T.dist.toFixed(1);
+    const m = Math.floor(T.drive / 60);
+    $('tripTime').textContent = Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+    $('avg').textContent = T.drive > 30 ? Math.round(T.dist / (T.drive / 3600)) : 0;
+    $('max').textContent = Math.round(T.max);
+    $('coolant').textContent = live.coolant ?? '—';
+    if (live.rpm != null) { $('rpmWrap').hidden = false; $('rpm').textContent = Math.round(live.rpm); }
+    $('heading').textContent = live.heading == null ? '—' : dirName(live.heading);
+    $('alt').textContent = live.alt == null ? '—' : Math.round(live.alt) + 'م';
+    $('speedSrc').textContent = live.src;
+
+    // التنبيهات
+    const alerts = [];
+    if (low) alerts.push(`⚠ الوقود منخفض — متبقي ${Math.round(range)} كم`);
+    if (live.speed > S.limit) alerts.push(`تجاوزت حد السرعة ${S.limit}`);
+    if (live.coolant != null && live.coolant >= 110) alerts.push('🌡 حرارة المحرك مرتفعة');
+    $('alertBar').textContent = alerts.join('  ·  ');
+    $('alertBar').classList.toggle('show', alerts.length > 0);
+  }
+  const DIRS = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
+  const dirName = h => DIRS[Math.round(((h % 360) + 360) % 360 / 45) % 8];
+
+  // يُستدعى مع كل تحديث للسرعة والمسافة
+  let lastBeep = 0;
+  let brakeUntil = 0, lastSpd = 0, lastSpdT = Date.now();
+  function onMotion(speedKmh, distKm, dtSec) {
+    speedKmh = Math.max(0, speedKmh * (1 + S.speedCal / 100));
+    const nowT = Date.now(), dts = (nowT - lastSpdT) / 1000;
+    if (dts > 0.2) {
+      // إضاءة الفرامل عند التباطؤ أكثر من 4 كم/س في الثانية أو عند التوقف
+      if ((lastSpd - speedKmh) / dts > 4) brakeUntil = nowT + 1200;
+      lastSpd = speedKmh; lastSpdT = nowT;
+    }
+    live.speed = speedKmh;
+    if (distKm > 0) {
+      T.dist += distKm; T.sinceRefuel += distKm;
+      if (live.obdFuel == null) T.fuelL = Math.max(0, T.fuelL - distKm * S.cons / 100);
+    }
+    if (speedKmh > 3) T.drive += dtSec;
+    T.max = Math.max(T.max, speedKmh);
+    drawSpeed(speedKmh);
+    if (S.beep && speedKmh > S.limit && Date.now() - lastBeep > 5000) { beep(); lastBeep = Date.now(); }
+  }
+
+  /* ---------- GPS ---------- */
+  let prev = null;
+  const hav = (a, b) => {
+    const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180, dLon = (b.lon - a.lon) * Math.PI / 180;
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(x));
+  };
+  function startGPS() {
+    if (!('geolocation' in navigator)) return;
+    setChip('gpsChip', 'wait');
+    navigator.geolocation.watchPosition(p => {
+      const c = p.coords, now = p.timestamp;
+      live.gpsOk = true; live.lastFix = Date.now(); setChip('gpsChip', 'on');
+      if (c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1) live.heading = c.heading;
+      if (c.altitude != null) live.alt = c.altitude;
+      const cur = { lat: c.latitude, lon: c.longitude, t: now };
+      let dist = 0, dt = 0, spd = c.speed != null ? c.speed * 3.6 : null;
+      if (prev) {
+        dt = (now - prev.t) / 1000;
+        const d = hav(prev, cur);
+        if (c.accuracy < 35 && dt > 0 && d / (dt / 3600) < 260) {
+          dist = d;
+          if (spd == null) spd = d / (dt / 3600);
+        }
+      }
+      if (c.accuracy < 35 || !prev) prev = cur;
+      if (S.demo) return;
+      if (live.obdOn && live.obdSpeed != null) return; // OBD هو مصدر السرعة والمسافة
+      live.src = 'GPS'; onMotion(spd || 0, dist, dt);
+    }, () => setChip('gpsChip', 'off'), { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+    setInterval(() => { if (live.lastFix && Date.now() - live.lastFix > 10000) setChip('gpsChip', 'wait'); }, 5000);
+  }
+  const setChip = (id, st) => { $(id).classList.remove('on', 'wait'); if (st !== 'off') $(id).classList.add(st); };
+
+  /* ---------- OBD ---------- */
+  const log = m => { const el = $('obdLog'); el.textContent = (el.textContent === 'غير متصل' ? '' : el.textContent + '\n') + m; el.scrollTop = 1e9; };
+  OBD.onLog = log;
+  OBD.onState = st => { live.obdOn = st === 'on'; setChip('obdChip', st); if (st !== 'on') { live.obdSpeed = null; live.obdFuel = null; } };
+  let lastObd = Date.now();
+  OBD.onData = d => {
+    if (d.speed != null) {
+      const now = Date.now(), dt = (now - lastObd) / 1000; lastObd = now;
+      live.obdSpeed = d.speed; live.src = 'OBD';
+      if (!S.demo) onMotion(d.speed, d.speed * Math.min(dt, 3) / 3600, Math.min(dt, 3)); // المسافة من سرعة العجلات
+    }
+    if (d.fuel != null) {
+      if (S.learn && live.obdFuel != null) learnFromObd(d.fuel);
+      live.obdFuel = d.fuel; T.fuelL = d.fuel / 100 * S.tank;
+    }
+    if (d.fuelUnsupported) live.fuelUnsupported = true;
+    if (d.coolant != null) live.coolant = d.coolant;
+    if (d.rpm != null) live.rpm = d.rpm;
+  };
+  // تعلّم الاستهلاك من انخفاض نسبة الوقود الحقيقية
+  let learnRef = null;
+  function learnFromObd(fuel) {
+    if (!learnRef) { learnRef = { fuel, dist: T.dist }; return; }
+    const used = (learnRef.fuel - fuel) / 100 * S.tank, km = T.dist - learnRef.dist;
+    if (fuel > learnRef.fuel + 5) { learnRef = { fuel, dist: T.dist }; return; } // تعبئة
+    if (km > 40 && used > 2) {
+      const c = used / km * 100;
+      if (c > 3 && c < 30) { S.cons = +(S.cons * 0.7 + c * 0.3).toFixed(1); save(); }
+      learnRef = { fuel, dist: T.dist };
+    }
+  }
+
+  /* ---------- التطبيقات ---------- */
+  function launch(target) {
+    if (NATIVE) { if (!Android.launch(target)) alert('التطبيق غير مثبت: ' + target); return; }
+    if (/^(https?:|geo:|tel:|intent:)/.test(target)) { location.href = target; return; }
+    location.href = `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${target};end`;
+  }
+  function renderApps() {
+    const box = $('apps'); box.innerHTML = '';
+    S.apps.forEach(a => {
+      const b = document.createElement('button');
+      b.className = 'app';
+      const real = NATIVE && !/^(https?:|geo:|intent:)/.test(a.target) ? Android.appIcon(a.target) : '';
+      b.innerHTML = real ? `<img class="ic real" alt="">` : `<span class="ic" style="background:${a.color || '#37474f'}">${a.icon || '◻'}</span>`;
+      b.insertAdjacentHTML('beforeend', '<span></span>');
+      if (real) b.firstChild.src = real;
+      b.lastChild.textContent = a.name;
+      b.onclick = () => launch(a.target);
+      box.appendChild(b);
+    });
+  }
+  function renderAppsEditor() {
+    const ed = $('appsEditor'); ed.innerHTML = '';
+    S.apps.forEach((a, i) => {
+      const row = document.createElement('div'); row.className = 'app-edit';
+      row.innerHTML = `<input type="text" data-k="icon"><input type="text" data-k="name" placeholder="الاسم"><input type="text" data-k="target" dir="ltr" placeholder="com.package.name"><button type="button">✕</button>`;
+      row.querySelectorAll('input').forEach(inp => { inp.value = a[inp.dataset.k] || ''; inp.oninput = () => { a[inp.dataset.k] = inp.value; }; });
+      row.querySelector('button').onclick = () => { S.apps.splice(i, 1); renderAppsEditor(); };
+      ed.appendChild(row);
+    });
+  }
+
+  /* ---------- كل التطبيقات (نسخة APK) ---------- */
+  let installed = null;
+  const getInstalled = () => installed || (installed = JSON.parse(Android.listApps()));
+  function openDrawer() {
+    const g = $('drawerGrid'); g.innerHTML = '';
+    getInstalled().forEach(x => {
+      const b = document.createElement('button'); b.className = 'app';
+      b.innerHTML = '<img class="ic real" alt="" loading="lazy"><span></span>';
+      b.lastChild.textContent = x.name;
+      b.onclick = () => { $('drawer').close(); launch(x.pkg); };
+      g.appendChild(b);
+      setTimeout(() => {
+        const u = Android.appIcon(x.pkg);
+        if (u) b.firstChild.src = u;
+        else b.firstChild.outerHTML = `<span class="ic" style="background:#37474f">${x.name.slice(0, 1)}</span>`;
+      }, 0);
+    });
+    $('drawer').showModal();
+  }
+  function fillAppPicker() {
+    const sel = $('appPick'); sel.innerHTML = '<option value="">+ إضافة من التطبيقات المثبتة…</option>';
+    getInstalled().forEach(x => sel.insertAdjacentHTML('beforeend', `<option value="${x.pkg}"></option>`) || (sel.lastChild.textContent = x.name));
+  }
+
+  /* ---------- الإعدادات ---------- */
+  const fields = { sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor' };
+  let snapshot;
+  function openSettings() {
+    snapshot = JSON.stringify(S);
+    for (const [id, k] of Object.entries(fields)) { const el = $(id); el.type === 'checkbox' ? el.checked = S[k] : el.value = S[k]; }
+    renderAppsEditor();
+    if (NATIVE) { fillAppPicker(); fillObdDevices(); }
+    $('settings').showModal();
+  }
+  $('settings').addEventListener('close', () => {
+    if ($('settings').returnValue !== 'save') { S = JSON.parse(snapshot); return; }
+    for (const [id, k] of Object.entries(fields)) {
+      const el = $(id);
+      S[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value;
+    }
+    S.apps = S.apps.filter(a => a.name && a.target);
+    save(); buildGauge(); renderApps(); tick(); wake(); demo(); render();
+  });
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab,.pane').forEach(e => e.classList.remove('active'));
+    t.classList.add('active'); document.querySelector(`.pane[data-pane="${t.dataset.tab}"]`).classList.add('active');
+  });
+  $('btnAddApp').onclick = () => { S.apps.push({ icon: '◻', name: '', target: '', color: '#37474f' }); renderAppsEditor(); };
+  $('btnSettings').onclick = openSettings;
+  $('btnObd').onclick = async () => {
+    if (NATIVE) {
+      const addr = $('obdDev').value;
+      if (!addr) { log('اختر قطعة OBD من القائمة. إن لم تظهر: اقترن بها أولاً من إعدادات البلوتوث (الرمز 1234 أو 0000)'); return; }
+      Android.obdConnect(addr); return;
+    }
+    try { await OBD.connect(); } catch (e) { log('خطأ: ' + e.message); setChip('obdChip', 'off'); }
+  };
+  $('btnObdOff').onclick = () => NATIVE ? Android.obdDisconnect() : OBD.disconnect();
+  function fillObdDevices() {
+    const sel = $('obdDev'), saved = Android.savedObd();
+    const list = JSON.parse(Android.pairedDevices());
+    sel.innerHTML = list.length ? '' : '<option value="">لا توجد أجهزة مقترنة</option>';
+    list.forEach(d => {
+      const o = document.createElement('option'); o.value = d.address; o.textContent = `${d.name} (${d.address})`;
+      if (d.address === saved || (!saved && /obd|elm|v-?link/i.test(d.name))) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+  if (NATIVE) {
+    document.body.classList.add('native');
+    $('btnBtSettings').onclick = () => Android.openBluetoothSettings();
+    $('btnRefreshDev').onclick = fillObdDevices;
+    $('btnHome').onclick = () => Android.openHomeSettings();
+    $('btnDrawer').onclick = openDrawer;
+    $('appPick').onchange = e => {
+      const x = getInstalled().find(i => i.pkg === e.target.value);
+      if (x) { S.apps.push({ icon: '◻', name: x.name, target: x.pkg, color: '#37474f' }); renderAppsEditor(); }
+      e.target.value = '';
+    };
+  }
+
+  /* ---------- الوقود اليدوي ---------- */
+  $('btnRefuel').onclick = () => {
+    if (S.learn && T.sinceRefuel > 80 && live.obdFuel == null) {
+      const v = prompt(`قطعت ${T.sinceRefuel.toFixed(0)} كم منذ آخر تعبئة كاملة.\nكم لتر عبّأت الآن؟ (لحساب الاستهلاك الحقيقي — اتركه فارغاً للتخطي)`);
+      const l = parseFloat(v);
+      if (l > 0) { const c = l / T.sinceRefuel * 100; if (c > 3 && c < 30) { S.cons = +c.toFixed(1); save(); } }
+    }
+    T.fuelL = S.tank; T.sinceRefuel = 0; saveTrip(); render();
+  };
+  $('btnFuelSet').onclick = () => {
+    const v = Math.round(fuelPct());
+    $('fuelDlgRange').value = v; $('fuelDlgVal').textContent = v; $('fuelDlg').showModal();
+  };
+  $('fuelDlgRange').oninput = e => $('fuelDlgVal').textContent = e.target.value;
+  document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { $('fuelDlgRange').value = b.dataset.v; $('fuelDlgVal').textContent = b.dataset.v; });
+  $('fuelDlg').addEventListener('close', () => {
+    if ($('fuelDlg').returnValue === 'ok') { T.fuelL = $('fuelDlgRange').value / 100 * S.tank; saveTrip(); render(); }
+  });
+  $('btnTripReset').onclick = () => { if (confirm('تصفير عداد الرحلة؟')) { Object.assign(T, { dist: 0, drive: 0, max: 0 }); saveTrip(); render(); } };
+
+  /* ---------- أدوات ---------- */
+  let actx;
+  function beep() {
+    try {
+      actx = actx || new AudioContext();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(.25, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + .5);
+      o.start(); o.stop(actx.currentTime + .5);
+    } catch (e) {}
+  }
+  let lock = null;
+  async function wake() {
+    try {
+      if (S.wake && 'wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => lock = null; }
+      if (!S.wake && lock) { lock.release(); lock = null; }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake());
+  $('btnFull').onclick = () => NATIVE ? Android.setFullscreen(!Android.isFullscreen()) : document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+
+  let demoTimer = null, demoT = 0;
+  function demo() {
+    clearInterval(demoTimer); demoTimer = null;
+    if (!S.demo) return;
+    live.src = 'DEMO'; live.heading = 45; live.alt = 32; live.coolant = 88; live.rpm = 2100;
+    demoTimer = setInterval(() => {
+      demoT += 0.5;
+      const v = 70 + 45 * Math.sin(demoT / 6) + 10 * Math.sin(demoT / 1.7);
+      live.rpm = 900 + v * 22; live.heading = (live.heading + 0.4) % 360;
+      onMotion(Math.max(0, v), Math.max(0, v) * 0.5 / 3600, 0.5);
+    }, 500);
+  }
+
+  /* ---------- حركة الطريق تحت السيارة ---------- */
+  let laneOff = 0, lastFrame = performance.now();
+  function frame(t) {
+    const dt = Math.min(0.1, (t - lastFrame) / 1000); lastFrame = t;
+    laneOff -= live.speed * 0.9 * dt; // تتحرك الخطوط للخلف بسرعة تتناسب مع سرعة السيارة
+    $('laneA').style.strokeDashoffset = laneOff; $('laneB').style.strokeDashoffset = laneOff;
+    $('car').classList.toggle('brake', Date.now() < brakeUntil || (live.speed < 2 && live.gpsOk));
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- بيانات من تطبيق أندرويد (GPS + OBD بلوتوث كلاسيكي) ---------- */
+  window.onNative = d => {
+    live.gpsOk = d.gps; if (d.gps) live.lastFix = Date.now();
+    setChip('gpsChip', d.gps ? 'on' : 'wait');
+    live.obdOn = d.obd === 'on'; setChip('obdChip', d.obd);
+    if (d.heading != null) live.heading = d.heading;
+    if (d.alt != null) live.alt = d.alt;
+    if (d.rpm != null) live.rpm = d.rpm;
+    if (d.coolant != null) live.coolant = d.coolant;
+    let fuel = d.fuel != null ? d.fuel : (d.fuelL != null ? d.fuelL / S.tank * 100 : null);
+    if (fuel != null) {
+      fuel = Math.min(100, fuel);
+      if (S.learn && live.obdFuel != null) learnFromObd(fuel);
+      live.obdFuel = fuel; T.fuelL = fuel / 100 * S.tank;
+    } else if (!live.obdOn) live.obdFuel = null;
+    if (d.fuelUnsupported) live.fuelUnsupported = true;
+    if (d.log) log(d.log);
+    if (S.demo) return;
+    live.src = d.src;
+    onMotion(d.speed, d.km, 0);
+    if (d.drive > 0) T.drive += d.drive;
+  };
+  // زر الرجوع / Home في أندرويد: يغلق النوافذ المفتوحة
+  window.onBack = () => document.querySelectorAll('dialog[open]').forEach(x => x.close());
+
+  /* ---------- بدء التشغيل ---------- */
+  buildGauge(); renderApps(); tick(); drawSpeed(0); render();
+  setInterval(tick, 10000);
+  setInterval(render, 1000);
+  setInterval(saveTrip, 5000);
+  window.addEventListener('pagehide', saveTrip);
+  if (!NATIVE) startGPS();
+  wake(); demo();
+  document.addEventListener('click', wake, { once: true });
+  if (!NATIVE && !OBD.supported()) $('btnObd').disabled = true;
+  if (!NATIVE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

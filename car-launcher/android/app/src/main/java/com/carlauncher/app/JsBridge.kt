@@ -1,0 +1,100 @@
+package com.carlauncher.app
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.provider.Settings
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+
+/** الأوامر التي تستدعيها واجهة اللانشر (JavaScript) من النظام: window.Android */
+class JsBridge(private val act: MainActivity) {
+
+    private val icons = HashMap<String, String>()
+
+    @JavascriptInterface fun isNative(): Boolean = true
+
+    @JavascriptInterface fun version(): String =
+        act.packageManager.getPackageInfo(act.packageName, 0).versionName ?: ""
+
+    /** تشغيل تطبيق باسم الحزمة */
+    @JavascriptInterface fun launch(pkg: String): Boolean {
+        if (pkg.startsWith("http") || pkg.startsWith("intent:") || pkg.startsWith("geo:")) {
+            act.runOnUiThread { act.openExternal(pkg) }; return true
+        }
+        val i = act.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        act.runOnUiThread { try { act.startActivity(i) } catch (_: Exception) {} }
+        return true
+    }
+
+    /** كل التطبيقات المثبتة القابلة للتشغيل */
+    @JavascriptInterface fun listApps(): String {
+        val pm = act.packageManager
+        val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val arr = JSONArray()
+        pm.queryIntentActivities(q, 0)
+            .filter { it.activityInfo.packageName != act.packageName }
+            .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+            .distinctBy { it.second }
+            .sortedBy { it.first.lowercase() }
+            .forEach { arr.put(JSONObject().put("name", it.first).put("pkg", it.second)) }
+        return arr.toString()
+    }
+
+    /** أيقونة التطبيق الحقيقية كصورة data:URL */
+    @JavascriptInterface fun appIcon(pkg: String): String {
+        icons[pkg]?.let { return it }
+        return try {
+            val d = act.packageManager.getApplicationIcon(pkg)
+            val size = 112
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            d.setBounds(0, 0, size, size)
+            d.draw(c)
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            val url = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            icons[pkg] = url
+            url
+        } catch (_: Exception) { "" }
+    }
+
+    /** أجهزة البلوتوث المقترنة (يجب اقتران قطعة OBD أولاً من إعدادات البلوتوث، الرمز 1234) */
+    @SuppressLint("MissingPermission")
+    @JavascriptInterface fun pairedDevices(): String {
+        val arr = JSONArray()
+        try {
+            val bm = act.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+            bm.adapter?.bondedDevices?.forEach {
+                arr.put(JSONObject().put("name", it.name ?: it.address).put("address", it.address))
+            }
+        } catch (e: Exception) {
+            Car.log("لا يمكن قراءة أجهزة البلوتوث: ${e.message}")
+        }
+        return arr.toString()
+    }
+
+    @JavascriptInterface fun savedObd(): String = DriveService.prefs(act).getString("obd", "") ?: ""
+    @JavascriptInterface fun obdConnect(address: String) { DriveService.obdConnect(act, address) }
+    @JavascriptInterface fun obdDisconnect() { DriveService.obdDisconnect(act) }
+
+    @JavascriptInterface fun setFullscreen(on: Boolean) { act.runOnUiThread { act.setFullscreen(on) } }
+    @JavascriptInterface fun isFullscreen(): Boolean = DriveService.prefs(act).getBoolean("full", false)
+
+    @JavascriptInterface fun openBluetoothSettings() = open(Settings.ACTION_BLUETOOTH_SETTINGS)
+    @JavascriptInterface fun openHomeSettings() = open(Settings.ACTION_HOME_SETTINGS)
+
+    private fun open(action: String) {
+        act.runOnUiThread {
+            try { act.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (_: Exception) { try { act.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
+        }
+    }
+}
