@@ -44,6 +44,7 @@ class DriveService : Service(), LocationListener {
             val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
             val ad = bm.adapter ?: run { Car.log("الجهاز لا يدعم البلوتوث"); return }
             if (!ad.isEnabled) { Car.log("البلوتوث مطفأ — شغّله من الإعدادات"); return }
+            BtHelper.register(ctx)
             if (obd == null) obd = ObdClient(ad)
             obd!!.start(address)
         }

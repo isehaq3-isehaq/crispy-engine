@@ -163,3 +163,6 @@ body.native .web-only{display:none !important}
 .apps-head{align-items:center;gap:8px;white-space:nowrap}
 .apps-head .rpm{margin-inline-start:auto}
 .log{unicode-bidi:plaintext}
+.bt-status{font-size:13px;color:var(--tx2);display:flex;align-items:center;gap:8px}
+body.native .bt-status.native-only{display:flex !important}
+#obdManual{background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}

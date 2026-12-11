@@ -193,12 +193,18 @@
     </div>
 
     <div class="pane" data-pane="obd">
-      <p class="hint native-only">١) اقترن بقطعة OBD مرة واحدة من إعدادات البلوتوث في الشاشة (الاسم غالباً <b>OBDII</b> والرمز <b>1234</b> أو <b>0000</b>). ٢) اخترها هنا واضغط اتصال — بعدها يتصل تلقائياً كلما شغّلت السيارة.</p>
+      <p class="hint native-only">شغّل السيارة ← اضغط <b>بحث عن القطعة</b> ← اختر <b>OBDII</b> ← اضغط <b>اتصال</b>. الاقتران يتم تلقائياً بالرمز 1234 أو 0000، وبعدها يتصل وحده كلما شغّلت السيارة.</p>
       <div class="obd-row native-only">
         <select id="obdDev" class="grow"></select>
+        <button type="button" class="btn" id="btnScan">🔍 بحث عن القطعة</button>
         <button type="button" class="btn ghost" id="btnRefreshDev">تحديث</button>
         <button type="button" class="btn ghost" id="btnBtSettings">إعدادات البلوتوث</button>
       </div>
+      <div class="obd-row native-only">
+        <input type="text" id="obdManual" class="grow" dir="ltr" placeholder="أو اكتب عنوان القطعة يدوياً مثل 00:1D:A5:68:98:8B">
+        <button type="button" class="btn ghost" id="btnManual">اتصال بالعنوان</button>
+      </div>
+      <div class="bt-status native-only"><span id="btStatus">—</span> <button type="button" class="mini" id="btnBtOn" style="display:none">تشغيل البلوتوث</button></div>
       <p class="hint web-only">لقراءة الوقود والسرعة الحقيقية من كمبيوتر السيارة: ركّب قطعة <b>OBD-II بلوتوث BLE</b> (ELM327 BLE / Vgate iCar Pro BLE) في منفذ OBD أسفل المقود، ثم اضغط اتصال. يعمل في متصفح Chrome على أندرويد.</p>
       <div class="obd-row">
         <button type="button" class="btn" id="btnObd">اتصال بقطعة OBD</button>

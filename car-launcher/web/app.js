@@ -269,7 +269,7 @@
     snapshot = JSON.stringify(S);
     for (const [id, k] of Object.entries(fields)) { const el = $(id); el.type === 'checkbox' ? el.checked = S[k] : el.value = S[k]; }
     renderAppsEditor();
-    if (NATIVE) { fillAppPicker(); fillObdDevices(); }
+    if (NATIVE) { fillAppPicker(); fillObdDevices(); btDiag(); }
     $('settings').showModal();
   }
   $('settings').addEventListener('close', () => {
@@ -289,8 +289,9 @@
   $('btnSettings').onclick = openSettings;
   $('btnObd').onclick = async () => {
     if (NATIVE) {
-      const addr = $('obdDev').value;
-      if (!addr) { log('اختر قطعة OBD من القائمة. إن لم تظهر: اقترن بها أولاً من إعدادات البلوتوث (الرمز 1234 أو 0000)'); return; }
+      const opt = $('obdDev').selectedOptions[0], addr = $('obdDev').value;
+      if (!addr) { log('اختر القطعة من القائمة. إن لم تظهر اضغط «بحث عن القطعة» والسيارة تعمل.'); return; }
+      if (opt && opt.dataset.paired === '0') Android.btPair(addr);
       Android.obdConnect(addr); return;
     }
     try { await OBD.connect(); } catch (e) { log('خطأ: ' + e.message); setChip('obdChip', 'off'); }
@@ -298,16 +299,40 @@
   $('btnObdOff').onclick = () => NATIVE ? Android.obdDisconnect() : OBD.disconnect();
   function fillObdDevices() {
     const sel = $('obdDev'), saved = Android.savedObd();
-    const list = JSON.parse(Android.pairedDevices());
-    sel.innerHTML = list.length ? '' : '<option value="">لا توجد أجهزة مقترنة</option>';
+    const list = JSON.parse(Android.btDevices ? Android.btDevices() : Android.pairedDevices());
+    const prev = sel.value;
+    sel.innerHTML = list.length ? '' : '<option value="">لا توجد أجهزة — اضغط «بحث عن القطعة»</option>';
+    list.sort((x, y) => (/obd|elm|v-?link/i.test(y.name) ? 1 : 0) - (/obd|elm|v-?link/i.test(x.name) ? 1 : 0));
     list.forEach(d => {
-      const o = document.createElement('option'); o.value = d.address; o.textContent = `${d.name} (${d.address})`;
+      const o = document.createElement('option'); o.value = d.address; o.dataset.paired = d.paired === false ? '0' : '1';
+      o.textContent = `${d.name} (${d.address})${d.paired === false ? ' — غير مقترن' : ''}`;
+      if (d.address === prev) o.selected = true;
       if (d.address === saved || (!saved && /obd|elm|v-?link/i.test(d.name))) o.selected = true;
       sel.appendChild(o);
     });
   }
+  function btDiag() {
+    if (!Android.btStatus) return;
+    const s = JSON.parse(Android.btStatus());
+    let t = `أندرويد ${s.android} • `;
+    if (!s.hasAdapter) t += '⚠ لا يوجد بلوتوث أندرويد (بلوتوث الشاشة منفصل)';
+    else if (!s.enabled) t += '⚠ بلوتوث أندرويد مطفأ';
+    else t += `البلوتوث يعمل (${s.name || '—'}) • مقترن: ${s.bonded}`;
+    $('btStatus').textContent = t;
+    $('btnBtOn').style.display = s.hasAdapter && !s.enabled ? '' : 'none';
+  }
   if (NATIVE) {
     document.body.classList.add('native');
+    $('btnManual').onclick = () => {
+      let v = $('obdManual').value.trim().toUpperCase().replace(/[^0-9A-F]/g, '');
+      if (v.length !== 12) { log('العنوان يجب أن يكون 12 حرفاً/رقماً مثل 001DA568988B'); return; }
+      v = v.match(/../g).join(':');
+      $('obdManual').value = v;
+      log('اتصال مباشر بـ ' + v);
+      Android.btPair(v); Android.obdConnect(v);
+    };
+    $('btnScan').onclick = () => { Android.btScan(); setTimeout(btDiag, 500); };
+    $('btnBtOn').onclick = () => { Android.btEnable(); setTimeout(() => { btDiag(); fillObdDevices(); }, 3000); };
     $('btnBtSettings').onclick = () => Android.openBluetoothSettings();
     $('btnRefreshDev').onclick = fillObdDevices;
     $('btnHome').onclick = () => Android.openHomeSettings();
@@ -401,6 +426,7 @@
     } else if (!live.obdOn) live.obdFuel = null;
     if (d.fuelUnsupported) live.fuelUnsupported = true;
     if (d.log) log(d.log);
+    if (d.devices && $('settings').open) { fillObdDevices(); btDiag(); }
     if (S.demo) return;
     live.src = d.src;
     onMotion(d.speed, d.km, 0);

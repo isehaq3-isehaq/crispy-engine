@@ -29,6 +29,7 @@ object Car {
     private var pendingDriveSec = 0.0
     private val logs = ArrayList<String>()
 
+    @Volatile var devicesChanged = false
     @Volatile var listener: (() -> Unit)? = null
 
     fun notifyChanged() { listener?.invoke() }
@@ -65,6 +66,7 @@ object Car {
         if (fuelUnsupported) o.put("fuelUnsupported", true)
         rpm?.let { o.put("rpm", it) }
         coolant?.let { o.put("coolant", it) }
+        if (devicesChanged) { o.put("devices", true); devicesChanged = false }
         if (logs.isNotEmpty()) { o.put("log", logs.joinToString("\n")); logs.clear() }
         return o
     }

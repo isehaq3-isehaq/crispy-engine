@@ -81,6 +81,12 @@ class JsBridge(private val act: MainActivity) {
         return arr.toString()
     }
 
+    @JavascriptInterface fun btStatus(): String = BtHelper.status(act)
+    @JavascriptInterface fun btEnable() = BtHelper.enable(act)
+    @JavascriptInterface fun btScan() = BtHelper.scan(act)
+    @JavascriptInterface fun btDevices(): String = BtHelper.devices(act)
+    @JavascriptInterface fun btPair(address: String) = BtHelper.pair(act, address)
+
     @JavascriptInterface fun savedObd(): String = DriveService.prefs(act).getString("obd", "") ?: ""
     @JavascriptInterface fun obdConnect(address: String) { DriveService.obdConnect(act, address) }
     @JavascriptInterface fun obdDisconnect() { DriveService.obdDisconnect(act) }
