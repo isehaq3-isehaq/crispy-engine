@@ -145,6 +145,7 @@ class DriveService : Service(), LocationListener {
 
         Car.gpsSpeed = speed
         Car.gpsFixAt = System.currentTimeMillis()
+        Car.lat = loc.latitude; Car.lon = loc.longitude; Car.acc = if (loc.hasAccuracy()) loc.accuracy else null
         if (loc.hasBearing() && speed > 4) Car.heading = loc.bearing.toDouble()
         if (loc.hasAltitude()) Car.altitude = loc.altitude
         // إذا كانت قطعة OBD تعمل فهي مصدر المسافة (أدق من GPS)

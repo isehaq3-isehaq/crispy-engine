@@ -82,6 +82,7 @@
     document.body.classList.toggle('light', light);
     document.body.className = document.body.className.replace(/accent-\w+/g, '').trim();
     if (S.accent !== 'teal') document.body.classList.add('accent-' + S.accent);
+    setMapTheme(light);
     document.body.classList.toggle('sport', S.style === 'sport');
   }
 
@@ -165,6 +166,7 @@
       if (c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1) live.heading = c.heading;
       if (c.altitude != null) live.alt = c.altitude;
       const cur = { lat: c.latitude, lon: c.longitude, t: now };
+      live.lat = c.latitude; live.lon = c.longitude; updateMap();
       let dist = 0, dt = 0, spd = c.speed != null ? c.speed * 3.6 : null;
       if (prev) {
         dt = (now - prev.t) / 1000;
@@ -222,8 +224,9 @@
     location.href = `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${target};end`;
   }
   function renderApps() {
-    const box = $('apps'); box.innerHTML = '';
-    S.apps.forEach((a, i) => {
+    $('appsTop').innerHTML = ''; $('appsBottom').innerHTML = '';
+    S.apps.slice(0, 8).forEach((a, i) => {
+      const box = i < 4 ? $('appsTop') : $('appsBottom');
       const b = document.createElement('button');
       b.className = 'app';
       const real = NATIVE && !/^(https?:|geo:|intent:)/.test(a.target) ? Android.appIcon(a.target) : '';
@@ -529,6 +532,7 @@
     setChip('gpsChip', d.gps ? 'on' : 'wait');
     live.obdOn = d.obd === 'on'; setChip('obdChip', d.obd);
     if (d.heading != null) live.heading = d.heading;
+    if (d.lat != null) { live.lat = d.lat; live.lon = d.lon; updateMap(); }
     if (d.alt != null) live.alt = d.alt;
     if (d.rpm != null) live.rpm = d.rpm;
     if (d.coolant != null) live.coolant = d.coolant;
@@ -548,6 +552,65 @@
   };
   // زر الرجوع / Home في أندرويد: يغلق النوافذ المفتوحة
   window.onBack = () => document.querySelectorAll('dialog[open]').forEach(x => x.close());
+
+  /* ---------- الخريطة (الملاحة في الوسط) ---------- */
+  let map = null, tiles = null, carMk = null, follow = true, followAt = 0, mapLight = null, tileOk = false;
+  const TILE = l => l ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+  function setMapTheme(light) {
+    if (!map || mapLight === light) return;
+    mapLight = light;
+    if (tiles) map.removeLayer(tiles);
+    tiles = L.tileLayer(TILE(light), { subdomains: 'abcd', maxZoom: 19, attribution: '© OpenStreetMap © CARTO' }).addTo(map);
+    tiles.on('tileload', () => { if (!tileOk) { tileOk = true; mapMsg(); } });
+    tiles.on('tileerror', () => { if (!tileOk) mapMsg('الخريطة تحتاج إنترنت'); });
+  }
+  function mapMsg(t) { $('mapMsg').textContent = t || ''; $('mapMsg').hidden = !t; }
+  function initMap() {
+    if (!window.L) { mapMsg('تعذر تحميل الخريطة'); return; }
+    let last = null; try { last = JSON.parse(localStorage.getItem('lastPos')); } catch (e) {} if (!last || last.lat == null) last = null;
+    map = L.map('map', { zoomControl: false, attributionControl: true, zoomSnap: 0.5 }).setView(last ? [last.lat, last.lon] : [23.59, 58.41], last ? 16 : 11);
+    map.attributionControl.setPrefix(false);
+    setMapTheme(document.body.classList.contains('light'));
+    carMk = L.marker(last ? [last.lat, last.lon] : [0, 0], { icon: L.divIcon({ className: 'car-dot', html: '<i></i>', iconSize: [36, 36], iconAnchor: [18, 18] }), interactive: false });
+    if (last) carMk.addTo(map);
+    map.on('dragstart', () => { follow = false; followAt = Date.now(); });
+    if (!last) mapMsg('جاري تحديد الموقع…');
+    setTimeout(() => map.invalidateSize(), 300);
+  }
+  let lastPosSave = 0;
+  function updateMap() {
+    if (!map || live.lat == null) return;
+    const ll = [live.lat, live.lon];
+    if (!map.hasLayer(carMk)) { carMk.addTo(map); map.setView(ll, 16); if (tileOk) mapMsg(); else if ($('mapMsg').textContent.startsWith('جاري')) mapMsg(); }
+    carMk.setLatLng(ll);
+    const el = carMk.getElement(); if (el) el.firstChild.style.transform = `rotate(${live.heading || 0}deg)`;
+    if (!follow && Date.now() - followAt > 15000) follow = true;
+    if (follow) map.panTo(ll, { animate: true, duration: 0.6 });
+    if (Date.now() - lastPosSave > 60000) { lastPosSave = Date.now(); localStorage.setItem('lastPos', JSON.stringify({ lat: live.lat, lon: live.lon })); }
+  }
+  $('btnZoomIn').onclick = () => map && map.zoomIn();
+  $('btnZoomOut').onclick = () => map && map.zoomOut();
+  $('btnRecenter').onclick = () => { follow = true; if (map && live.lat != null) map.setView([live.lat, live.lon], Math.max(map.getZoom(), 16)); };
+  const MAPS = 'com.google.android.apps.maps';
+  $('btnNavMaps').onclick = () => launch(MAPS);
+  $('btnNavWaze').onclick = () => launch('com.waze');
+  // المنزل: ضغط = ملاحة للمنزل، ضغط مطوّل = حفظ الموقع الحالي كمنزل
+  (() => {
+    const b = $('btnNavHome'); let t = null, long = false;
+    const saveHome = () => {
+      if (live.lat == null) return alert('انتظر تحديد الموقع أولاً');
+      if (confirm('حفظ موقعك الحالي كـ«المنزل»؟')) { S.home = { lat: +live.lat.toFixed(6), lon: +live.lon.toFixed(6) }; save(); }
+    };
+    b.addEventListener('pointerdown', () => { long = false; t = setTimeout(() => { long = true; saveHome(); }, 700); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(e => b.addEventListener(e, () => clearTimeout(t)));
+    b.onclick = () => {
+      if (long) return;
+      if (!S.home) return saveHome();
+      const q = S.home.lat + ',' + S.home.lon;
+      launch(NATIVE ? `intent:google.navigation:q=${q}#Intent;package=${MAPS};end` : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`);
+    };
+  })();
+  initMap();
 
   /* ---------- التنبيهات الصوتية ---------- */
   // تنبيهات من السيارة (تحتاج ربط كود CAN بنفس الاسم) — moving: فقط أثناء الحركة
@@ -627,7 +690,7 @@
   document.querySelector('.tab[data-tab="alerts"]').addEventListener('click', renderAlertList);
 
   /* ---------- الخلفيات ---------- */
-  const BG_TARGETS = [['speed', 'خلفية العداد', '.speed-card'], ['fuel', 'الخلفية الوسطى', '.fuel-card'], ['apps', 'خلفية التطبيقات', '.apps-card'], ['page', 'خلفية الشاشة كاملة', '#app']];
+  const BG_TARGETS = [['speed', 'خلفية العداد والتطبيقات', '.speed-card'], ['fuel', 'خلفية الوقود والمسافة', '.fuel-card'], ['page', 'خلفية الشاشة كاملة', '#app']];
   const BG_PRESETS = {
     def: ['افتراضي', ''],
     carbon: ['كربون', 'repeating-linear-gradient(45deg,#17191d 0 4px,#0c0d10 4px 8px)'],
@@ -646,6 +709,7 @@
   function applyBg() {
     BG_TARGETS.forEach(([k, , sel]) => {
       const el = document.querySelector(sel), p = BG[k] || 'def';
+      if (!el) return;
       let css = BG_PRESETS[p] ? BG_PRESETS[p][1] : '';
       if (p === 'img') {
         const img = localStorage.getItem('bgimg_' + k);

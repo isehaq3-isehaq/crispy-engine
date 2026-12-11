@@ -39,7 +39,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .icon-btn:active{transform:scale(.94)}
 
 /* الشبكة */
-.grid{flex:1;display:grid;grid-template-columns:372px 1fr 250px;gap:12px;padding:0 12px 12px;min-height:0}
+.grid{flex:1;display:grid;grid-template-columns:286px 1fr 330px;gap:12px;padding:0 12px 12px;min-height:0}
 .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:var(--r);position:relative;overflow:hidden;min-height:0}
 .lbl{font-size:13px;color:var(--tx2)}
 
@@ -129,7 +129,6 @@ input[type=range]{width:100%;accent-color:var(--ac);height:36px}
 @keyframes pulse{50%{opacity:.35}}
 
 /* شاشات أصغر/أكبر: تحجيم متناسب */
-@media (max-width:1000px),(max-height:580px){ .grid{grid-template-columns:330px 1fr 220px} .gauge{width:300px;height:300px} .gauge-wrap{width:300px;height:300px} .speed-center{top:92px} .car-wrap{top:190px;width:110px} .speed-num{font-size:68px} .range{font-size:60px} .speed-foot{margin-top:16px} .app{height:86px} .app .ic{width:42px;height:42px;font-size:24px} .apps{gap:8px} }
 
 /* السيارة — منظر علوي */
 .car-wrap{position:absolute;left:50%;top:210px;width:120px;transform:translateX(-50%);pointer-events:none}
@@ -244,3 +243,67 @@ body.sport .rpm-corner b{font-size:28px;font-weight:900}
 .car .door.open{display:inline}
 .car .door .gap{fill:#ff2a3d;animation:pulse 1s infinite}
 .car .door .lid{stroke:#ff2a3d;stroke-width:.8;filter:drop-shadow(0 0 2px #ff2a3d)}
+
+/* ======== التخطيط: الوقود يمين — الملاحة وسط — العداد والتطبيقات يسار ======== */
+.speed-card{justify-content:space-between;padding:8px 8px 6px;gap:2px}
+.gauge-wrap{width:270px;height:270px;flex-shrink:0}
+.gauge{width:270px;height:270px;margin-top:0}
+.speed-center{top:80px}
+.speed-num{font-size:62px}
+body.sport .speed-num{font-size:70px}
+.speed-unit{font-size:15px}
+.car-wrap{top:172px;width:100px}
+.speed-foot{margin-top:0;grid-template-columns:1fr 110px 1fr}
+.speed-foot b{font-size:16px}
+.speed-src{top:0;left:-14px}
+.rpm-corner{top:-4px;right:-14px}
+.rpm-corner b{font-size:21px}
+body.sport .rpm-corner b{font-size:23px}
+
+.apps-row{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;overflow:visible}
+.apps-row .app{height:auto;padding:4px 0 2px;gap:3px;background:none;border:0;font-size:11px;border-radius:12px}
+.apps-row .app:active{background:var(--bg2)}
+.apps-row .app span:last-child{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.apps-row .app .ic{width:44px;height:44px;font-size:22px;border-radius:13px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.apps-row .app img.ic{background:var(--bg2);padding:5px}
+
+/* الوقود في عمود ضيق */
+.fuel-card{padding:12px 12px;gap:8px}
+.range{font-size:58px}
+.fuel-sub{padding:0 30px 0 52px}
+.fuel-pct{min-width:48px}
+.fuel-pct b{font-size:19px}
+.stats{grid-template-columns:repeat(2,1fr);gap:6px}
+.stat{padding:5px 9px}
+.stat b{font-size:20px}
+.fuel-actions{flex-wrap:wrap;gap:6px}
+.fuel-actions .btn{padding:9px 6px;font-size:13px}
+.fuel-actions .btn:first-child{flex-basis:100%}
+
+/* بطاقة الملاحة */
+.nav-card{padding:0;display:flex;flex-direction:column}
+.map{flex:1;min-height:0;background:var(--bg2);z-index:0}
+.map-msg{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:500;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);padding:6px 14px;border-radius:99px;font-size:13px;color:var(--tx2);white-space:nowrap}
+.map-msg[hidden]{display:none}
+.map-btns{position:absolute;left:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:6px}
+.map-btn{width:42px;height:42px;border-radius:12px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid var(--line);font-size:22px;font-weight:700;color:var(--tx)}
+.nav-bar{position:absolute;bottom:10px;left:10px;right:10px;z-index:500;display:flex;gap:8px}
+.nav-bar button{height:46px;border-radius:12px;font-weight:700;font-size:15px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);color:var(--tx);padding:0 14px}
+.nav-bar .nav-go{flex:1;background:var(--ac);color:#03110f;border:0}
+body.light .nav-bar .nav-go,body.sport .nav-bar .nav-go{color:#fff}
+.leaflet-container{font:inherit;background:var(--bg2)}
+.leaflet-control-attribution{font-size:9px !important;background:rgba(0,0,0,.35) !important;color:#aaa !important;margin-bottom:62px !important}
+.leaflet-control-attribution a{color:#ccc !important}
+.car-dot i{display:block;width:36px;height:36px;transition:transform .5s;
+  background:radial-gradient(circle,color-mix(in srgb,var(--ac) 35%,transparent) 0 40%,transparent 41%);position:relative}
+.car-dot i::after{content:'';position:absolute;left:50%;top:50%;width:0;height:0;transform:translate(-50%,-62%);
+  border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:22px solid var(--ac);filter:drop-shadow(0 0 4px var(--ac))}
+
+/* أيقونات رياضية */
+body.sport .apps-row .app .ic{border-radius:50%;background:radial-gradient(circle at 32% 28%,#30343b,#0b0c0f 70%);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 75%,transparent),0 0 12px color-mix(in srgb,var(--ac) 35%,transparent),inset 0 -3px 6px rgba(0,0,0,.6)}
+body.sport .apps-row .app img.ic{padding:9px}
+body.sport .apps-row .app span:last-child{font-style:italic;letter-spacing:.2px;color:var(--tx2)}
+body.sport .apps-row .app:active .ic{box-shadow:0 0 0 2px var(--ac),0 0 20px var(--ac)}
+body.sport .map-btn,body.sport .nav-bar button{border-radius:4px}
+body.sport .nav-bar .nav-go{clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);font-style:italic}

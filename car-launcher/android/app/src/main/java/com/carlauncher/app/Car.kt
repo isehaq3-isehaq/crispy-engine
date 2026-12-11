@@ -13,6 +13,9 @@ object Car {
     @Volatile var heading: Double? = null
     @Volatile var altitude: Double? = null
     @Volatile var gpsFixAt = 0L
+    @Volatile var lat: Double? = null     // للخريطة في الواجهة فقط (لا يُرسل في التشخيص عن بعد)
+    @Volatile var lon: Double? = null
+    @Volatile var acc: Float? = null
 
     // OBD
     @Volatile var obdState = "off"          // off | wait | on
@@ -61,6 +64,7 @@ object Car {
         o.put("gps", System.currentTimeMillis() - gpsFixAt < 10000)
         heading?.let { o.put("heading", it) }
         altitude?.let { o.put("alt", it) }
+        lat?.let { o.put("lat", it) }; lon?.let { o.put("lon", it) }; acc?.let { o.put("acc", it.toDouble()) }
         o.put("obd", obdState)
         fuelPct?.let { o.put("fuel", it) }
         fuelLiters?.let { o.put("fuelL", it) }

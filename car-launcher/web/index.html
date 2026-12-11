@@ -9,6 +9,7 @@
 <title>لانشر السيارة</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="lib/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,6 +30,7 @@
       <span class="chip" id="gpsChip" title="GPS"><i class="dot"></i>GPS</span>
       <span class="chip" id="obdChip" title="OBD"><i class="dot"></i>OBD</span>
       <button class="icon-btn" id="btnFull" aria-label="ملء الشاشة">⛶</button>
+      <button class="icon-btn native-only" id="btnDrawer" aria-label="كل التطبيقات">▦</button>
       <button class="icon-btn" id="btnSettings" aria-label="الإعدادات">⚙</button>
       <button class="icon-btn native-only" id="btnExit" aria-label="خروج" title="خروج من اللانشر">⏻</button>
     </div>
@@ -36,9 +38,64 @@
 
   <main class="grid">
 
-    <!-- عداد السرعة -->
+    <!-- الوقود والمدى -->
+    <section class="card fuel-card">
+      <div class="range-block">
+        <div class="lbl">المسافة المتبقية</div>
+        <div class="range"><span id="range">—</span><small>كم</small></div>
+        <div class="range-note" id="rangeNote">تقدير حسب مستوى الوقود ومعدل الاستهلاك</div>
+      </div>
+
+      <div class="fuel-bar-wrap">
+        <div class="fuel-icon">⛽</div>
+        <div class="fuel-bar"><div class="fuel-fill" id="fuelFill"></div>
+          <span class="fuel-mark" style="right:25%"></span>
+          <span class="fuel-mark" style="right:50%"></span>
+          <span class="fuel-mark" style="right:75%"></span>
+        </div>
+        <div class="fuel-pct"><b id="fuelPct">—</b>%</div>
+      </div>
+      <div class="fuel-sub">
+        <span>E</span><span id="fuelLiters">— لتر</span><span>F</span>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span class="lbl">الاستهلاك</span><b id="cons">—</b><small>ل/100كم</small></div>
+        <div class="stat"><span class="lbl">مسافة الرحلة</span><b id="trip">0.0</b><small>كم</small></div>
+        <div class="stat"><span class="lbl">زمن الرحلة</span><b id="tripTime">0:00</b><small>س:د</small></div>
+        <div class="stat"><span class="lbl">المتوسط</span><b id="avg">0</b><small>كم/س</small></div>
+        <div class="stat"><span class="lbl">أقصى سرعة</span><b id="max">0</b><small>كم/س</small></div>
+        <div class="stat"><span class="lbl">حرارة المحرك</span><b id="coolant">—</b><small>°م</small></div>
+      </div>
+
+      <div class="fuel-actions">
+        <button class="btn" id="btnRefuel">⛽ تعبئة كاملة</button>
+        <button class="btn ghost" id="btnFuelSet">تعديل الوقود</button>
+        <button class="btn ghost" id="btnTripReset">تصفير الرحلة</button>
+      </div>
+    </section>
+
+    <!-- الملاحة -->
+    <section class="card nav-card" id="navCard">
+      <div id="map" class="map" dir="ltr"></div>
+      <div class="map-msg" id="mapMsg">جاري تحديد الموقع…</div>
+      <div class="map-btns">
+        <button class="map-btn" id="btnZoomIn" aria-label="تكبير">+</button>
+        <button class="map-btn" id="btnZoomOut" aria-label="تصغير">−</button>
+        <button class="map-btn" id="btnRecenter" aria-label="موقعي">⌖</button>
+      </div>
+      <div class="nav-bar">
+        <button class="nav-go" id="btnNavMaps">🧭 الملاحة</button>
+        <button class="nav-b" id="btnNavHome">🏠 المنزل</button>
+        <button class="nav-b" id="btnNavWaze">Waze</button>
+      </div>
+    </section>
+
     <section class="card speed-card">
+      <div class="apps apps-row" id="appsTop"></div>
       <div class="gauge-wrap">
+        <div class="speed-src" id="speedSrc">GPS</div>
+        <div class="rpm-corner" id="rpmWrap" hidden><b id="rpm">0</b><span>RPM</span></div>
       <svg class="gauge" viewBox="0 0 300 300" aria-hidden="true">
         <defs>
           <linearGradient id="gGrad" x1="0" y1="1" x2="1" y2="0">
@@ -129,59 +186,12 @@
           </svg>
         </div>
       </div>
-      <div class="speed-src" id="speedSrc">GPS</div>
-      <div class="rpm-corner" id="rpmWrap" hidden><b id="rpm">0</b><span>RPM</span></div>
       <div class="speed-foot">
         <div><span class="lbl">حد السرعة</span><b id="limitView">120</b></div>
         <div class="foot-head"><b id="heading">—</b></div>
         <div><span class="lbl">الارتفاع</span><b id="alt">—</b></div>
       </div>
-    </section>
-
-    <!-- الوقود والمدى -->
-    <section class="card fuel-card">
-      <div class="range-block">
-        <div class="lbl">المسافة المتبقية</div>
-        <div class="range"><span id="range">—</span><small>كم</small></div>
-        <div class="range-note" id="rangeNote">تقدير حسب مستوى الوقود ومعدل الاستهلاك</div>
-      </div>
-
-      <div class="fuel-bar-wrap">
-        <div class="fuel-icon">⛽</div>
-        <div class="fuel-bar"><div class="fuel-fill" id="fuelFill"></div>
-          <span class="fuel-mark" style="right:25%"></span>
-          <span class="fuel-mark" style="right:50%"></span>
-          <span class="fuel-mark" style="right:75%"></span>
-        </div>
-        <div class="fuel-pct"><b id="fuelPct">—</b>%</div>
-      </div>
-      <div class="fuel-sub">
-        <span>E</span><span id="fuelLiters">— لتر</span><span>F</span>
-      </div>
-
-      <div class="stats">
-        <div class="stat"><span class="lbl">الاستهلاك</span><b id="cons">—</b><small>ل/100كم</small></div>
-        <div class="stat"><span class="lbl">مسافة الرحلة</span><b id="trip">0.0</b><small>كم</small></div>
-        <div class="stat"><span class="lbl">زمن الرحلة</span><b id="tripTime">0:00</b><small>س:د</small></div>
-        <div class="stat"><span class="lbl">المتوسط</span><b id="avg">0</b><small>كم/س</small></div>
-        <div class="stat"><span class="lbl">أقصى سرعة</span><b id="max">0</b><small>كم/س</small></div>
-        <div class="stat"><span class="lbl">حرارة المحرك</span><b id="coolant">—</b><small>°م</small></div>
-      </div>
-
-      <div class="fuel-actions">
-        <button class="btn" id="btnRefuel">⛽ تعبئة كاملة</button>
-        <button class="btn ghost" id="btnFuelSet">تعديل الوقود</button>
-        <button class="btn ghost" id="btnTripReset">تصفير الرحلة</button>
-      </div>
-    </section>
-
-    <!-- التطبيقات -->
-    <section class="card apps-card">
-      <div class="apps-head">
-        <span>التطبيقات</span>
-        <button class="mini native-only" id="btnDrawer">▦ الكل</button>
-      </div>
-      <div class="apps" id="apps"></div>
+      <div class="apps apps-row" id="appsBottom"></div>
     </section>
 
   </main>
@@ -351,6 +361,7 @@
 </dialog>
 
 <script src="obd.js"></script>
+<script src="lib/leaflet.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
