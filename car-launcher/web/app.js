@@ -17,6 +17,9 @@
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
+  // كامري 2014 (صندوق Raise): المسافة المتبقية بالميل في الإطار 0x21
+  S.canMap = S.canMap || {};
+  if (!S.canMap.range) S.canMap.range = { k: '7:2033', i: 7, n: 2, le: false, scale: 1, mile: true };
   let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });
   const NATIVE = !!(window.Android && window.Android.isNative);
   const live = { speed: 0, src: 'GPS', obdSpeed: null, obdFuel: null, fuelUnsupported: false, coolant: null, rpm: null, heading: null, alt: null, gpsOk: false, lastFix: null, obdOn: false };
@@ -39,7 +42,7 @@
       const [x1, y1] = pt(deg, R - 14), [x2, y2] = pt(deg, R - (major ? 26 : 20));
       g.insertAdjacentHTML('beforeend', `<line class="${major ? 'major' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
       if (major && (v % (step * 2) === 0 || max <= 180)) {
-        const [tx, ty] = pt(deg, R - 40);
+        const [tx, ty] = pt(deg, R - 45);
         g.insertAdjacentHTML('beforeend', `<text x="${tx}" y="${ty}">${v}</text>`);
       }
     }
@@ -298,7 +301,8 @@
     $('settings').showModal();
   }
   $('settings').addEventListener('close', () => {
-    if ($('settings').returnValue !== 'save') { S = JSON.parse(snapshot); return; }
+    // الإلغاء يعيد الإعدادات لكن يحافظ على ربط CAN والتنبيهات (قد تتغير عن بُعد أثناء فتح النافذة)
+    if ($('settings').returnValue !== 'save') { S = Object.assign(JSON.parse(snapshot), { canMap: S.canMap, alertsOff: S.alertsOff }); return; }
     for (const [id, k] of Object.entries(fields)) {
       const el = $(id);
       S[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value;
@@ -585,6 +589,7 @@
     activeCar = [];
     CAR_ALERTS.forEach(a => {
       const x = canRead(a.id);
+      const vis = $('v_' + a.id); if (vis) vis.classList.toggle('open', x === 1);
       const on = x === 1 && (!a.moving || moving);
       if (on && enabled(a.id)) activeCar.push(a.msg);
       alertIf(a.id, on, a.msg, moving ? 20000 : 0);

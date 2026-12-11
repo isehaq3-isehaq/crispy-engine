@@ -51,7 +51,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .arc-limit{fill:none;stroke:var(--bad);stroke-width:4;opacity:.8}
 #ticks line{stroke:var(--tx3);stroke-width:2}
 #ticks line.major{stroke:var(--tx2);stroke-width:3}
-#ticks text{fill:var(--tx2);font-size:13px;text-anchor:middle;dominant-baseline:middle;font-weight:600}
+#ticks text{fill:var(--tx);font-size:17px;text-anchor:middle;dominant-baseline:middle;font-weight:800}
 .gauge-wrap{position:relative;width:330px;height:330px}
 .speed-center{position:absolute;top:104px;left:0;right:0;text-align:center;pointer-events:none}
 .speed-num{font-size:74px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-2px;transition:color .3s}
@@ -238,3 +238,9 @@ body.sport .rpm-corner b{font-size:28px;font-weight:900}
 .alert-list label{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .alert-list small.ok{color:var(--ok)}
 .alert-list small.off{color:var(--tx3)}
+
+/* الأبواب المفتوحة في صورة السيارة */
+.car .door{display:none}
+.car .door.open{display:inline}
+.car .door .gap{fill:#ff2a3d;animation:pulse 1s infinite}
+.car .door .lid{stroke:#ff2a3d;stroke-width:.8;filter:drop-shadow(0 0 2px #ff2a3d)}
