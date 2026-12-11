@@ -51,11 +51,17 @@ object FytCan {
 
     private fun onUpdate(module: Int, uc: Int, ints: IntArray?, flts: FloatArray?, strs: Array<String?>?) {
         val parts = ArrayList<String>()
-        if (ints != null && ints.isNotEmpty()) parts.add(ints.take(24).joinToString(","))
+        if (ints != null && ints.isNotEmpty()) parts.add(ints.take(40).joinToString(","))
         if (flts != null && flts.isNotEmpty()) parts.add("f:" + flts.take(8).joinToString(","))
         if (strs != null && strs.isNotEmpty()) parts.add("s:" + strs.take(4).joinToString("|"))
         val text = parts.joinToString("  ")
         val key = "$module:$uc"
+        put(key, text)
+        // إطارات صندوق CAN الخام (بروتوكول Raise: 2E نوع طول بيانات… تحقق): كل نوع في كود مستقل 7:(2000+النوع)
+        if (module == 7 && uc == 1019 && ints != null && ints.size >= 3) put("7:${2000 + (ints[1] and 255)}", text)
+    }
+
+    private fun put(key: String, text: String) {
         synchronized(values) {
             val old = values[key]
             if (old == null || old.text != text)

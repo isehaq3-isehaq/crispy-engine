@@ -95,7 +95,7 @@ object RemoteDiag {
                     if (id <= last || !c.optString("issue_url").endsWith("/issues/$num")) continue
                     val who = c.getJSONObject("user").optString("login")
                     val text = c.optString("body").trim()
-                    if (who.equals(owner, true) && text.startsWith("cmd ")) cmds.add(id to text.removePrefix("cmd ").trim())
+                    if (who.equals(owner, true) && text.startsWith("cmd ")) cmds.add(id to text.lineSequence().first().removePrefix("cmd ").trim())
                 }
                 for ((id, cmd) in cmds.sortedBy { it.first }) {
                     last = maxOf(last, id)
