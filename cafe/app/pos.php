@@ -1254,6 +1254,11 @@ if (isset($pdo)) {
         $stmtFetchRes = $pdo->prepare("SELECT * FROM reservations WHERE branch_id = ? AND reservation_date = ? ORDER BY reservation_time ASC");
         $stmtFetchRes->execute([$branch_id, $today_date]);
         $reservations_list = $stmtFetchRes->fetchAll(PDO::FETCH_ASSOC);
+        // 🌐 الطلبات الأونلاين (سيارة/استلام/طاولة لم تُقبل بعد) تُدار من «الطلبات أونلاين» فقط ولا تظهر في قائمة الحجز.
+        // طلب الطاولة يظهر هنا بعد قبوله فقط (يُحفظ له cart_meta_data عند القبول)
+        $reservations_list = array_values(array_filter($reservations_list, function ($r) {
+            return !(empty($r['cart_meta_data']) && strpos((string)$r['notes'], 'online_order_id') !== false);
+        }));
 
         $categories_list = $pdo->query("SELECT * FROM product_categories ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
         // 🙈 الفئات المخفية من الكاشير: تُستبعد أزرارها ومنتجاتها
