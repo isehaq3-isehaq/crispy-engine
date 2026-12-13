@@ -614,21 +614,30 @@
   const SAT_LBL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
   const STREET = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   let labels = null;
+  // مصادر صور القمر الصناعي (تختلف حداثة الصور من منطقة لأخرى — جرّب أيها أحدث عندك)
+  const SATS = {
+    sat: { url: SAT, name: 'قمر صناعي: Esri', attr: 'Esri, Maxar, Earthstar', z: 18 },
+    clarity: { url: 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', name: 'قمر صناعي: Esri Clarity', attr: 'Esri, Maxar', z: 19 },
+    tomsat: { url: 'https://api.tomtom.com/map/1/tile/sat/main/{z}/{x}/{y}.jpg?key=', name: 'قمر صناعي: TomTom', attr: '© TomTom', z: 19, key: true },
+  };
+  const MAP_ORDER = ['sat', 'clarity', 'tomsat', 'street'];
   function setMapTheme(light) {
     if (!map) return;
     if (light != null) mapLight = light;
-    const sat = (S.mapType || 'sat') === 'sat';
+    if (!MAP_ORDER.includes(S.mapType)) S.mapType = 'sat';
+    const src = SATS[S.mapType], sat = !!src;
     $('map').classList.toggle('dark', !sat && !mapLight);
     $('btnMapType').textContent = sat ? '🗺' : '🛰';
-    const want = sat ? 'sat' : 'street';
+    const want = S.mapType + (src && src.key ? S.tomtomKey : '');
     if (tiles && tiles._kind === want) return;
     if (tiles) map.removeLayer(tiles);
     if (labels) { map.removeLayer(labels); labels = null; }
-    tiles = L.tileLayer(sat ? SAT : STREET, { maxZoom: 19, maxNativeZoom: sat ? 18 : 19, attribution: sat ? 'Esri, Maxar, Earthstar' : '© OpenStreetMap contributors' }).addTo(map);
+    const url = sat ? src.url + (src.key ? encodeURIComponent(S.tomtomKey || '') : '') : STREET;
+    tiles = L.tileLayer(url, { maxZoom: 19, maxNativeZoom: sat ? src.z : 19, attribution: sat ? src.attr : '© OpenStreetMap contributors' }).addTo(map);
     tiles._kind = want;
-    $('mapAttr').textContent = sat ? 'Esri, Maxar, Earthstar' : '© OpenStreetMap';
+    $('mapAttr').textContent = sat ? src.attr : '© OpenStreetMap';
     if (sat) labels = L.tileLayer(SAT_LBL, { maxZoom: 19, maxNativeZoom: 18, opacity: .9 }).addTo(map);
-    tiles.on('tileload', () => { if (!tileOk) { tileOk = true; mapMsg(); } });
+    tiles.on('tileload', () => { if (!tileOk) { tileOk = true; if (!mapToastOn) mapMsg(); } });
     tiles.on('tileerror', () => { if (!tileOk) mapMsg('الخريطة تحتاج إنترنت'); });
   }
   // حركة المرور المباشرة (TomTom Traffic Flow) — تحتاج مفتاحاً مجانياً من developer.tomtom.com
@@ -728,7 +737,14 @@
     navTick();
     if (Date.now() - lastPosSave > 60000) { lastPosSave = Date.now(); localStorage.setItem('lastPos', JSON.stringify({ lat: live.lat, lon: live.lon })); }
   }
-  $('btnMapType').onclick = () => { S.mapType = (S.mapType || 'sat') === 'sat' ? 'street' : 'sat'; save(); setMapTheme(); };
+  let mapToast = null, mapToastOn = false;
+  $('btnMapType').onclick = () => {
+    let i = MAP_ORDER.indexOf(S.mapType || 'sat');
+    do { i = (i + 1) % MAP_ORDER.length; } while (MAP_ORDER[i] === 'tomsat' && !S.tomtomKey);
+    S.mapType = MAP_ORDER[i]; save(); tileOk = false; setMapTheme();
+    mapMsg((SATS[S.mapType] || { name: 'خريطة الشوارع' }).name);
+    mapToastOn = true; clearTimeout(mapToast); mapToast = setTimeout(() => { mapToastOn = false; if (tileOk) mapMsg(); }, 2500);
+  };
   const zoomBy = d => { if (!map) return; if (follow) { S.zoomAdj = Math.max(-4, Math.min(2, (S.zoomAdj || 0) + d)); save(); map.setZoom(autoZoom()); } else map.setZoom(map.getZoom() + d); };
   $('btnZoomIn').onclick = () => zoomBy(1);
   $('btnZoomOut').onclick = () => zoomBy(-1);
