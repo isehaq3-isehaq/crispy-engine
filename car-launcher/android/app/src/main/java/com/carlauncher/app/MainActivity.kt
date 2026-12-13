@@ -170,6 +170,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        DriveService.uiResumed = true; DriveService.uiResumedAt = System.currentTimeMillis()
         web.onResume()
         if (DriveService.prefs(this).getBoolean("full", false)) setFullscreen(true)
         ui.removeCallbacks(ticker)
@@ -178,6 +179,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        DriveService.uiResumed = false
         ui.removeCallbacks(ticker)
         web.onPause()
         super.onPause()

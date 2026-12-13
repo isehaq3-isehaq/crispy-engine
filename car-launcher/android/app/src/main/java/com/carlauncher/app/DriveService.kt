@@ -32,6 +32,40 @@ class DriveService : Service(), LocationListener {
         private const val CHANNEL = "drive"
         private var obd: ObdClient? = null
 
+        // ===== إبقاء اللانشر في المقدمة بعد تشغيل السيارة =====
+        @Volatile var uiResumed = false          // تضبطه MainActivity
+        @Volatile var uiResumedAt = 0L
+        @Volatile var frontUntil = 0L            // نهاية فترة «فوق الكل» بعد التشغيل
+        @Volatile private var lastFront = 0L
+        /** يفتح اللانشر ويحرسه لمدة windowMs: إن غطّاه تطبيق آخر (مثل صفحة جوجل) يُعاد للمقدمة */
+        fun bringFront(c: Context, why: String, windowMs: Long = 35000) {
+            if (!prefs(c).getBoolean("autostart", true) || reversing()) return
+            frontUntil = System.currentTimeMillis() + windowMs
+            Car.log("فتح اللانشر تلقائياً: $why")
+            launchUi(c)
+        }
+        fun cancelFront() { frontUntil = 0 }
+        internal fun launchUi(c: Context) {
+            lastFront = System.currentTimeMillis()
+            try {
+                c.startActivity(Intent(c, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
+            } catch (_: Exception) {}
+        }
+        /** الجير على R أو كاميرا الرجوع تعمل: لا نغطيها أبداً */
+        private fun reversing(): Boolean {
+            fun on(k: String) = (FytCan.get(k) ?: "").trim().split(Regex("[^0-9-]+")).firstOrNull() == "1"
+            return on("7:41") || on("0:12")
+        }
+        internal fun guardTick(c: Context) {
+            val now = System.currentTimeMillis()
+            if (now > frontUntil) return
+            if (reversing()) { frontUntil = 0; Car.log("الرجوع: إيقاف فتح اللانشر"); return }
+            // ثبت في المقدمة 6 ثوانٍ متواصلة: انتهت المهمة
+            if (uiResumed && now - uiResumedAt > 6000) { frontUntil = 0; return }
+            if (!uiResumed && now - lastFront > 1800) launchUi(c)
+        }
+
         fun start(ctx: Context) {
             val i = Intent(ctx, DriveService::class.java)
             try {
@@ -97,12 +131,28 @@ class DriveService : Service(), LocationListener {
             if (!(accOn || wasAsleep) || now - lastLaunch < 20000) return
             if (!prefs(c).getBoolean("autostart", true)) return
             lastLaunch = now; screenOffAt = 0
-            try {
-                c.startActivity(Intent(c, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED))
-            } catch (_: Exception) {}
+            bringFront(c, a)
         }
     }
+    // حارس: يكتشف استيقاظ الشاشة من النوم (قفزة في الساعة) حتى لو لم يصل أي إشعار من النظام،
+    // ويعيد اللانشر للمقدمة خلال فترة التشغيل
+    @Volatile private var guardOn = false
+    private fun startGuard() {
+        if (guardOn) return
+        guardOn = true
+        bringFront(this, "بدء التشغيل")
+        Thread({
+            var last = System.currentTimeMillis()
+            while (guardOn) {
+                try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+                val now = System.currentTimeMillis()
+                if (now - last > 45000 && now - lastLaunch > 20000) { lastLaunch = now; bringFront(this, "استيقاظ من النوم") }
+                last = now
+                try { guardTick(this) } catch (_: Exception) {}
+            }
+        }, "front-guard").apply { isDaemon = true }.start()
+    }
+
     private fun registerWake() {
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
@@ -148,6 +198,7 @@ class DriveService : Service(), LocationListener {
         Speaker.init(this)       // النطق العربي للتنبيهات
         prefs(this).let { p -> Econ.key = p.getString("econ_key", "7:2033") ?: "7:2033"; Econ.idx = p.getInt("econ_idx", 5) }
         Econ.start(this)         // حساب الاستهلاك أثناء السير في الخلفية
+        startGuard()
         // إعادة الاتصال تلقائياً بآخر قطعة OBD
         prefs(this).getString("obd", null)?.let { addr ->
             if (Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT)) obdConnect(this, addr)
@@ -201,6 +252,7 @@ class DriveService : Service(), LocationListener {
 
     override fun onDestroy() {
         try { unregisterReceiver(wakeRx) } catch (_: Exception) {}
+        guardOn = false
         try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(this) } catch (_: Exception) {}
         gpsOn = false
         super.onDestroy()

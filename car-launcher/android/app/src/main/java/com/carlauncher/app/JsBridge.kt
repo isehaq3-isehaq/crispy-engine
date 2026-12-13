@@ -25,6 +25,7 @@ class JsBridge(private val act: MainActivity) {
 
     /** تشغيل تطبيق باسم الحزمة */
     @JavascriptInterface fun launch(pkg: String): Boolean {
+        DriveService.cancelFront()   // المستخدم اختار تطبيقاً بنفسه: لا نسحبه للانشر
         if (pkg.startsWith("http") || pkg.startsWith("intent:") || pkg.startsWith("geo:")) {
             act.runOnUiThread { act.openExternal(pkg) }; return true
         }
