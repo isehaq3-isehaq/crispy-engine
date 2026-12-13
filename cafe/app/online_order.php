@@ -319,8 +319,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Content-Type: application/json; charset=utf-8');
         if (isset($_SESSION['active_online_order']) && isset($pdo)) {
             $order_id = intval($_SESSION['active_online_order']['order_id']); 
+            if (!empty($_SESSION['active_online_order']['table_number'])) { echo json_encode(['success' => false, 'message' => 'طلبك على الطاولة وسيصلك إليها 🍽️']); exit; }
             try {
-                $stmt = $pdo->prepare("UPDATE online_orders SET status = 'outside' WHERE id = ?");
+                $stmt = $pdo->prepare("UPDATE online_orders SET status = 'outside' WHERE id = ? AND (table_number IS NULL OR table_number = 0)");
                 $stmt->execute([$order_id]);
                 $_SESSION['active_online_order']['status'] = 'outside';
                 echo json_encode(['success' => true, 'message' => 'تم إشعار الكاشير وطاقم المقهى بوجودك في الخارج بنجاح! 🚗☕']);
@@ -871,6 +872,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!empty($verified_cart_items) && $server_calculated_total > 0 && isset($pdo)) {
             try {
+                // 🔔 تجهيز عمود موظف الطاولة قبل فتح المعاملة (تعديل الجدول داخلها ينهيها ويُظهر خطأ للزبون)
+                if (!empty($_SESSION['user_id']) && is_file(__DIR__ . '/staff_table_orders_lib.php')) { require_once __DIR__ . '/staff_table_orders_lib.php'; sto_ensure($pdo); }
                 $pdo->beginTransaction();
 
                 // 🛡️ التحقق الصارم من صحة خصم المحفظة
@@ -929,7 +932,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // 🔔 طلب أنشأه موظف مسجّل دخوله من نفس الجهاز: يُربط به لتنبيهه إن لم يكتمل
                 if (!empty($_SESSION['user_id']) && is_file(__DIR__ . '/staff_table_orders_lib.php')) {
                     require_once __DIR__ . '/staff_table_orders_lib.php';
-                    sto_ensure($pdo);
                     try { $pdo->prepare("UPDATE online_orders SET staff_user_id = ? WHERE id = ?")->execute([(int)$_SESSION['user_id'], (int)$online_id]); } catch (\Throwable $e) {}
                 }
 
@@ -947,7 +949,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtRes->execute([$branch_id, $cust_name, $cust_phone, $formatted_notes]);
                 $res_id = $pdo->lastInsertId();
 
-                $pdo->commit();
+                if ($pdo->inTransaction()) $pdo->commit();
 
                 $_SESSION['active_online_order'] = [
                     'order_id' => $online_id,
@@ -988,7 +990,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action_check_live_order
     
     if (isset($_SESSION['active_online_order']) && isset($pdo)) {
         $order_id = intval($_SESSION['active_online_order']['order_id']);
-        $stmt = $pdo->prepare("SELECT id, status, cart_details, unavailable_items_json, total_amount FROM online_orders WHERE id = ? LIMIT 1");
+        $stmt = $pdo->prepare("SELECT * FROM online_orders WHERE id = ? LIMIT 1");
         $stmt->execute([$order_id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -997,7 +999,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action_check_live_order
             // 🛡️ [تنظيف تلقائي] عند اكتمال الطلب أو إلغائه، نظّف الجلسة فوراً حتى يبدأ الطلب التالي برقم جديد ونظيف تماماً
             $isTerminalStatus = in_array($row['status'], ['completed', 'cancelled'], true);
 
-            $responsePayload = ['success' => true, 'status' => $row['status'], 'terminal' => $isTerminalStatus];
+            $responsePayload = ['success' => true, 'status' => $row['status'], 'terminal' => $isTerminalStatus, 'table' => intval($row['table_number'] ?? 0)];
 
             // ⚠️ عند وجود أصناف غير متوفرة يبعثها الكاشير، نرفق تفاصيلها للزبون ليختار
             if ($row['status'] === 'awaiting_customer_approval') {
@@ -2273,6 +2275,7 @@ document.addEventListener("DOMContentLoaded", function() {
     ?>
         let expireTime = <?php echo $expireTs; ?>;
         currentActiveOrderId = <?php echo intval($activeOrder['order_id']); ?>;
+        let activeTableNo = <?php echo intval($activeOrder['table_number'] ?? 0); ?>; // 🍽️ طلب طاولة: لا يوجد خيار «أنا في الخارج»
         
         const timerDisplay = document.getElementById('graceTimerDisplay');
         const timerBanner = document.getElementById('gracePeriodBannerZone');
@@ -2295,10 +2298,15 @@ document.addEventListener("DOMContentLoaded", function() {
             .then(data => {
                 if (data.success && badgeContainer) {
                     let st = data.status;
+                    if (parseInt(data.table || 0) > 0) activeTableNo = parseInt(data.table);
                     { const cf = document.getElementById('ooCancelOpenOrderForm'); if (cf && !['grace_period','pending','awaiting_customer_approval'].includes(st)) cf.style.display = 'none'; }
                     if (st === 'in_prep') {
                         badgeContainer.innerHTML = '<span class="status-pill-badge pill-in_prep">🔥 قيد التجهيز بالمطبخ</span>';
                         if (descTxt)  descTxt.innerText = "يقوم فريق المطبخ بتحضير وإعداد طلبك الآن.";
+                        if (triggerZone) triggerZone.style.display = 'none';
+                    } else if (activeTableNo > 0 && (st === 'ready' || st === 'completed' || st === 'outside')) {
+                        badgeContainer.innerHTML = '<span class="status-pill-badge pill-ready">✅ تم قبول طلبك</span>';
+                        if (descTxt) descTxt.innerText = 'جاري تحضير طلبك وسيصلك إلى طاولتك رقم ' + activeTableNo + ' 🍽️';
                         if (triggerZone) triggerZone.style.display = 'none';
                     } else if (st === 'ready') {
                         badgeContainer.innerHTML = '<span class="status-pill-badge pill-ready">☕ جاهز للتسليم في الفرع!</span>';
@@ -2321,7 +2329,9 @@ document.addEventListener("DOMContentLoaded", function() {
                     // 🛡️ [تنظيف تلقائي] عند وصول حالة نهائية، أوقف المتابعة الدورية حتى تصير الصفحة جاهزة لطلب جديد نظيف تماماً
                     if (data.terminal) {
                         clearInterval(statusPollInterval);
-                        if (st === 'completed') {
+                        if (st === 'completed' && activeTableNo > 0) {
+                            // 🍽️ طلب الطاولة: تبقى رسالة «سيصلك إلى طاولتك» ظاهرة
+                        } else if (st === 'completed') {
                             setTimeout(function() {
                                 const statusCard = document.getElementById('orderLiveStatusCardZone');
                                 if (statusCard) statusCard.style.display = 'none';

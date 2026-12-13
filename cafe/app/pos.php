@@ -872,6 +872,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // 🍽️ [قبول طلب طاولة أونلاين] يحوّل الطلب تلقائياً إلى قائمة الحجز (طلب معلّق على الطاولة) ويُخرجه من قائمة الأونلاين
+    if (isset($_POST['action_accept_table_online_order'])) {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json; charset=utf-8');
+        $o_id = intval($_POST['order_id'] ?? 0);
+        try {
+            $st = $pdo->prepare("SELECT * FROM online_orders WHERE id = ? AND branch_id = ? LIMIT 1");
+            $st->execute([$o_id, $branch_id]);
+            $oo = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$oo || intval($oo['table_number'] ?? 0) <= 0) { echo json_encode(['status' => 'fallback']); exit; }
+            if (in_array($oo['status'], ['completed', 'cancelled'], true)) { echo json_encode(['status' => 'error', 'message' => 'هذا الطلب منتهٍ أو ملغى مسبقاً.'], JSON_UNESCAPED_UNICODE); exit; }
+            // 💳 طلب مدفوع/قيد الدفع أو فيه خصم محفظة: يبقى بالمسار المعتاد حتى لا يُحصَّل مرتين أو يضيع الخصم
+            if (in_array((string)($oo['payment_status'] ?? ''), ['paid', 'awaiting'], true) || floatval($oo['wallet_deduction'] ?? 0) > 0) { echo json_encode(['status' => 'fallback']); exit; }
+
+            $taker_name = 'الزبون (طاولة QR)'; $taker_id = 0;
+            if (!empty($oo['staff_user_id'])) {
+                try {
+                    $su = $pdo->prepare("SELECT full_name, username FROM users WHERE id = ? LIMIT 1");
+                    $su->execute([(int)$oo['staff_user_id']]);
+                    if ($u = $su->fetch(PDO::FETCH_ASSOC)) { $taker_name = pos_clean_staff($u['full_name'] ?: $u['username']); $taker_id = (int)$oo['staff_user_id']; }
+                } catch (\Throwable $e) {}
+            }
+            $items = pos_tag_items_staff(json_decode((string)$oo['cart_details'], true), $taker_name, $taker_id);
+            $table_no = (string)intval($oo['table_number']);
+
+            // الحجز الذي أُنشئ مع الطلب الأونلاين (نفس الطلب) ← نحوّله بدل إنشاء نسخة مكررة
+            $res_id = 0; $cust_id = 0;
+            $sr = $pdo->prepare("SELECT id, notes FROM reservations WHERE branch_id = ? AND notes LIKE '%online_order_id%' ORDER BY id DESC LIMIT 300");
+            $sr->execute([$branch_id]);
+            while ($r = $sr->fetch(PDO::FETCH_ASSOC)) {
+                if (!preg_match('/META_DATA:(.*?) \| END/su', (string)$r['notes'], $mm)) continue;
+                $meta0 = json_decode($mm[1], true);
+                if (is_array($meta0) && intval($meta0['online_order_id'] ?? 0) === $o_id) { $res_id = (int)$r['id']; $cust_id = intval($meta0['customer_id'] ?? 0); break; }
+            }
+            $meta = ['customer_id' => $cust_id, 'order_type' => 'table', 'table_number' => $table_no, 'car_plate' => '', 'car_model' => '', 'car_color' => '', 'cart_items' => $items, 'online_order_id' => $o_id];
+            $meta_json = json_encode($meta, JSON_UNESCAPED_UNICODE);
+            $notes = 'طلب طاولة ' . $table_no . ' (أونلاين #' . $o_id . ')';
+
+            $pdo->beginTransaction();
+            $lk = $pdo->prepare("SELECT status FROM online_orders WHERE id = ? AND branch_id = ? FOR UPDATE");
+            $lk->execute([$o_id, $branch_id]);
+            if (in_array($lk->fetchColumn(), ['completed', 'cancelled'], true)) { $pdo->rollBack(); echo json_encode(['status' => 'error', 'message' => 'تم قبول هذا الطلب مسبقاً.'], JSON_UNESCAPED_UNICODE); exit; }
+            if ($res_id > 0) {
+                $pdo->prepare("UPDATE reservations SET notes = ?, cart_meta_data = ?, status = 'pending', reservation_date = ? WHERE id = ? AND branch_id = ?")
+                    ->execute([$notes, $meta_json, $today_date, $res_id, $branch_id]);
+            } else {
+                $pdo->prepare("INSERT INTO reservations (branch_id, customer_name, customer_phone, reservation_date, reservation_time, party_size, notes, cart_meta_data, status) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'pending')")
+                    ->execute([$branch_id, $oo['customer_name'], $oo['customer_phone'], $today_date, date('H:i'), $notes, $meta_json]);
+                $res_id = (int)$pdo->lastInsertId();
+            }
+            try { $pdo->prepare("UPDATE reservations SET created_by_id = ?, created_by_name = ? WHERE id = ?")->execute([$taker_id, $taker_name, $res_id]); } catch (\Throwable $e) {}
+            $pdo->prepare("UPDATE online_orders SET status = 'completed' WHERE id = ? AND branch_id = ?")->execute([$o_id, $branch_id]);
+            pos_staff_log($pdo, $branch_id, 'hold', $res_id, $pos_staff_id, $pos_staff_name, 'accept_table_online', 'قبول طلب الطاولة ' . $table_no . ' الأونلاين #' . $o_id . ' وتحويله لقائمة الحجز');
+            $pdo->commit();
+            echo json_encode(['status' => 'success', 'reservation_id' => $res_id, 'table' => $table_no, 'staff' => $taker_name, 'message' => 'تم قبول طلب الطاولة ' . $table_no . ' وتحويله لقائمة الحجز ✅'], JSON_UNESCAPED_UNICODE);
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('POS accept table online: ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'تعذر قبول الطلب، حاول مرة أخرى.'], JSON_UNESCAPED_UNICODE);
+        }
+        exit;
+    }
+
     // 🙈 إخفاء/إظهار فئة من شاشة الكاشير (لمن منحه المدير الصلاحية)
     if (isset($_POST['action_toggle_cat_cashier'])) {
         if (ob_get_length()) ob_clean();
@@ -2355,6 +2418,35 @@ function acceptPrintAndReadyOnlineOrderFromAttr(btnEl) {
         if (btnEl.dataset.busy === '1') return;
         btnEl.dataset.busy = '1'; const oldTxt = btnEl.innerHTML; btnEl.innerHTML = '⏳ جاري القبول...'; btnEl.disabled = true;
         const info = parseInt(o.table_number) > 0 ? ('🍽️ طاولة ' + parseInt(o.table_number)) : ((o.car_plate || o.car_model) ? ((o.car_plate || '') + ' ' + (o.car_model || '')).trim() : '');
+        const restoreBtn = () => { btnEl.dataset.busy = ''; btnEl.disabled = false; btnEl.innerHTML = oldTxt; };
+        if (parseInt(o.table_number) > 0) {
+            // 🍽️ طلب طاولة: يُحوَّل لقائمة الحجز، يُطبع بون المطبخ، تُغلق النافذة وتُفتح قائمة الحجز
+            const fdT = new FormData();
+            fdT.append('csrf_token', globalCsrfToken); fdT.append('action_accept_table_online_order', '1'); fdT.append('order_id', o.id);
+            fetch('pos.php', { method: 'POST', body: fdT }).then(r => r.json()).then(async data => {
+                if (data && data.status === 'fallback') return acceptOnlineOrderAsReady(o, cartItemsArr, info, restoreBtn);
+                if (!data || data.status !== 'success') throw new Error((data && data.message) || 'تعذر قبول الطلب');
+                fireSayyarCustomAlert(data.message || '✅ تم قبول طلب الطاولة', 'success');
+                closeCustomModalView('posOnlineOrdersQueryModal');
+                try {
+                    await Promise.race([dispatchHoldTickets({ order: 'H' + data.reservation_id, items: cartItemsArr, label: 'طاولة ' + parseInt(o.table_number), cname: o.customer_name || '', info: info, staff: data.staff || '' }), new Promise(r => setTimeout(r, 12000))]);
+                } catch (pe) { console.error('table accept print', pe); }
+                try { sessionStorage.setItem('posOpenReservationsAfterLoad', '1'); } catch (e) {}
+                location.reload();
+            }).catch(err => {
+                fireSayyarCustomAlert('⚠️ ' + (err && err.message ? err.message : 'تعذر الاتصال بالسيرفر') + ' — حاول مرة أخرى.', 'error');
+                restoreBtn();
+            });
+            return;
+        }
+        acceptOnlineOrderAsReady(o, cartItemsArr, info, restoreBtn);
+    } catch(e) {
+        console.error("Error accepting online order", e);
+        fireSayyarCustomAlert('⚠️ تعذر قبول الطلب: ' + e.message, 'error');
+    }
+}
+function acceptOnlineOrderAsReady(o, cartItemsArr, info, restoreBtn) {
+    {
         // ✅ أولاً نقبل الطلب في السيرفر (لا يتوقف القبول على نجاح الطباعة)
         const fd = new FormData();
         fd.append('csrf_token', globalCsrfToken); fd.append('action_update_online_order_status', '1');
@@ -2376,11 +2468,8 @@ function acceptPrintAndReadyOnlineOrderFromAttr(btnEl) {
             lastOnlineOrdersRenderSig = ''; fetchLiveOnlineOrdersQueue();
         }).catch(err => {
             fireSayyarCustomAlert('⚠️ ' + (err && err.message ? err.message : 'تعذر الاتصال بالسيرفر') + ' — حاول مرة أخرى.', 'error');
-            btnEl.dataset.busy = ''; btnEl.disabled = false; btnEl.innerHTML = oldTxt;
+            restoreBtn();
         });
-    } catch(e) {
-        console.error("Error accepting online order", e);
-        fireSayyarCustomAlert('⚠️ تعذر قبول الطلب: ' + e.message, 'error');
     }
 }
 
@@ -3662,6 +3751,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
     fetchLiveOnlineOrdersQueue();
     setInterval(fetchLiveOnlineOrdersQueue, 4000);
+    try { if (sessionStorage.getItem('posOpenReservationsAfterLoad') === '1') { sessionStorage.removeItem('posOpenReservationsAfterLoad'); openCustomModalView('posReservationQueryModal'); } } catch (e) {}
 
     document.addEventListener("click", function(e) {
         const pDrop = document.getElementById('sayyarPhoneDropdownContainer');
