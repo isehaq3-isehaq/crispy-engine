@@ -294,6 +294,61 @@ if (isset($pdo) && empty($_SESSION['pos_schema_verified'])) {
     } catch (\Exception $e) {}
 }
 
+// 👤 [توثيق الموظف] من سجّل الطلب المعلّق، ومن أضاف كل صنف، ومن حصّل الفاتورة — للمراجعة الداخلية من المدير
+if (isset($pdo) && empty($_SESSION['pos_staff_cols_v1'])) {
+    foreach ([
+        "ALTER TABLE reservations ADD COLUMN created_by_id INT NULL",
+        "ALTER TABLE reservations ADD COLUMN created_by_name VARCHAR(150) NULL",
+        "ALTER TABLE reservations ADD COLUMN updated_by_name VARCHAR(150) NULL",
+        "ALTER TABLE orders_payments ADD COLUMN cashier_user_id INT NULL",
+        "ALTER TABLE orders_payments ADD COLUMN cashier_name VARCHAR(150) NULL",
+        "ALTER TABLE orders_payments ADD COLUMN order_staff VARCHAR(255) NULL",
+    ] as $sq) { try { $pdo->exec($sq); } catch (\Throwable $e) {} }
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS order_staff_log (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            branch_id INT NOT NULL DEFAULT 1,
+            ref_type VARCHAR(20) NOT NULL,
+            ref_id INT NOT NULL,
+            user_id INT NOT NULL DEFAULT 0,
+            user_name VARCHAR(150) NOT NULL DEFAULT '',
+            action VARCHAR(40) NOT NULL,
+            details VARCHAR(1000) NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_ref (ref_type, ref_id),
+            KEY idx_branch_date (branch_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+        $_SESSION['pos_staff_cols_v1'] = true;
+    } catch (\Throwable $e) {}
+}
+$pos_staff_id = (int)($_SESSION['user_id'] ?? 0);
+$pos_staff_name = mb_substr(trim((string)($_SESSION['user_name'] ?? ($_SESSION['username'] ?? ''))), 0, 150);
+if (!function_exists('pos_clean_staff')) {
+    function pos_clean_staff($v) { return mb_substr(trim(strip_tags((string)$v)), 0, 150); }
+}
+if (!function_exists('pos_tag_items_staff')) {
+    // يثبّت اسم الموظف على كل صنف جديد في السلة (الأصناف التي عليها اسم سابق تحتفظ به)
+    function pos_tag_items_staff($items, $name, $id) {
+        if (!is_array($items)) return [];
+        foreach ($items as &$it) {
+            if (!is_array($it)) continue;
+            $by = pos_clean_staff($it['by'] ?? '');
+            if ($by === '') { $it['by'] = $name; $it['by_id'] = (int)$id; }
+            else { $it['by'] = $by; $it['by_id'] = (int)($it['by_id'] ?? 0); }
+        }
+        unset($it);
+        return $items;
+    }
+}
+if (!function_exists('pos_staff_log')) {
+    function pos_staff_log($pdo, $branch_id, $ref_type, $ref_id, $uid, $uname, $action, $details = '') {
+        try {
+            $pdo->prepare("INSERT INTO order_staff_log (branch_id, ref_type, ref_id, user_id, user_name, action, details) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                ->execute([(int)$branch_id, $ref_type, (int)$ref_id, (int)$uid, (string)$uname, $action, mb_substr((string)$details, 0, 1000)]);
+        } catch (\Throwable $e) { error_log('order_staff_log: ' . $e->getMessage()); }
+    }
+}
+
 // 🛡️ [إصلاح حرج] فحص مستقل غير مرتبط بجلسة المستخدم (يعمل بكل تحميل صفحة، بتكلفة زهيدة) لعمود system_offers.offer_scope
 // كان استعلام العروض بالأسفل يفشل بصمت لو لم تُفتح offers.php من قبل لإضافة هذا العمود، ما يُسقط معه استعلامات الحجوزات والمنتجات بنفس كتلة try الواحدة
 if (isset($pdo)) {
@@ -382,6 +437,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $raw_cart_items   = json_decode($cart_details_raw, true) ?? [];
         $recall_id        = intval($_POST['recalled_reservation_id'] ?? 0);
         $online_order_id  = intval($_POST['online_order_id'] ?? 0);
+        // 👤 من أخذ الطلب: الموظف الحالي، أو موظف طلب الطاولة (QR) إن سجّله موظف، أو «الزبون (أونلاين)»
+        $default_taker_name = $pos_staff_name; $default_taker_id = $pos_staff_id;
+        if ($online_order_id > 0 && isset($pdo)) {
+            try {
+                $sto = $pdo->prepare("SELECT o.staff_user_id, u.full_name, u.username FROM online_orders o LEFT JOIN users u ON u.id = o.staff_user_id WHERE o.id = ? AND o.branch_id = ?");
+                $sto->execute([$online_order_id, $branch_id]);
+                if ($sr = $sto->fetch(PDO::FETCH_ASSOC)) {
+                    if (!empty($sr['staff_user_id'])) { $default_taker_id = (int)$sr['staff_user_id']; $default_taker_name = pos_clean_staff($sr['full_name'] ?: $sr['username']); }
+                    else { $default_taker_id = 0; $default_taker_name = 'الزبون (أونلاين)'; }
+                }
+            } catch (\Throwable $e) {}
+        }
         if ($online_order_id > 0 && isset($pdo)) {
             // 💳 طلب مدفوع إلكترونياً عبر بوابة الفرع ← يُسجَّل كدفع بالبطاقة دائماً
             try { $pst = $pdo->prepare("SELECT payment_status FROM online_orders WHERE id = ? AND branch_id = ?"); $pst->execute([$online_order_id, $branch_id]); if ($pst->fetchColumn() === 'paid') $pay_method = 'visa'; } catch (\Throwable $e) {}
@@ -508,7 +575,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'vessel_name' => $vName,
                             'selected_addons_with_qty' => $cleanAddons,
                             'reward_points_per_unit' => $pointsPerUnit,
-                            'notes' => mb_substr(trim(strip_tags((string)($ci['notes'] ?? ''))), 0, 120)
+                            'notes' => mb_substr(trim(strip_tags((string)($ci['notes'] ?? ''))), 0, 120),
+                            'by' => (pos_clean_staff($ci['by'] ?? '') !== '' ? pos_clean_staff($ci['by']) : $default_taker_name),
+                            'by_id' => (pos_clean_staff($ci['by'] ?? '') !== '' ? (int)($ci['by_id'] ?? 0) : $default_taker_id)
                         ];
                     }
                 }
@@ -579,6 +648,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtPay->execute([$branch_id, ($c_id > 0 ? $c_id : null), $c_name, $c_phone, $final_net_amount, $pay_method, ($c_id > 0 ? $server_calculated_points : 0), $final_wallet_deduction, $verified_cart_json_payload]);
 
                 $last_id = $pdo->lastInsertId();
+                // 👤 توثيق الموظفين على الفاتورة (لا يوقف البيع إن تعذّر)
+                $order_staff_names = implode('، ', array_slice(array_values(array_unique(array_filter(array_map(fn($vi) => (string)($vi['by'] ?? ''), $verified_cart_items)))), 0, 6));
+                try {
+                    $pdo->prepare("UPDATE orders_payments SET cashier_user_id = ?, cashier_name = ?, order_staff = ? WHERE id = ?")
+                        ->execute([$pos_staff_id, $pos_staff_name, mb_substr($order_staff_names, 0, 255), $last_id]);
+                } catch (\Throwable $e) { error_log('POS staff stamp: ' . $e->getMessage()); }
+                pos_staff_log($pdo, $branch_id, 'invoice', (int)$last_id, $pos_staff_id, $pos_staff_name, 'paid',
+                    'حصّل الفاتورة' . ($recall_id > 0 ? ' من الطلب المعلّق #' . $recall_id : '') . ($online_order_id > 0 ? ' من الطلب الأونلاين #' . $online_order_id : '') . ' — أخذ الطلب: ' . ($order_staff_names ?: '-'));
                 if ($gift_code_used !== '') {
                     $pdo->prepare("UPDATE orders_payments SET gift_deduction = ?, gift_code = ? WHERE id = ?")->execute([$final_gift_deduction, $gift_code_used, $last_id]);
                     $pdo->prepare("UPDATE gift_card_txns SET order_id = ? WHERE order_id = 0 AND type = 'redeem' AND card_id = (SELECT id FROM gift_cards WHERE code = ?)")->execute([$last_id, $gift_code_used]);
@@ -656,6 +733,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        // 👤 كل صنف جديد يُسجَّل باسم الموظف الذي أضافه
+        $cart_items_tagged = pos_tag_items_staff(json_decode($cart_json, true), $pos_staff_name, $pos_staff_id);
+        $new_items_note = '';
+        foreach ((array)json_decode((string)($_POST['new_items'] ?? '[]'), true) as $ni) {
+            if (!is_array($ni)) continue;
+            $new_items_note .= ($new_items_note === '' ? '' : '، ') . pos_clean_staff($ni['n'] ?? '') . ' ×' . max(1, (int)($ni['q'] ?? 1));
+            if (mb_strlen($new_items_note) > 900) break;
+        }
+
         $meta_data = [
             'customer_id'  => $c_id,
             'order_type'   => $order_type,
@@ -663,7 +749,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'car_plate'    => $car_plate,
             'car_model'    => $car_model,
             'car_color'    => $car_color,
-            'cart_items'   => json_decode($cart_json, true)
+            'cart_items'   => $cart_items_tagged
         ];
         
         $meta_data_json = json_encode($meta_data, JSON_UNESCAPED_UNICODE);
@@ -676,10 +762,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($recall_id > 0) {
                         $stmt = $pdo->prepare("UPDATE reservations SET customer_name = ?, customer_phone = ?, notes = ?, cart_meta_data = ?, status = 'pending' WHERE id = ? AND branch_id = ?");
                         $stmt->execute([$c_name, $c_phone, $notes, $meta_data_json, $recall_id, $branch_id]);
+                        try { $pdo->prepare("UPDATE reservations SET updated_by_name = ? WHERE id = ? AND branch_id = ?")->execute([$pos_staff_name, $recall_id, $branch_id]); } catch (\Throwable $e) {}
                     } else {
                         $stmt = $pdo->prepare("INSERT INTO reservations (branch_id, customer_name, customer_phone, reservation_date, reservation_time, party_size, notes, cart_meta_data, status) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'pending')");
                         $stmt->execute([$branch_id, $c_name, $c_phone, $today_date, date('H:i'), $notes, $meta_data_json]);
                         $new_hold_id = (int)$pdo->lastInsertId();
+                        try { $pdo->prepare("UPDATE reservations SET created_by_id = ?, created_by_name = ? WHERE id = ?")->execute([$pos_staff_id, $pos_staff_name, $new_hold_id]); } catch (\Throwable $e) {}
                     }
 
                     if ($recalled_online_id > 0) {
@@ -688,6 +776,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
 
                     $hold_id = $recall_id > 0 ? $recall_id : (int)($new_hold_id ?? 0);
+                    pos_staff_log($pdo, $branch_id, 'hold', $hold_id, $pos_staff_id, $pos_staff_name, $recall_id > 0 ? 'add_to_hold' : 'new_hold', $new_items_note !== '' ? ('الأصناف: ' . $new_items_note) : 'حفظ الطلب بدون أصناف جديدة');
                     $pdo->commit();
                     echo json_encode(['status' => 'success', 'reservation_id' => $hold_id, 'message' => 'تم تحويل الطلب وإدراجه بطاولة الفرع وشطبه تلقائياً من الأونلاين بنجاح! 🪑✨']);
                     exit;
@@ -1779,7 +1868,7 @@ if (isset($pdo)) {
                             <td><strong>#<?php echo $res['id']; ?></strong></td>
                             <td><strong><?php echo htmlspecialchars($res['customer_name']); ?></strong></td>
                             <td dir="ltr"><?php echo htmlspecialchars($res['customer_phone']); ?></td>
-                            <td><span style="color:var(--pos-red); font-weight:bold;"><?php echo date('H:i', strtotime($res['reservation_time'])); ?></span></td>
+                            <td><span style="color:var(--pos-red); font-weight:bold;"><?php echo date('H:i', strtotime($res['reservation_time'])); ?></span><?php if (!empty($res['created_by_name'])): ?><br><small style="color:#666; white-space:nowrap;" title="الموظف الذي سجّل الطلب">👤 <?php echo htmlspecialchars($res['created_by_name']); ?><?php if (!empty($res['updated_by_name']) && $res['updated_by_name'] !== $res['created_by_name']): ?> · أضاف: <?php echo htmlspecialchars($res['updated_by_name']); ?><?php endif; ?></small><?php endif; ?></td>
                             <td>
                                 <div style="max-width:380px; white-space:normal; font-size:11px; line-height:1.5;">
                                     <?php echo !empty($items_output_html) ? $items_output_html : "بلا محتويات تفصيلية"; ?>
@@ -2253,6 +2342,8 @@ function acceptPrintAndReadyOnlineOrderFromAttr(btnEl) {
 }
 
 // 🖨️ [طباعة نسخة المطبخ فقط] بدون طباعة إيصال الكاشير المالي، تُستخدم عند قبول طلب أونلاين وإرساله للمطبخ
+const POS_STAFF_NAME = <?php echo json_encode($pos_staff_name, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>; // 👤 الموظف الحالي (يُطبع على بونات المطبخ والنادل)
+let SAYYAR_TICKET_STAFF = null; // عند طباعة بونات جهاز آخر (طابور الطباعة) نستخدم اسم موظف ذلك الجهاز
 const HOLD_TICKET_MODE = <?php echo json_encode($hold_ticket_mode); ?>; // separate | merged (من صفحة الطابعات)
 
 // 🧾 نسخة الكاشير/النادل للطلب المعلّق (ليست فاتورة): كل الأصناف الجديدة بأسعارها
@@ -2272,6 +2363,10 @@ function buildHoldCopyBlocks(title, orderId, cName, info, items, liveTimeStr) {
     return b;
 }
 function buildHoldJobs(p) {
+    SAYYAR_TICKET_STAFF = (p && typeof p.staff === 'string') ? p.staff : '';
+    try { return buildHoldJobsInner(p); } finally { SAYYAR_TICKET_STAFF = null; }
+}
+function buildHoldJobsInner(p) {
     const t = new Date().toLocaleString('ar-OM', { hour12: true });
     if (p.kind === 'receipt') { // فاتورة طلب محجوز طُلبت طباعتها من الجوال ← طابعة الكاشير
         return [{ target: 'cashier', title: 'فاتورة الكاشير', blocks: buildCashierReceiptBlocks(p.order, p.cname || '', p.phone || '', p.info || '---', p.items || [], p.gross || '0', p.wallet || '0.000', p.net || p.gross || '0', t, null) }];
@@ -2491,6 +2586,8 @@ function buildStationTicketBlocks(stationTitle, orderId, cName, carInfo, items, 
     b.push({ t: 'line' });
     b.push({ t: 'kv', k: 'رقم الطلب', v: '#' + orderId, size: 32, weight: 800 });
     b.push({ t: 'kv', k: 'الوقت', v: liveTimeStr, size: 20 });
+    const staffName = (SAYYAR_TICKET_STAFF !== null) ? SAYYAR_TICKET_STAFF : POS_STAFF_NAME;
+    if (staffName) b.push({ t: 'kv', k: 'الموظف', v: staffName, size: 20 });
     if (cName) b.push({ t: 'kv', k: 'الزبون', v: cName, size: 22 });
     if (carInfo && carInfo !== '---') b.push({ t: 'text', text: (/طاولة/.test(carInfo) ? '' : 'المركبة: ') + carInfo, size: 22, weight: 800 });
     b.push({ t: 'line', thick: true });
@@ -3354,6 +3451,7 @@ function convertCurrentOrderToReservation() {
     const holdTicketItems = sayyarUnsentItems(customerInvoiceCartItemsPool);
     const holdCartToSave = customerInvoiceCartItemsPool.map(it => Object.assign({}, it, { sent_qty: parseInt(it.quantity || it.qty || 1) }));
     fd.append('cart_data', JSON.stringify(holdCartToSave)); 
+    fd.append('new_items', JSON.stringify(holdTicketItems.map(i => ({ n: (i.product_name || '') + ((i.vessel_name && i.vessel_name !== 'بدون وعاء') ? ' [' + i.vessel_name + ']' : ''), q: parseInt(i.quantity || i.qty || 1) }))));
     fd.append('recalled_reservation_id', recalledResID);
     fd.append('recalled_online_order_id', recalledOnlineID);
     fd.append('notes', orderType === 'table' ? 'طاولة رقم ' + tableNum : 'سفري سيارة ' + model);
@@ -3363,7 +3461,7 @@ function convertCurrentOrderToReservation() {
             if (holdTicketItems.length) {
                 const info = orderType === 'table' ? ('طاولة رقم ' + tableNum) : [plate, model, color].filter(Boolean).join(' - ');
                 const label = parseInt(recalledResID) > 0 ? 'إضافة لطلب معلّق' : 'طلب معلّق';
-                try { await Promise.race([dispatchHoldTickets({ order: 'H' + (data.reservation_id || recalledResID || ''), items: holdTicketItems, label: label, cname: name, info: info }), new Promise(r => setTimeout(r, 12000))]); } catch (e) {}
+                try { await Promise.race([dispatchHoldTickets({ order: 'H' + (data.reservation_id || recalledResID || ''), items: holdTicketItems, label: label, cname: name, info: info, staff: POS_STAFF_NAME }), new Promise(r => setTimeout(r, 12000))]); } catch (e) {}
             }
             resetPosInterfaceFields();
             window.location.reload();
@@ -3415,7 +3513,8 @@ function recallOrderToCashierFromAttr(btnEl) {
                         reward_points_per_unit: ci.reward_points_per_unit || 0,
                         notes: ci.notes || '',
                         prep_station: ci.prep_station || 'kitchen',
-                        sent_qty: parseInt(ci.sent_qty || 0)
+                        sent_qty: parseInt(ci.sent_qty || 0),
+                        by: ci.by || '', by_id: parseInt(ci.by_id || 0)
                     });
                 });
             }
