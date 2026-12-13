@@ -1933,6 +1933,7 @@ let isRecalledOnlineOrderWithDiscount = false;
 
 let globalAudioBeepContext = null;
 let lastKnownOnlineOrderCount = 0;
+let lastOnlineOrdersRenderSig = '';
 let unavailableSelectionState = {}; // { orderId: ['اسم المنتج المحدد', ...] } - يبقى محفوظاً عبر كل إعادة تحديث تلقائية للقائمة
 
 const OFFICIAL_MANAGER_GENERAL_PHONE = '<?php echo htmlspecialchars(addslashes($cashier_general_phone)); ?>';
@@ -2189,6 +2190,10 @@ function fetchLiveOnlineOrdersQueue() {
         lastKnownOnlineOrderCount = list.length;
 
         if (tbody) {
+            // 👆 لا نعيد رسم الجدول إن لم يتغير شيء: إعادة الرسم كل 4 ثوانٍ كانت تُضيّع لمسة الكاشير على الأزرار
+            const sig = JSON.stringify(list);
+            if (sig === lastOnlineOrdersRenderSig && tbody.children.length) return;
+            lastOnlineOrdersRenderSig = sig;
             if (list.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:#888;">لا توجد طلبات أونلاين قائمة حالياً في هذا الفرع.</td></tr>';
                 return;
@@ -2322,7 +2327,7 @@ function executeOnlineOrderOfficialPrintFromAttr(btnEl, carInfo) {
         let cartItemsArr = [];
         try { cartItemsArr = JSON.parse(o.cart_details); } catch(e){}
 
-        executeSilentThermalRoutingPrint(
+        printReservationReceipt( // 🖨️ من الجوال/الجهاز غير المربوط تُرسل لطابعة الكاشير، ومن كمبيوتر الكاشير تُطبع مباشرة
             String(o.id),
             o.customer_name,
             o.customer_phone,
@@ -2335,6 +2340,7 @@ function executeOnlineOrderOfficialPrintFromAttr(btnEl, carInfo) {
         );
     } catch(e) {
         console.error("Error in print from attr", e);
+        fireSayyarCustomAlert('⚠️ تعذرت الطباعة: ' + e.message, 'error');
     }
 }
 
@@ -2346,10 +2352,35 @@ function acceptPrintAndReadyOnlineOrderFromAttr(btnEl) {
         let cartItemsArr = [];
         try { cartItemsArr = JSON.parse(o.cart_details); } catch(e){}
 
-        printKitchenTicketOnly(o.id, cartItemsArr);
-        updateOnlineOrderStatusAjax(o.id, 'ready');
+        if (btnEl.dataset.busy === '1') return;
+        btnEl.dataset.busy = '1'; const oldTxt = btnEl.innerHTML; btnEl.innerHTML = '⏳ جاري القبول...'; btnEl.disabled = true;
+        const info = parseInt(o.table_number) > 0 ? ('🍽️ طاولة ' + parseInt(o.table_number)) : ((o.car_plate || o.car_model) ? ((o.car_plate || '') + ' ' + (o.car_model || '')).trim() : '');
+        // ✅ أولاً نقبل الطلب في السيرفر (لا يتوقف القبول على نجاح الطباعة)
+        const fd = new FormData();
+        fd.append('csrf_token', globalCsrfToken); fd.append('action_update_online_order_status', '1');
+        fd.append('order_id', o.id); fd.append('target_status', 'ready');
+        fetch('pos.php', { method: 'POST', body: fd }).then(r => r.json()).then(data => {
+            if (!data || data.status !== 'success') throw new Error((data && data.message) || 'تعذر قبول الطلب');
+            fireSayyarCustomAlert('✅ تم قبول الطلب #' + o.id + ' وإرساله للطباعة.', 'success');
+            // 🖨️ ثم الطباعة: جهاز مربوط بالطابعة يطبع مباشرة، والجوال/الجهاز غير المربوط يرسلها لكمبيوتر الكاشير
+            const st = getLocalPrinterSettings();
+            const direct = st && (st.method === 'local_bridge' || st.method === 'rawbt');
+            try {
+                if (!direct && (SAYYAR_IS_MOBILE || !st || st.method !== 'browser')) {
+                    sayyarQueueTickets({ order: o.id, items: cartItemsArr, label: 'طلب أونلاين', cname: o.customer_name || '', info: info, staff: POS_STAFF_NAME })
+                        .then(r => { if (!(r && r.status === 'success')) fireSayyarCustomAlert('⚠️ قُبل الطلب لكن تعذر إرساله للطباعة. استخدم زر طباعة 🖨️.', 'error'); });
+                } else {
+                    printKitchenTicketOnly(o.id, cartItemsArr, 'طلب أونلاين', o.customer_name || '', info);
+                }
+            } catch (pe) { console.error('online accept print', pe); fireSayyarCustomAlert('⚠️ قُبل الطلب لكن تعذرت الطباعة: ' + pe.message, 'error'); }
+            lastOnlineOrdersRenderSig = ''; fetchLiveOnlineOrdersQueue();
+        }).catch(err => {
+            fireSayyarCustomAlert('⚠️ ' + (err && err.message ? err.message : 'تعذر الاتصال بالسيرفر') + ' — حاول مرة أخرى.', 'error');
+            btnEl.dataset.busy = ''; btnEl.disabled = false; btnEl.innerHTML = oldTxt;
+        });
     } catch(e) {
         console.error("Error accepting online order", e);
+        fireSayyarCustomAlert('⚠️ تعذر قبول الطلب: ' + e.message, 'error');
     }
 }
 
