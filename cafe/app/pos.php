@@ -323,6 +323,16 @@ if (isset($pdo) && empty($_SESSION['pos_staff_cols_v1'])) {
 }
 $pos_staff_id = (int)($_SESSION['user_id'] ?? 0);
 $pos_staff_name = mb_substr(trim((string)($_SESSION['user_name'] ?? ($_SESSION['username'] ?? ''))), 0, 150);
+if (!function_exists('addons_total_limit_for')) {
+    // 🔢 الحد الأقصى لمجموع الإضافات للوحدة الواحدة: حد الوعاء المختار إن وُجد، وإلا حد المنتج (0 = بلا حد)
+    function addons_total_limit_for($prod, $vId) {
+        $lim = max(0, intval($prod['addons_total_max'] ?? 0));
+        foreach ((array)json_decode((string)($prod['vessels_json'] ?? ''), true) as $v) {
+            if (is_array($v) && intval($v['inventory_id'] ?? 0) === intval($vId) && intval($v['addons_max'] ?? 0) > 0) { $lim = intval($v['addons_max']); break; }
+        }
+        return $lim;
+    }
+}
 if (!function_exists('pos_clean_staff')) {
     function pos_clean_staff($v) { return mb_substr(trim(strip_tags((string)$v)), 0, 150); }
 }
@@ -551,11 +561,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 }
                             }
 
+                            $addonsTotalLimit = addons_total_limit_for($dbProd, $vId); $addonsTotalCount = 0;
                             foreach ($ci['selected_addons_with_qty'] as $addName => $addQty) {
                                 $addQty = intval($addQty);
                                 if (!empty($dbAddonsMax[$addName]) && $addQty > $dbAddonsMax[$addName]) $addQty = $dbAddonsMax[$addName]; // الحد الأقصى للإضافة
+                                if ($addonsTotalLimit > 0) $addQty = min($addQty, max(0, $addonsTotalLimit - $addonsTotalCount)); // الحد الأقصى لمجموع الإضافات
                                 if ($addQty > 0 && isset($dbAddonsMap[$addName])) {
-                                    $cleanAddons[$addName] = $addQty;
+                                    $cleanAddons[$addName] = $addQty; $addonsTotalCount += $addQty;
                                     $addonsTotalCost += ($dbAddonsMap[$addName] * $addQty);
                                 }
                             }
@@ -3155,6 +3167,27 @@ function selectUniVariant(i) {
     updateUniModalTotal();
 }
 
+// 🔢 الحد الأقصى لمجموع الإضافات: حد الوعاء المختار إن وُجد، وإلا حد المنتج (0 = بلا حد)
+function uniAddonsTotalLimit() {
+    const p = uniActiveProduct || {}; let lim = parseInt(p.addons_total_max || 0, 10) || 0;
+    try { const vs = JSON.parse(p.vessels_json || '[]'); const v = (Array.isArray(vs) ? vs : []).find(x => String(x.inventory_id) === String(uniActiveVesselId)); if (v && parseInt(v.addons_max || 0, 10) > 0) lim = parseInt(v.addons_max, 10); } catch (e) {}
+    return lim;
+}
+function uniAddonsTotalCount() { let n = 0; for (let k in uniSelectedAddonsWithQty) n += Math.max(0, parseInt(uniSelectedAddonsWithQty[k].qty || 0, 10)); return n; }
+function uniRefreshAddonsLimitHint() {
+    const sec = document.getElementById('uniModalAddonsSection'); if (!sec) return;
+    let h = document.getElementById('uniAddonsLimitHint');
+    if (!h) { h = document.createElement('div'); h.id = 'uniAddonsLimitHint'; h.style.cssText = 'font-size:12px; font-weight:bold; margin:2px 0 8px;'; const lbl = sec.querySelector('.section-label'); if (lbl) lbl.insertAdjacentElement('afterend', h); else sec.prepend(h); }
+    const lim = uniAddonsTotalLimit(), n = uniAddonsTotalCount();
+    h.style.display = lim > 0 ? 'block' : 'none';
+    h.style.color = n > lim ? '#DC2626' : (n === lim ? '#0F754C' : '#B45309');
+    h.textContent = lim > 0 ? ('الحد الأقصى لمجموع الإضافات: ' + lim + ' — المختار: ' + n + (n > lim ? ' (أنقص ' + (n - lim) + ')' : '')) : '';
+}
+function uniFlashAddonsLimit(rowEl) {
+    const h = document.getElementById('uniAddonsLimitHint');
+    [rowEl, h].forEach(el => { if (el) { el.style.outline = '2px solid #DC2626'; el.style.borderRadius = '8px'; setTimeout(() => el.style.outline = '', 700); } });
+}
+
 function selectUniVessel(id, name, price) {
     uniActiveVesselId = id; uniActiveVesselName = name; uniActiveVesselPrice = parseFloat(price);
     document.querySelectorAll('#uniModalVesselsGrid .opt-btn').forEach(el => el.classList.remove('selected'));
@@ -3167,6 +3200,7 @@ function updateAddonQtyInline(id, name, price, delta) {
     uniSelectedAddonsWithQty[id].qty += delta;
     { const r = document.getElementById('addon_row_' + id), mx = r ? parseInt(r.dataset.max || '0', 10) : 0;
       if (mx > 0 && uniSelectedAddonsWithQty[id].qty > mx) { uniSelectedAddonsWithQty[id].qty = mx; if (r) { r.style.outline = '2px solid #DC2626'; setTimeout(() => r.style.outline = '', 600); } } }
+    { const lim = uniAddonsTotalLimit(); if (delta > 0 && lim > 0 && uniAddonsTotalCount() > lim) { uniSelectedAddonsWithQty[id].qty -= delta; uniFlashAddonsLimit(document.getElementById('addon_row_' + id)); } }
     if (uniSelectedAddonsWithQty[id].qty <= 0) { uniSelectedAddonsWithQty[id].qty = 0; document.getElementById('addon_row_' + id).classList.remove('selected'); }
     else { document.getElementById('addon_row_' + id).classList.add('selected'); }
     document.getElementById('addon_qty_val_' + id).innerText = uniSelectedAddonsWithQty[id].qty; updateUniModalTotal();
@@ -3175,6 +3209,7 @@ function updateAddonQtyInline(id, name, price, delta) {
 function updateUniModalQty(delta) { uniCurrentQty += delta; if (uniCurrentQty < 1) uniCurrentQty = 1; document.getElementById('uniModalQtyValue').innerText = uniCurrentQty; updateUniModalTotal(); }
 
 function updateUniModalTotal() {
+    try { uniRefreshAddonsLimitHint(); } catch (e) {}
     let totalAddonsPrice = 0;
     for (let key in uniSelectedAddonsWithQty) { totalAddonsPrice += uniSelectedAddonsWithQty[key].price * uniSelectedAddonsWithQty[key].qty; }
     let grandTotal = (uniActiveVesselPrice + uniActiveVariantPrice + totalAddonsPrice) * uniCurrentQty;
@@ -3182,6 +3217,7 @@ function updateUniModalTotal() {
 }
 
 function submitUnifiedModal() {
+    { const lim = uniAddonsTotalLimit(); if (lim > 0 && uniAddonsTotalCount() > lim) { uniRefreshAddonsLimitHint(); uniFlashAddonsLimit(null); const h = document.getElementById('uniAddonsLimitHint'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; } }
     if (uniActiveVariants.length > 0 && !uniActiveVariantName) {
         const sec = document.getElementById('uniModalVariantsSection');
         sec.style.outline = '2px solid #DC2626'; sec.style.borderRadius = '10px'; sec.scrollIntoView({ behavior: 'smooth', block: 'center' });

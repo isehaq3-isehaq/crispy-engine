@@ -76,6 +76,7 @@ if (isset($pdo)) {
             "ALTER TABLE system_products ADD COLUMN reward_points_earned INT NOT NULL DEFAULT 0",
             "ALTER TABLE system_products ADD COLUMN prep_station VARCHAR(50) NOT NULL DEFAULT 'kitchen'", // 🎯 عمود توجيه البونات
             "ALTER TABLE system_products ADD COLUMN name_en VARCHAR(150) NULL", // 🔤 الاسم بالإنجليزي
+            "ALTER TABLE system_products ADD COLUMN addons_total_max INT NOT NULL DEFAULT 0", // 🔢 الحد الأقصى لمجموع الإضافات (0 = بلا حد)
             "ALTER TABLE product_categories ADD COLUMN hide_cashier TINYINT NOT NULL DEFAULT 0" // 🙈 إخفاء الفئة من الكاشير
         ];
         foreach ($columns_to_add as $sql) {
@@ -229,7 +230,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'inventory_id' => $inv_id,
                             'vessel_name'  => trim($vessel_real_name),
                             'price'        => $price,
-                            'availability' => $availability_clean
+                            'availability' => $availability_clean,
+                            'addons_max'   => max(0, min(99, intval($v['addons_max'] ?? 0))) // 🔢 حد مجموع الإضافات لهذا الوعاء (0 = حد المنتج)
                         ];
                     } else {
                         $cross_branch_violation = true;
@@ -366,12 +368,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($product_id > 0) {
                     $stmt = $pdo->prepare("UPDATE system_products SET branch_id = ?, name_ar = ?, name_en = ?, category_name = ?, sale_price = ?, product_image = ?, vessels_json = ?, addons_json = ?, variants_json = ?, show_cashier = ?, show_online = ?, reward_points_earned = ?, prep_station = ? WHERE id = ?");
                     $stmt->execute([$target_branch_post, $name_ar, $name_en, $category, $sale_price, $product_image_path, $vessels_json_str, $addons_json_str, $variants_json_str, $show_cashier, $show_online, $reward_points, $prep_station, $product_id]);
+                    $saved_product_id = $product_id;
                     $_SESSION['success_flash'] = "✅ تم تحديث وتعديل الصنف الحالي بنجاح!";
                 } else {
                     $stmt = $pdo->prepare("INSERT INTO system_products (branch_id, name_ar, name_en, category_name, sale_price, product_image, vessels_json, addons_json, variants_json, show_cashier, show_online, reward_points_earned, prep_station) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     $stmt->execute([$target_branch_post, $name_ar, $name_en, $category, $sale_price, $product_image_path, $vessels_json_str, $addons_json_str, $variants_json_str, $show_cashier, $show_online, $reward_points, $prep_station]);
+                    $saved_product_id = (int)$pdo->lastInsertId();
                     $_SESSION['success_flash'] = "🎉 تم إضافة الصنف الجديد بنجاح مع توجيهه لمحطة الإعداد المناسبة!";
                 }
+
+                // 🔢 الحد الأقصى لمجموع الإضافات (للوحدة/الوعاء الواحد)
+                try { $pdo->prepare("UPDATE system_products SET addons_total_max = ? WHERE id = ?")->execute([max(0, min(99, intval($_POST['addons_total_max'] ?? 0))), (int)($saved_product_id ?? 0)]); } catch (\Throwable $e) { error_log('PM addons_total_max: ' . $e->getMessage()); }
 
                 if (!empty($new_uploaded_file) && !empty($old_image_path) && file_exists(function_exists('cafe_path') ? cafe_path($old_image_path) : $old_image_path)) {
                     unlink(function_exists('cafe_path') ? cafe_path($old_image_path) : $old_image_path);
@@ -737,6 +744,11 @@ if (isset($pdo)) {
                         <label style="font-size:12px; font-weight:700; color:var(--pm-green); display:block; margin-bottom:8px;"><i class="bi bi-plus-circle-fill"></i> ربط الإضافات والتحسينات المتاحة (من المخزن):</label>
                         <p style="font-size:11px; color:#666; margin:0 0 8px;">لكل إضافة: السعر، و<b>الحد الأقصى</b> لعدد ما يُطلب منها في الوجبة الواحدة (فارغ = بلا حد)، و<b>خصم المخزون</b> = كم يُخصم من صنف المخزون المختار لكل وحدة إضافة عند البيع (مثال: إضافة «حبة» مرتبطة بصنف «مصانف» وخصمها 1). فارغ = لا خصم.</p>
                         <div id="addonsDynamicPoolContainer"></div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#FFFBEB; border:1px dashed #F59E0B; border-radius:8px; padding:8px 10px; margin:6px 0 10px;">
+                            <label for="form_addons_total_max" style="font-size:12px; font-weight:700; color:#92400E;">🔢 الحد الأقصى لمجموع الإضافات في الوعاء/الوجبة الواحدة:</label>
+                            <input type="number" name="addons_total_max" id="form_addons_total_max" min="0" max="99" step="1" placeholder="بلا حد" style="width:90px; padding:7px; font-size:12px; border:1px solid #DDD; border-radius:6px;">
+                            <small style="color:#92400E; font-size:11px; width:100%;">مثال: 2 ← يمكن اختيار جبن 1 + لحم 1، ولا يمكن إضافة ثالثة. فارغ = بلا حد. ويمكن تحديد حد مختلف لكل وعاء من خانة «حد الإضافات» في الأوعية أعلاه.</small>
+                        </div>
                         <button type="button" class="btn-action-secondary" style="background:var(--pm-text); color:white;" onclick="addNewAddonRowToPool()">➕ إضافة خيار تعديل / نكهة إضافية</button>
                     </div>
 
@@ -1078,7 +1090,7 @@ document.addEventListener('DOMContentLoaded', function () {
     new MutationObserver(() => setTimeout(pmRefreshVariantQty, 0)).observe(vc, { childList: true });
 });
 
-function addNewVesselRowToDOM(invId = "", price = "0.000", availability = null) {
+function addNewVesselRowToDOM(invId = "", price = "0.000", availability = null, addonsMax = "") {
     const container = document.getElementById('vesselsDynamicRowsPoolContainer');
     const selectTemplateHtml = document.getElementById('hiddenInventoryItemsSelectOptionsTemplate').innerHTML;
     const index = vesselRowGlobalCounter++;
@@ -1110,6 +1122,9 @@ function addNewVesselRowToDOM(invId = "", price = "0.000", availability = null) 
             </label>
             <label style="display:flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap; color:var(--pm-orange);">
                 <input type="checkbox" name="vessels[${index}][availability][dine_in_only]" value="1" ${avail.dine_in_only ? 'checked' : ''} style="width:14px; height:14px;"> ⚠️ داخل المقهى فقط (بدون سفري)
+            </label>
+            <label style="display:flex; align-items:center; gap:4px; white-space:nowrap; color:#92400E;" title="أقصى مجموع للإضافات في هذا الوعاء (فارغ = حد المنتج العام)">
+                🔢 حد الإضافات <input type="number" name="vessels[${index}][addons_max]" value="${parseInt(addonsMax,10) > 0 ? parseInt(addonsMax,10) : ''}" min="0" max="99" step="1" placeholder="عام" style="width:60px; padding:4px; font-size:11px; border:1px solid #DDD; border-radius:5px;">
             </label>
         </div>
     `;
@@ -1201,6 +1216,7 @@ async function populateProductToFormForEdit(prodObj) {
     document.getElementById('form_reward_points_earned').value = parseInt(prodObj.reward_points_earned || 0);
     document.getElementById('form_show_cashier').checked = (parseInt(prodObj.show_cashier) === 1);
     document.getElementById('form_show_online').checked = (parseInt(prodObj.show_online ?? 1) === 1);
+    document.getElementById('form_addons_total_max').value = parseInt(prodObj.addons_total_max || 0, 10) > 0 ? parseInt(prodObj.addons_total_max, 10) : '';
     
     const submitBtn = document.getElementById('formMasterSubmitBtn');
     submitBtn.style.backgroundColor = "var(--pm-blue)";
@@ -1210,7 +1226,7 @@ async function populateProductToFormForEdit(prodObj) {
     document.getElementById('vesselsDynamicRowsPoolContainer').innerHTML = '';
     let vessels = []; try { if(prodObj.vessels_json) vessels = JSON.parse(prodObj.vessels_json); } catch(e){}
     if(Array.isArray(vessels)) {
-        vessels.forEach(v => addNewVesselRowToDOM(v.inventory_id, v.price, v.availability || null));
+        vessels.forEach(v => addNewVesselRowToDOM(v.inventory_id, v.price, v.availability || null, v.addons_max || ''));
     }
 
     document.getElementById('variantsDynamicPoolContainer').innerHTML = '';
@@ -1235,6 +1251,7 @@ function resetFormToInsertState() {
     document.getElementById('form_existing_image').value = "";
     document.getElementById('form_reward_points_earned').value = "0";
     document.getElementById('form_prep_station').value = "kitchen"; // 🎯 تصفير التوجيه
+    document.getElementById('form_addons_total_max').value = '';
     document.getElementById('vesselsDynamicRowsPoolContainer').innerHTML = '';
     document.getElementById('addonsDynamicPoolContainer').innerHTML = '';
     document.getElementById('variantsDynamicPoolContainer').innerHTML = '';
