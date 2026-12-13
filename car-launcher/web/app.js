@@ -624,7 +624,7 @@
   function setMapTheme(light) {
     if (!map) return;
     if (light != null) mapLight = light;
-    if (!MAP_ORDER.includes(S.mapType)) S.mapType = 'sat';
+    if (!MAP_ORDER.includes(S.mapType) || (S.mapType === 'tomsat' && !S.tomtomKey)) S.mapType = 'sat';
     const src = SATS[S.mapType], sat = !!src;
     $('map').classList.toggle('dark', !sat && !mapLight);
     $('btnMapType').textContent = sat ? '🗺' : '🛰';
@@ -665,8 +665,13 @@
   };
   $('btnTraffic').oncontextmenu = e => { // ضغط مطوّل: تغيير أو حذف المفتاح
     e.preventDefault();
-    const k = prompt('مفتاح TomTom (اتركه فارغاً للحذف):', S.tomtomKey || '');
-    if (k == null) return; S.tomtomKey = k.trim(); S.traffic = !!S.tomtomKey; save(); setTraffic();
+    const has = !!S.tomtomKey, mask = has ? '••••••' + S.tomtomKey.slice(-4) : 'لا يوجد';
+    const k = prompt(`مفتاح TomTom المحفوظ: ${mask}\nالصق مفتاحاً جديداً لتغييره، أو اكتب «حذف» لحذفه، أو اضغط إلغاء:`, '');
+    if (k == null || !k.trim()) return;
+    if (/^(حذف|delete)$/i.test(k.trim())) { if (!confirm('حذف مفتاح TomTom؟')) return; S.tomtomKey = ''; S.traffic = false; }
+    else if (/^[A-Za-z0-9_-]{16,64}$/.test(k.trim())) { S.tomtomKey = k.trim(); S.traffic = true; }
+    else return alert('المفتاح غير صحيح');
+    save(); setTraffic(); setMapTheme();
   };
   // تقريب تلقائي حسب السرعة (+/− تضيف فرقاً يُحفظ)
   let lastAutoZ = null;
