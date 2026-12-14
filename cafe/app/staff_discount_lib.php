@@ -66,7 +66,10 @@ if (!function_exists('sd_ensure')) {
             $out['period'] = ($e['staff_disc_period'] === 'month') ? 'month' : 'day';
             // بداية الفترة بتوقيت قاعدة البيانات نفسها (مثل created_at)
             $from = $out['period'] === 'month' ? "DATE_FORMAT(CURDATE(), '%Y-%m-01')" : "CURDATE()";
-            $st = $pdo->prepare("SELECT COUNT(*) FROM orders_payments WHERE staff_disc_by = ? AND staff_disc_amount > 0 AND created_at >= $from");
+            // الفاتورة الملغاة لا تُحتسب: يعود للموظف رصيد خصمها
+            $q = $pdo->query("SHOW COLUMNS FROM orders_payments LIKE 'void_status'");
+            $notVoid = ($q && $q->fetch()) ? " AND COALESCE(void_status, '') NOT IN ('voided', 'reversal')" : "";
+            $st = $pdo->prepare("SELECT COUNT(*) FROM orders_payments WHERE staff_disc_by = ? AND staff_disc_amount > 0 AND created_at >= $from$notVoid");
             $st->execute([$user_id]);
             $out['used'] = (int)$st->fetchColumn();
             $out['remaining'] = max(0, $out['count'] - $out['used']);

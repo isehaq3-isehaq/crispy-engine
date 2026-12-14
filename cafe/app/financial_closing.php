@@ -93,6 +93,38 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             else $msg .= ' — مطابق ✔';
             $_SESSION['fc_flash'] = [$diff < -0.0005 ? 'err' : 'ok', $msg];
         }
+    } elseif (isset($_POST['delete_open']) && $isExec) {
+        // 🗑️ حذف طلب مفتوح (معلّق أو أونلاين) — للمدير التنفيذي فقط، مع توثيق نسخة منه في سجل الموظفين
+        $kind = (string)($_POST['kind'] ?? ''); $oid = (int)($_POST['oid'] ?? 0);
+        $reason = mb_substr(trim(strip_tags((string)($_POST['reason'] ?? ''))), 0, 200);
+        $logIt = function (int $br, string $type, int $id, string $det) use ($pdo, $uid, $uname, $hasTable) {
+            if (!$hasTable('order_staff_log')) return;
+            try { $pdo->prepare("INSERT INTO order_staff_log (branch_id, ref_type, ref_id, user_id, user_name, action, details) VALUES (?,?,?,?,?,?,?)")->execute([$br, $type, $id, $uid, $uname, 'deleted_by_manager', mb_substr($det, 0, 1000)]); } catch (Throwable $e) {}
+        };
+        try {
+            if ($kind === 'hold' && $oid > 0) {
+                $st = $pdo->prepare("SELECT * FROM reservations WHERE id = ?"); $st->execute([$oid]);
+                $r = $st->fetch(PDO::FETCH_ASSOC);
+                if (!$r) throw new RuntimeException('الطلب غير موجود (ربما حُصّل أو حُذف).');
+                $m = json_decode((string)($r['cart_meta_data'] ?? ''), true) ?: [];
+                $itemsTxt = implode('، ', array_map(fn($it) => ($it['product_name'] ?? '') . ' ×' . (int)($it['quantity'] ?? 1), (array)($m['cart_items'] ?? [])));
+                $logIt((int)$r['branch_id'], 'hold', $oid, 'حذف الطلب المعلّق ' . fc_hold_title($r) . ' بقيمة ' . $money(fc_cart_total($r['cart_meta_data'])) . ' — أدخله: ' . (fc_hold_taker($pdo, $r) ?: '-') . ' — الأصناف: ' . ($itemsTxt ?: '-') . ' — السبب: ' . ($reason ?: '-'));
+                $pdo->prepare("DELETE FROM reservations WHERE id = ?")->execute([$oid]);
+                $lo = (int)($m['online_order_id'] ?? 0);
+                if ($lo <= 0 && preg_match('/"online_order_id":"?(\d+)/', (string)$r['notes'], $mm)) $lo = (int)$mm[1];
+                if ($lo > 0) $pdo->prepare("UPDATE online_orders SET status = 'cancelled' WHERE id = ? AND status NOT IN ('completed','cancelled')")->execute([$lo]);
+                $_SESSION['fc_flash'] = ['ok', '🗑️ تم حذف الطلب المعلّق #' . $oid . ' وتوثيقه في سجل الموظفين.'];
+            } elseif ($kind === 'online' && $oid > 0) {
+                $st = $pdo->prepare("SELECT id, branch_id, customer_name, total_amount, status FROM online_orders WHERE id = ?"); $st->execute([$oid]);
+                $o = $st->fetch(PDO::FETCH_ASSOC);
+                if (!$o || in_array($o['status'], ['completed', 'cancelled'], true)) throw new RuntimeException('الطلب غير موجود أو مكتمل/ملغى مسبقاً.');
+                $pdo->prepare("UPDATE online_orders SET status = 'cancelled' WHERE id = ?")->execute([$oid]);
+                // حذف الحجز المؤقت المرتبط به (إن وُجد ولم يُقبل)
+                try { $pdo->prepare("DELETE FROM reservations WHERE (cart_meta_data IS NULL OR cart_meta_data = '') AND notes LIKE ?")->execute(['%"online_order_id":"' . $oid . '"%']); } catch (Throwable $e) {}
+                $logIt((int)$o['branch_id'], 'online', $oid, 'إلغاء الطلب الأونلاين #' . $oid . ' — ' . $o['customer_name'] . ' بقيمة ' . $money($o['total_amount']) . ' — السبب: ' . ($reason ?: '-'));
+                $_SESSION['fc_flash'] = ['ok', '🗑️ تم إلغاء الطلب الأونلاين #' . $oid . ' وتوثيقه في سجل الموظفين.'];
+            }
+        } catch (Throwable $e) { $_SESSION['fc_flash'] = ['err', 'تعذر الحذف: ' . $e->getMessage()]; }
     } elseif (isset($_POST['save_limits']) && $isExec) {
         $on = max(1, min(600, (int)($_POST['online_late'] ?? 10)));
         $ho = max(1, min(1440, (int)($_POST['hold_late'] ?? 60)));
@@ -202,13 +234,14 @@ $openHolds = []; $openOnline = [];
 try {
     foreach ($pdo->query("SELECT id, branch_id, customer_name, notes, cart_meta_data, created_by_name, created_at, TIMESTAMPDIFF(MINUTE, created_at, NOW()) AS age FROM reservations WHERE 1=1 $bw ORDER BY created_at ASC LIMIT 300") as $r) {
         if (empty($r['cart_meta_data']) && strpos((string)$r['notes'], 'online_order_id') !== false) continue;
-        $r['title'] = fc_hold_title($r); $r['amount'] = fc_cart_total($r['cart_meta_data']);
+        $r['title'] = fc_hold_title($r); $r['amount'] = fc_cart_total($r['cart_meta_data']); $r['taker'] = fc_hold_taker($pdo, $r);
         $openHolds[] = $r;
     }
 } catch (Throwable $e) {}
 if ($hasTable('online_orders')) {
     try {
-        foreach ($pdo->query("SELECT id, branch_id, customer_name, total_amount, status, created_at, TIMESTAMPDIFF(MINUTE, created_at, NOW()) AS age FROM online_orders WHERE status IN ('grace_period','pending','in_prep','ready','outside','awaiting_customer_approval') AND created_at >= (NOW() - INTERVAL 2 DAY) $bw ORDER BY created_at ASC LIMIT 300") as $r) $openOnline[] = $r;
+        $stf = $hasCol('online_orders', 'staff_user_id') ? "(SELECT COALESCE(NULLIF(u.full_name,''), u.username) FROM users u WHERE u.id = online_orders.staff_user_id)" : "NULL";
+        foreach ($pdo->query("SELECT id, branch_id, customer_name, total_amount, status, created_at, $stf AS staff_name, TIMESTAMPDIFF(MINUTE, created_at, NOW()) AS age FROM online_orders WHERE status IN ('grace_period','pending','in_prep','ready','outside','awaiting_customer_approval') AND created_at >= (NOW() - INTERVAL 2 DAY) $bw ORDER BY created_at ASC LIMIT 300") as $r) $openOnline[] = $r;
     } catch (Throwable $e) {}
 }
 $openHoldAmt = array_sum(array_column($openHolds, 'amount'));
@@ -308,6 +341,8 @@ $css = '<style>
 .hint{font-size:11px;color:var(--pos-muted);margin-top:8px;line-height:1.7}
 .cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:20px}
 .late td{background:#FEF2F2}
+.opn .ag{white-space:nowrap}
+@media(max-width:600px){.opn td,.opn th{padding:7px 5px;font-size:12px}.opn .st{display:none}.opn .btn span{display:none}.opn .btn{padding:6px 8px}.pos-content-container{padding:12px}.card{padding:14px}}
 .hours{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:6px}.hours div{flex:1;background:var(--pos-green);border-radius:4px 4px 0 0;position:relative;min-height:1px}
 .hours div span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:9px;color:#666}
 #fcToast{position:fixed;left:16px;bottom:16px;max-width:420px;z-index:100001;display:none;background:#7F1D1D;color:#fff;border-radius:14px;padding:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);direction:rtl}
@@ -446,14 +481,16 @@ $scopeName = $bid === null ? 'كل الفروع' : ('فرع ' . ($branches[$bid]
   <div class="card">
     <h2><i class="bi bi-hourglass-split"></i> الطلبات غير المنجزة الآن</h2>
     <?php if (!$openHolds && !$openOnline): ?><p class="muted">✅ لا توجد طلبات مفتوحة.</p><?php else: ?>
-    <div class="tbl"><table><tr><th>الطلب</th><th>الحالة</th><th>منذ</th><th>المبلغ</th></tr>
-    <?php foreach ($openOnline as $o): $late = isset($lateIds['online' . $o['id']]); ?>
-      <tr class="<?= $late ? 'late' : '' ?>"><td>🌐 أونلاين #<?= (int)$o['id'] ?> — <?= $h($o['customer_name']) ?></td><td><?= $h($onlineStatusLbl[$o['status']] ?? $o['status']) ?></td><td><?= $late ? '⏰ ' : '' ?><?= $h(fc_min_label((int)$o['age'])) ?></td><td><?= $money($o['total_amount']) ?></td></tr>
+    <div class="tbl"><table class="opn"><tr><th>الطلب</th><th>أدخله</th><th class="st">الحالة</th><th>منذ</th><th>المبلغ</th><?php if ($isExec): ?><th class="nop"></th><?php endif; ?></tr>
+    <?php foreach ($openOnline as $o): $late = isset($lateIds['online' . $o['id']]); $lbl = 'أونلاين #' . (int)$o['id'] . ' — ' . $o['customer_name']; ?>
+      <tr class="<?= $late ? 'late' : '' ?>"><td>🌐 <?= $h($lbl) ?></td><td><?= $h($o['staff_name'] ?: 'الزبون (أونلاين)') ?></td><td class="st"><?= $h($onlineStatusLbl[$o['status']] ?? $o['status']) ?></td><td class="ag"><?= $late ? '⏰ ' : '' ?><?= $h(fc_min_label((int)$o['age'])) ?></td><td><?= $money($o['total_amount']) ?></td>
+      <?php if ($isExec): ?><td class="nop"><button type="button" class="btn sm" title="حذف" onclick="fcDel('online', <?= (int)$o['id'] ?>, <?= $h(json_encode($lbl, JSON_UNESCAPED_UNICODE)) ?>)">🗑️<span> حذف</span></button></td><?php endif; ?></tr>
     <?php endforeach; ?>
     <?php foreach ($openHolds as $o): $late = isset($lateIds['hold' . $o['id']]); ?>
-      <tr class="<?= $late ? 'late' : '' ?>"><td>⏸️ <?= $h($o['title']) ?><?= $o['created_by_name'] ? '<br><small class="muted">سجّله: ' . $h($o['created_by_name']) . '</small>' : '' ?></td><td>معلّق (قائمة الحجز)</td><td><?= $late ? '⏰ ' : '' ?><?= $h(fc_min_label((int)$o['age'])) ?></td><td><?= $money($o['amount']) ?></td></tr>
+      <tr class="<?= $late ? 'late' : '' ?>"><td>⏸️ <?= $h($o['title']) ?></td><td><?= $o['taker'] !== '' ? '<b>' . $h($o['taker']) . '</b>' : '<span class="muted">غير مسجّل</span>' ?></td><td class="st">معلّق (قائمة الحجز)</td><td class="ag"><?= $late ? '⏰ ' : '' ?><?= $h(fc_min_label((int)$o['age'])) ?></td><td><?= $money($o['amount']) ?></td>
+      <?php if ($isExec): ?><td class="nop"><button type="button" class="btn sm" title="حذف" onclick="fcDel('hold', <?= (int)$o['id'] ?>, <?= $h(json_encode($o['title'], JSON_UNESCAPED_UNICODE)) ?>)">🗑️<span> حذف</span></button></td><?php endif; ?></tr>
     <?php endforeach; ?>
-      <tr style="background:#F1ECE4"><td colspan="3"><b>قيمة الطلبات غير المحصّلة</b></td><td><b><?= $money($openHoldAmt + $openOnlineAmt) ?></b></td></tr>
+      <tr style="background:#F1ECE4"><td colspan="4"><b>قيمة الطلبات غير المحصّلة</b></td><td><b><?= $money($openHoldAmt + $openOnlineAmt) ?></b></td><?php if ($isExec): ?><td class="nop"></td><?php endif; ?></tr>
     </table></div>
     <?php endif; ?>
     <div class="hint">المنجز اليوم: <b><?= $validCnt ?></b> فاتورة محصّلة بصافي <?= $money($net) ?> ر.ع. الصفوف الحمراء تجاوزت حد التأخير.</div>
@@ -527,11 +564,20 @@ $scopeName = $bid === null ? 'كل الفروع' : ('فرع ' . ($branches[$bid]
 <?php endif; ?>
 
 <div id="fcToast"></div>
+<?php if ($isExec): ?>
+<form method="post" id="fcDelForm" class="nop" style="display:none"><input type="hidden" name="csrf" value="<?= $h($_SESSION['csrf_token']) ?>"><input type="hidden" name="delete_open" value="1"><input type="hidden" name="kind" id="fcDelKind"><input type="hidden" name="oid" id="fcDelId"><input type="hidden" name="reason" id="fcDelReason"></form>
+<?php endif; ?>
 <?php
 $ajaxUrl = 'financial_closing.php?ajax=alerts' . ($isExec ? '&b=' . urlencode($bsel) : '');
 lp_foot('<script>
 const FC_AJAX = ' . json_encode($ajaxUrl) . ', FC_LIVE = ' . ($isToday ? 'true' : 'false') . ';
 function fcEsc(s){const d=document.createElement("div");d.innerText=String(s==null?"":s);return d.innerHTML;}
+function fcDel(kind, id, label){
+  const reason = prompt("🗑️ حذف الطلب: " + label + "\n\nسيُحذف نهائياً من الطلبات المفتوحة ويُوثّق في سجل الموظفين.\nاكتب سبب الحذف (اختياري):", "");
+  if (reason === null) return;
+  document.getElementById("fcDelKind").value = kind; document.getElementById("fcDelId").value = id; document.getElementById("fcDelReason").value = reason;
+  document.getElementById("fcDelForm").submit();
+}
 function fcNotifyPerm(){ if(!("Notification" in window)){alert("المتصفح لا يدعم الإشعارات");return;} Notification.requestPermission().then(p=>alert(p==="granted"?"✅ تم تفعيل إشعارات المتصفح للطلبات المتأخرة":"لم يتم السماح بالإشعارات")); }
 function fcBeep(){ try{const c=new (window.AudioContext||window.webkitAudioContext)();[0,0.25].forEach(t=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=880;o.connect(g);g.connect(c.destination);g.gain.value=0.15;o.start(c.currentTime+t);o.stop(c.currentTime+t+0.18);});}catch(e){} }
 function fcPoll(){

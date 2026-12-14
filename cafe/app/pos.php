@@ -610,7 +610,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sdA = sd_allowance($pdo, (int)$pos_staff_id, true);
                     if ($sdA['pct'] <= 0 || $sdA['count'] <= 0) throw new \Exception('لا تملك صلاحية خصم الموظف. يحددها المدير من صفحة الموظفين.');
                     if ($sdA['remaining'] <= 0) throw new \Exception('انتهى عدد خصومات الموظف المسموحة ' . ($sdA['period'] === 'month' ? 'لهذا الشهر' : 'لهذا اليوم') . ' (' . $sdA['count'] . ').');
-                    $staff_disc_pct_used = (float)$sdA['pct'];
+                    // النسبة التي أدخلها الموظف (حتى الحد الأقصى الذي حدده المدير)
+                    $sd_req_pct = isset($_POST['staff_discount_pct']) ? round((float)$_POST['staff_discount_pct'], 2) : (float)$sdA['pct'];
+                    if ($sd_req_pct <= 0) throw new \Exception('أدخل نسبة خصم الموظف.');
+                    if ($sd_req_pct > (float)$sdA['pct'] + 0.0001) throw new \Exception('أقصى نسبة خصم مسموحة لك ' . rtrim(rtrim(number_format((float)$sdA['pct'], 2, '.', ''), '0'), '.') . '%.');
+                    $staff_disc_pct_used = $sd_req_pct;
                     $final_staff_disc = round($server_calculated_total * $staff_disc_pct_used / 100, 3);
                     if ($final_staff_disc > $server_calculated_total) $final_staff_disc = $server_calculated_total;
                 }
@@ -1830,6 +1834,19 @@ if (isset($pdo)) {
                         <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="visa"> 💳 فيزا</label>
                         <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="bank"> 🏦 تحويل</label>
                     </div>
+                    <?php
+                    // 🏷️ صلاحية خصم الموظف الحالي (يحددها المدير من صفحة الموظفين): يُدخل الموظف النسبة بجانب طريقة السداد حتى الحد الأقصى
+                    $pos_sd = ['pct' => 0, 'count' => 0, 'remaining' => 0, 'period' => 'day'];
+                    if (isset($pdo) && is_file(__DIR__ . '/staff_discount_lib.php')) { require_once __DIR__ . '/staff_discount_lib.php'; sd_ensure($pdo); $pos_sd = sd_allowance($pdo, (int)$pos_staff_id); }
+                    ?>
+                    <div id="posStaffDiscBox" style="display:<?php echo ($pos_sd['pct'] > 0 && $pos_sd['count'] > 0) ? 'block' : 'none'; ?>; margin-top:8px; background:#FFF7ED; border:1px dashed #F97316; border-radius:10px; padding:8px 10px;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <label for="inpStaffDiscPct" style="font-weight:bold; color:#9A3412; font-size:13px; margin:0;">🏷️ خصم موظف %</label>
+                            <input type="number" id="inpStaffDiscPct" min="0" max="<?php echo (float)$pos_sd['pct']; ?>" step="0.5" inputmode="decimal" placeholder="0" oninput="onStaffDiscInput()" onchange="onStaffDiscInput(true)" style="width:80px; padding:6px 8px; border:1px solid #F97316; border-radius:8px; font-weight:bold; text-align:center; font-family:inherit;">
+                            <span id="lblStaffDiscHint" style="font-size:11px; color:#9A3412;"></span>
+                        </div>
+                        <div id="lblStaffDiscLine" style="display:none; justify-content:space-between; font-size:13px; font-weight:bold; color:#C2410C; padding:4px 2px 0;"></div>
+                    </div>
                 </div>
 
                 <div>
@@ -1844,15 +1861,6 @@ if (isset($pdo)) {
                                 <?php echo get_omr_symbol(); ?> <span id="grandTotalNumber">0.000</span>
                             </div>
                         </div>
-                    </div>
-                    <?php
-                    // 🏷️ صلاحية خصم الموظف الحالي (يحددها المدير من صفحة الموظفين)
-                    $pos_sd = ['pct' => 0, 'count' => 0, 'remaining' => 0, 'period' => 'day'];
-                    if (isset($pdo) && is_file(__DIR__ . '/staff_discount_lib.php')) { require_once __DIR__ . '/staff_discount_lib.php'; sd_ensure($pdo); $pos_sd = sd_allowance($pdo, (int)$pos_staff_id); }
-                    ?>
-                    <div id="posStaffDiscBox" style="display:<?php echo ($pos_sd['pct'] > 0 && $pos_sd['count'] > 0) ? 'block' : 'none'; ?>; margin-bottom:8px;">
-                        <button type="button" id="btnStaffDiscount" onclick="toggleStaffDiscount()" style="width:100%; padding:9px; border-radius:10px; border:2px dashed #F97316; background:#FFF7ED; color:#9A3412; font-weight:bold; cursor:pointer; font-family:inherit; font-size:13px;"></button>
-                        <div id="lblStaffDiscLine" style="display:none; justify-content:space-between; font-size:13px; font-weight:bold; color:#C2410C; padding:4px 6px;"></div>
                     </div>
                     <?php if (is_file(__DIR__ . '/gift_lib.php')) { require_once __DIR__ . '/gift_lib.php'; $pos_gift_set = gift_settings($pdo); } ?>
                     <?php if (!empty($pos_gift_set['enabled'])): ?>
@@ -2101,7 +2109,7 @@ function updateDisplayedGrandTotal() {
     const sdLine = document.getElementById('lblStaffDiscLine');
     if (sdLine) {
         sdLine.style.display = staffDiscountActive ? 'flex' : 'none';
-        sdLine.innerHTML = '<span>🏷️ خصم موظف (' + STAFF_DISC.pct + '%)</span><span dir="ltr">-' + staffDisc.toFixed(3) + '</span>';
+        sdLine.innerHTML = '<span>🏷️ خصم موظف (' + staffDiscountPct + '%)</span><span dir="ltr">-' + staffDisc.toFixed(3) + '</span>';
     }
     let netTotal = baseTotal - staffDisc - deduction;
     if (netTotal < 0) netTotal = 0;
@@ -2112,34 +2120,40 @@ function updateDisplayedGrandTotal() {
 
 // 🏷️ خصم الموظف: نسبة وعدد أشخاص يحددهما المدير؛ السيرفر يتحقق ويحسب المبلغ الفعلي
 const STAFF_DISC = <?php echo json_encode(['pct' => (float)$pos_sd['pct'], 'count' => (int)$pos_sd['count'], 'remaining' => (int)$pos_sd['remaining'], 'period' => $pos_sd['period']]); ?>;
-let staffDiscountActive = false;
+let staffDiscountActive = false, staffDiscountPct = 0;
 function staffDiscountAmountFor(base) {
-    if (!staffDiscountActive || !(STAFF_DISC.pct > 0)) return 0;
-    return Math.min(base, Math.round(base * STAFF_DISC.pct * 10) / 1000);
+    if (!staffDiscountActive || !(staffDiscountPct > 0)) return 0;
+    return Math.min(base, Math.round(base * staffDiscountPct * 10) / 1000);
 }
 function refreshStaffDiscountButton() {
     const box = document.getElementById('posStaffDiscBox');
-    const btn = document.getElementById('btnStaffDiscount');
-    if (!box || !btn) return;
+    const inp = document.getElementById('inpStaffDiscPct');
+    const hint = document.getElementById('lblStaffDiscHint');
+    if (!box || !inp) return;
     box.style.display = (STAFF_DISC.pct > 0 && STAFF_DISC.count > 0) ? 'block' : 'none';
     const per = STAFF_DISC.period === 'month' ? 'هذا الشهر' : 'اليوم';
-    if (staffDiscountActive) {
-        btn.innerHTML = '✅ خصم موظف ' + STAFF_DISC.pct + '% مُفعّل — اضغط للإلغاء';
-        btn.style.background = '#F97316'; btn.style.color = '#fff'; btn.style.borderStyle = 'solid';
-    } else {
-        btn.innerHTML = '🏷️ خصم موظف ' + STAFF_DISC.pct + '% (متبقٍ ' + STAFF_DISC.remaining + ' من ' + STAFF_DISC.count + ' ' + per + ')';
-        btn.style.background = '#FFF7ED'; btn.style.color = '#9A3412'; btn.style.borderStyle = 'dashed';
-        btn.style.opacity = STAFF_DISC.remaining > 0 ? '1' : '0.55';
-    }
+    if (!staffDiscountActive) inp.value = '';
+    inp.disabled = STAFF_DISC.remaining <= 0;
+    if (hint) hint.innerHTML = 'الحد الأقصى ' + STAFF_DISC.pct + '% · متبقٍ ' + STAFF_DISC.remaining + ' من ' + STAFF_DISC.count + ' ' + per + (STAFF_DISC.remaining <= 0 ? ' — انتهى العدد' : '');
 }
-function toggleStaffDiscount() {
-    if (!staffDiscountActive && STAFF_DISC.remaining <= 0) {
+function onStaffDiscInput(final) {
+    const inp = document.getElementById('inpStaffDiscPct');
+    let v = parseFloat(inp.value);
+    if (isNaN(v) || v <= 0) { staffDiscountPct = 0; staffDiscountActive = false; updateDisplayedGrandTotal(); return; }
+    if (STAFF_DISC.remaining <= 0) {
+        inp.value = ''; staffDiscountPct = 0; staffDiscountActive = false; updateDisplayedGrandTotal();
         fireSayyarCustomAlert('⚠️ انتهى عدد خصومات الموظف المسموحة ' + (STAFF_DISC.period === 'month' ? 'لهذا الشهر' : 'لهذا اليوم') + '.', 'error');
         return;
     }
-    staffDiscountActive = !staffDiscountActive;
-    refreshStaffDiscountButton();
+    if (v > STAFF_DISC.pct) { v = STAFF_DISC.pct; inp.value = v; if (final) fireSayyarCustomAlert('⚠️ أقصى نسبة خصم مسموحة لك ' + STAFF_DISC.pct + '%', 'error'); }
+    staffDiscountPct = Math.round(v * 100) / 100; staffDiscountActive = true;
     updateDisplayedGrandTotal();
+}
+// للتوافق: تفعيل/إلغاء بالحد الأقصى
+function toggleStaffDiscount() {
+    const inp = document.getElementById('inpStaffDiscPct');
+    if (!inp) return;
+    inp.value = staffDiscountActive ? '' : STAFF_DISC.pct; onStaffDiscInput(true);
 }
 document.addEventListener('DOMContentLoaded', refreshStaffDiscountButton);
 
@@ -2215,7 +2229,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 function resetPosInterfaceFields() {
-    staffDiscountActive = false; try { refreshStaffDiscountButton(); } catch (e) {}
+    staffDiscountActive = false; staffDiscountPct = 0; try { refreshStaffDiscountButton(); } catch (e) {}
     customerInvoiceCartItemsPool = []; 
     isRecalledOnlineOrderWithDiscount = false;
     renderCustomerCartDOMRows();
@@ -3678,7 +3692,7 @@ function executeFinalOrderCloseAndPayment() {
         fd.append('recalled_reservation_id', recalledResID); 
         fd.append('online_order_id', recalledOnlineID);
         fd.append('cart_details', JSON.stringify(customerInvoiceCartItemsPool));
-        if (staffDiscountActive) fd.append('staff_discount', '1');
+        if (staffDiscountActive && staffDiscountPct > 0) { fd.append('staff_discount', '1'); fd.append('staff_discount_pct', String(staffDiscountPct)); }
         fd.append('car_plate', plate);
         fd.append('car_model', model);
         fd.append('car_color', color);
@@ -3690,6 +3704,7 @@ function executeFinalOrderCloseAndPayment() {
                 const staffDiscAmt = parseFloat(data.staff_disc_amount || 0);
                 if (staffDiscAmt > 0 && data.inserted_id) { window.SAYYAR_STAFF_DISC_BY_ORDER = window.SAYYAR_STAFF_DISC_BY_ORDER || {}; window.SAYYAR_STAFF_DISC_BY_ORDER[String(data.inserted_id)] = { amt: staffDiscAmt, pct: parseFloat(data.staff_disc_pct || 0) }; }
                 if (data.staff_disc_remaining !== null && data.staff_disc_remaining !== undefined) STAFF_DISC.remaining = parseInt(data.staff_disc_remaining, 10) || 0;
+                try { refreshStaffDiscountButton(); } catch (e) {}
                 if (data.invoice_url && data.inserted_id) { window.SAYYAR_INVOICE_URLS = window.SAYYAR_INVOICE_URLS || {}; window.SAYYAR_INVOICE_URLS[String(data.inserted_id)] = new URL(data.invoice_url, window.location.href).href; }
                 executeSilentThermalRoutingPrint(
                     String(data.inserted_id || Math.floor(Math.random() * 1000)),

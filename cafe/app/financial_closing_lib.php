@@ -82,7 +82,7 @@ if (!function_exists('fc_ensure')) {
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
                 if (empty($r['cart_meta_data']) && strpos((string)$r['notes'], 'online_order_id') !== false) continue; // طلب أونلاين لم يُقبل بعد (يُحسب في الأونلاين)
                 if ((int)$r['age'] < $lim['hold']) continue;
-                $out[] = ['kind' => 'hold', 'id' => (int)$r['id'], 'branch_id' => (int)$r['branch_id'], 'age' => (int)$r['age'], 'title' => fc_hold_title($r), 'by' => (string)($r['created_by_name'] ?? ''), 'amount' => fc_cart_total($r['cart_meta_data'])];
+                $out[] = ['kind' => 'hold', 'id' => (int)$r['id'], 'branch_id' => (int)$r['branch_id'], 'age' => (int)$r['age'], 'title' => fc_hold_title($r), 'by' => fc_hold_taker($pdo, $r), 'amount' => fc_cart_total($r['cart_meta_data'])];
             }
         } catch (\Throwable $e) {}
         try {
@@ -107,10 +107,32 @@ if (!function_exists('fc_ensure')) {
 
     function fc_hold_title(array $r): string {
         $m = json_decode((string)($r['cart_meta_data'] ?? ''), true) ?: [];
-        if (($m['order_type'] ?? '') === 'table' && !empty($m['table_number'])) return 'طاولة ' . $m['table_number'] . ' — ' . $r['customer_name'];
-        if (!empty($m['car_plate']) || !empty($m['car_model'])) return 'سيارة ' . trim(($m['car_plate'] ?? '') . ' ' . ($m['car_model'] ?? '')) . ' — ' . $r['customer_name'];
-        $n = trim(preg_replace('/\|?\s*META_DATA:.*$/u', '', (string)$r['notes']));
-        return ($n !== '' ? $n . ' — ' : 'طلب معلّق — ') . $r['customer_name'];
+        $id = '#' . (int)($r['id'] ?? 0) . ' ';
+        $cn = trim((string)($r['customer_name'] ?? ''));
+        $cn = ($cn !== '' && mb_strpos($cn, 'زائر') === false) ? ' — ' . $cn : '';
+        if (!empty($m['table_number'])) return $id . 'طاولة ' . $m['table_number'] . $cn;
+        if (!empty($m['car_plate']) || !empty($m['car_model'])) return $id . 'سيارة ' . trim(($m['car_plate'] ?? '') . ' ' . ($m['car_model'] ?? '')) . $cn;
+        $n = trim(preg_replace('/\|?\s*META_DATA:.*$/u', '', (string)($r['notes'] ?? '')));
+        if (preg_match('/^طاولة رقم\s*(\d+)/u', $n, $mm)) return $id . 'طاولة ' . $mm[1] . $cn;
+        if ($n === '' || preg_match('/^(طاولة رقم|سفري سيارة)\s*$/u', $n) || mb_strlen($n) < 3) $n = (($m['order_type'] ?? '') === 'table' || mb_strpos($n, 'طاولة') !== false) ? 'طاولة (بدون رقم)' : 'طلب معلّق';
+        return $id . $n . $cn;
+    }
+
+    // من أدخل الطلب المعلّق: الحقل المحفوظ، ثم أسماء الموظفين على الأصناف، ثم سجل الموظفين
+    function fc_hold_taker(PDO $pdo, array $r): string {
+        $n = trim((string)($r['created_by_name'] ?? ''));
+        if ($n !== '') return $n;
+        $m = json_decode((string)($r['cart_meta_data'] ?? ''), true) ?: [];
+        $by = [];
+        foreach ((array)($m['cart_items'] ?? []) as $it) { $b = trim((string)($it['by'] ?? '')); if ($b !== '') $by[$b] = true; }
+        if ($by) return implode('، ', array_keys($by));
+        try {
+            $st = $pdo->prepare("SELECT user_name FROM order_staff_log WHERE ref_type = 'hold' AND ref_id = ? AND user_name <> '' ORDER BY id ASC LIMIT 1");
+            $st->execute([(int)$r['id']]);
+            $u = $st->fetchColumn();
+            if ($u) return (string)$u;
+        } catch (\Throwable $e) {}
+        return '';
     }
 
     function fc_min_label(int $m): string {
