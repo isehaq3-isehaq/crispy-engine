@@ -1302,7 +1302,7 @@ if (isset($pdo)) {
     
     <!-- 📦 مكتبة توليد الـ QR Code المباشرة -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="sayyar_print.js?v=6"></script>
+    <script src="sayyar_print.js?v=7"></script>
 
     <style>
         :root {
@@ -2434,7 +2434,7 @@ function acceptPrintAndReadyOnlineOrderFromAttr(btnEl) {
                 fireSayyarCustomAlert(data.message || '✅ تم قبول طلب الطاولة', 'success');
                 closeCustomModalView('posOnlineOrdersQueryModal');
                 try {
-                    await Promise.race([dispatchHoldTickets({ order: 'H' + data.reservation_id, items: cartItemsArr, label: 'طاولة ' + parseInt(o.table_number), cname: o.customer_name || '', info: info, staff: data.staff || '' }), new Promise(r => setTimeout(r, 12000))]);
+                    await Promise.race([dispatchHoldTickets({ order: 'H' + data.reservation_id, items: cartItemsArr, label: 'طاولة ' + parseInt(o.table_number), cname: o.customer_name || '', info: info, staff: data.staff || '', approved_by: POS_STAFF_NAME }), new Promise(r => setTimeout(r, 12000))]);
                 } catch (pe) { console.error('table accept print', pe); }
                 try { sessionStorage.setItem('posOpenReservationsAfterLoad', '1'); } catch (e) {}
                 location.reload();
@@ -2464,10 +2464,11 @@ function acceptOnlineOrderAsReady(o, cartItemsArr, info, restoreBtn) {
             const direct = st && (st.method === 'local_bridge' || st.method === 'rawbt');
             try {
                 if (!direct && (SAYYAR_IS_MOBILE || !st || st.method !== 'browser')) {
-                    sayyarQueueTickets({ order: o.id, items: cartItemsArr, label: 'طلب أونلاين', cname: o.customer_name || '', info: info, staff: POS_STAFF_NAME })
+                    sayyarQueueTickets({ order: o.id, items: cartItemsArr, label: 'طلب أونلاين', cname: o.customer_name || '', info: info, staff: '', approved_by: POS_STAFF_NAME })
                         .then(r => { if (!(r && r.status === 'success')) fireSayyarCustomAlert('⚠️ قُبل الطلب لكن تعذر إرساله للطباعة. استخدم زر طباعة 🖨️.', 'error'); });
                 } else {
-                    printKitchenTicketOnly(o.id, cartItemsArr, 'طلب أونلاين', o.customer_name || '', info);
+                    SAYYAR_TICKET_STAFF = ''; SAYYAR_TICKET_APPROVER = POS_STAFF_NAME; // البون يُبنى فوراً داخل الدالة
+                    try { printKitchenTicketOnly(o.id, cartItemsArr, 'طلب أونلاين', o.customer_name || '', info); } finally { SAYYAR_TICKET_STAFF = null; SAYYAR_TICKET_APPROVER = null; }
                 }
             } catch (pe) { console.error('online accept print', pe); fireSayyarCustomAlert('⚠️ قُبل الطلب لكن تعذرت الطباعة: ' + pe.message, 'error'); }
             lastOnlineOrdersRenderSig = ''; fetchLiveOnlineOrdersQueue();
@@ -2481,11 +2482,24 @@ function acceptOnlineOrderAsReady(o, cartItemsArr, info, restoreBtn) {
 // 🖨️ [طباعة نسخة المطبخ فقط] بدون طباعة إيصال الكاشير المالي، تُستخدم عند قبول طلب أونلاين وإرساله للمطبخ
 const POS_STAFF_NAME = <?php echo json_encode($pos_staff_name, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>; // 👤 الموظف الحالي (يُطبع على بونات المطبخ والنادل)
 let SAYYAR_TICKET_STAFF = null; // عند طباعة بونات جهاز آخر (طابور الطباعة) نستخدم اسم موظف ذلك الجهاز
+let SAYYAR_TICKET_APPROVER = null; // 🌐 طلب أونلاين: اسم الموظف الذي وافق على الطلب (يُطبع بعد الأصناف)
+// 👤 سطر الموظف بعد الأصناف: «استلم الطلب» للطلب العادي، و«وافق على الطلب» للطلب الأونلاين
+function sayyarTicketStaffBlocks() {
+    const staffName = (SAYYAR_TICKET_STAFF !== null) ? SAYYAR_TICKET_STAFF : POS_STAFF_NAME;
+    const out = [];
+    if (SAYYAR_TICKET_APPROVER) {
+        out.push({ t: 'kv', k: 'وافق على الطلب', v: SAYYAR_TICKET_APPROVER, size: 22, weight: 800 });
+        if (staffName && staffName !== SAYYAR_TICKET_APPROVER) out.push({ t: 'kv', k: 'أرسل الطلب', v: staffName, size: 20 });
+    } else if (staffName) {
+        out.push({ t: 'kv', k: 'استلم الطلب', v: staffName, size: 22, weight: 800 });
+    }
+    return out;
+}
 const HOLD_TICKET_MODE = <?php echo json_encode($hold_ticket_mode); ?>; // separate | merged (من صفحة الطابعات)
 
 // 🧾 نسخة الكاشير/النادل للطلب المعلّق (ليست فاتورة): كل الأصناف الجديدة بأسعارها
 function buildHoldCopyBlocks(title, orderId, cName, info, items, liveTimeStr) {
-    const b = buildStationTicketBlocks(title, orderId, cName, info, [], liveTimeStr);
+    const b = buildStationTicketBlocks(title, orderId, cName, info, [], liveTimeStr, { noStaff: true });
     b.pop(); // نزيل خط النهاية لنضيف الأصناف بالأسعار
     let total = 0;
     (items || []).forEach(item => {
@@ -2497,11 +2511,13 @@ function buildHoldCopyBlocks(title, orderId, cName, info, items, liveTimeStr) {
     b.push({ t: 'line', thick: true });
     b.push({ t: 'kv', k: 'المجموع', v: total.toFixed(3), money: true, size: 24, weight: 800 });
     b.push({ t: 'text', text: 'طلب معلّق — ليست فاتورة', size: 18, align: 'center' });
+    sayyarTicketStaffBlocks().forEach(x => b.push(x));
     return b;
 }
 function buildHoldJobs(p) {
     SAYYAR_TICKET_STAFF = (p && typeof p.staff === 'string') ? p.staff : '';
-    try { return buildHoldJobsInner(p); } finally { SAYYAR_TICKET_STAFF = null; }
+    SAYYAR_TICKET_APPROVER = (p && typeof p.approved_by === 'string' && p.approved_by) ? p.approved_by : null;
+    try { return buildHoldJobsInner(p); } finally { SAYYAR_TICKET_STAFF = null; SAYYAR_TICKET_APPROVER = null; }
 }
 function buildHoldJobsInner(p) {
     const t = new Date().toLocaleString('ar-OM', { hour12: true });
@@ -2715,7 +2731,7 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
     return b;
 }
 
-function buildStationTicketBlocks(stationTitle, orderId, cName, carInfo, items, liveTimeStr) {
+function buildStationTicketBlocks(stationTitle, orderId, cName, carInfo, items, liveTimeStr, opts) {
     const b = [];
     b.push({ t: 'text', text: GLOBAL_COMPANY_NAME_STR || 'شاي سيّار', size: 24, weight: 800, align: 'center' });
     b.push({ t: 'text', text: stationTitle, size: 30, weight: 800, align: 'center', invert: true });
@@ -2723,9 +2739,8 @@ function buildStationTicketBlocks(stationTitle, orderId, cName, carInfo, items, 
     b.push({ t: 'line' });
     b.push({ t: 'kv', k: 'رقم الطلب', v: '#' + orderId, size: 32, weight: 800 });
     b.push({ t: 'kv', k: 'الوقت', v: liveTimeStr, size: 20 });
-    const staffName = (SAYYAR_TICKET_STAFF !== null) ? SAYYAR_TICKET_STAFF : POS_STAFF_NAME;
-    if (staffName) b.push({ t: 'kv', k: 'الموظف', v: staffName, size: 20 });
     if (cName) b.push({ t: 'kv', k: 'الزبون', v: cName, size: 22 });
+    if (carInfo && /^(🍽️\s*)?طاولة(\s*رقم)?\s*$/.test(String(carInfo).trim())) carInfo = ''; // طاولة بدون رقم: لا نطبع سطراً فارغاً
     if (carInfo && carInfo !== '---') b.push({ t: 'text', text: (/طاولة/.test(carInfo) ? '' : 'المركبة: ') + carInfo, size: 22, weight: 800 });
     b.push({ t: 'line', thick: true });
     (items || []).forEach(item => {
@@ -2734,6 +2749,7 @@ function buildStationTicketBlocks(stationTitle, orderId, cName, carInfo, items, 
         b.push({ t: 'item', name: (item.product_name || '') + vText, en: sayyarProductEn(item), qty: qVal, size: 28, sub: sayyarItemAddonsList(item) });
     });
     b.push({ t: 'line', thick: true });
+    if (!(opts && opts.noStaff)) sayyarTicketStaffBlocks().forEach(x => b.push(x));
     return b;
 }
 
