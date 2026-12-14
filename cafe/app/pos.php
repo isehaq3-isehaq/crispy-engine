@@ -1402,6 +1402,13 @@ if (isset($pdo)) {
         .btn-quick-exp-head { background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         .btn-accounts-head { background-color: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-family: inherit; }
         .btn-accounts-head:hover { background-color: #D1FAE5; }
+        /* أزرار الشريط العلوي بنفس الارتفاع والتنسيق */
+        .navbar-top > div > .btn-drawer-manual-head, .navbar-top > div > .btn-accounts-head, .navbar-top > div > .btn-quick-exp-head,
+        .navbar-top > div > .btn-online-orders-trigger, .navbar-top > div > .btn-reservation-trigger {
+            height: 40px; box-sizing: border-box; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 700;
+            line-height: 1; white-space: nowrap; justify-content: center; align-items: center; font-family: inherit;
+        }
+        .navbar-top > div > .btn-online-orders-trigger, .navbar-top > div > .btn-reservation-trigger { border: 1px solid transparent; }
         .btn-drawer-manual-head { background-color: #EFF6FF; color: var(--pos-blue); border: 1px solid #BFDBFE; padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 
         @keyframes sayyarPulseBlink {
@@ -1417,7 +1424,7 @@ if (isset($pdo)) {
         @media (max-width: 1100px) {
             .navbar-top { height: auto; min-height: 60px; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
             .navbar-top > div { width: 100%; display: grid !important; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px !important; }
-            .navbar-top > div > button, .navbar-top > div > a { justify-content: center; text-align: center; white-space: normal; padding: 9px 8px; line-height: 1.3; }
+            .navbar-top > div > button, .navbar-top > div > a { justify-content: center; text-align: center; white-space: normal !important; padding: 4px 8px !important; line-height: 1.3 !important; height: 44px !important; }
             .brand-title-text { font-size: 19px; }
             .pos-content-container { padding: 14px 12px; }
             .vo-bar > button { flex: 1 1 auto; justify-content: center; }
@@ -1582,7 +1589,7 @@ if (isset($pdo)) {
 
         <?php if (in_array($user_role, ['executive', 'branch_manager'], true)): ?>
         <a href="accounts.php" class="btn-accounts-head" title="الدفاتر المالية والحسابات الفرعية">
-            <i class="bi bi-journal-bookmark-fill"></i> الدفاتر المالية والحسابات 📒
+            <i class="bi bi-journal-bookmark-fill"></i> الدفاتر المالية 📒
         </a>
         <?php endif; ?>
 
