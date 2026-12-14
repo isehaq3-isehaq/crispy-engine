@@ -408,10 +408,11 @@
     }
 
     const FEED_CUT = new Uint8Array([0x1B, 0x64, 0x04, 0x1D, 0x56, 0x01]);
-    // بونات المطبخ/النادل بدون QR: مسافة فارغة ليُقص الورق بعد ~10 سم من آخر سطر
+    // بونات المطبخ/النادل بدون QR: 3 سم فارغة قبل الترويسة، و4 سم بعد آخر سطر ثم القص
     // نطبع أسطراً بيضاء (صورة فارغة) بدل أمر التقديم ESC J لأن مسافته تختلف بين الطابعات، أما أسطر الصورة فدقيقة دائماً (8 نقاط = 1 مم)
-    // 760 نقطة ≈ 95 مم + تقديم برنامج الطباعة قبل القص (4 أسطر) − المسافة بين رأس الطباعة والقاطع ≈ 10 سم
-    const TICKET_TAIL_DOTS = 760;
+    // الأسفل: 280 نقطة ≈ 35 مم + تقديم برنامج الطباعة قبل القص (4 أسطر) − المسافة بين رأس الطباعة والقاطع ≈ 4 سم
+    const TICKET_HEAD_DOTS = 240; // 30 مم
+    const TICKET_TAIL_DOTS = 280;
     function blankRaster(W, rows) {
         const bpr = Math.ceil(W / 8), parts = [];
         for (let left = rows; left > 0; left -= 128) {
@@ -420,8 +421,14 @@
         }
         return concatBytes(parts);
     }
+    function isStationTicket(job) {
+        return job.target !== 'cashier' && !(job.blocks || []).some(b => b && b.t === 'qrs');
+    }
+    function jobHead(job, canvas) {
+        return isStationTicket(job) ? blankRaster(canvas.width, TICKET_HEAD_DOTS) : new Uint8Array(0);
+    }
     function jobTail(job, canvas) {
-        return (job.target !== 'cashier' && !(job.blocks || []).some(b => b && b.t === 'qrs')) ? blankRaster(canvas.width, TICKET_TAIL_DOTS) : new Uint8Array(0);
+        return isStationTicket(job) ? blankRaster(canvas.width, TICKET_TAIL_DOTS) : new Uint8Array(0);
     }
 
     // ---------------------------------------------------------------- واجهة الطباعة العامة
@@ -442,7 +449,7 @@
                 if (offline) { failed.push(job.target); continue; }
                 try {
                     const canvas = await renderToCanvas(job.blocks, st.widths[job.target] || 80);
-                    const bytes = concatBytes([canvasToEscPos(canvas), jobTail(job, canvas)]);
+                    const bytes = concatBytes([jobHead(job, canvas), canvasToEscPos(canvas), jobTail(job, canvas)]);
                     await agentCall('print', { target: job.target, data_b64: bytesToBase64(bytes), open_drawer: !!job.openDrawer });
                 } catch (e) {
                     failed.push(job.target);
@@ -460,7 +467,7 @@
             if (list.some(j => j.openDrawer)) parts.push(new Uint8Array([0x1B, 0x70, 0x00, 0x19, 0xFA]));
             for (const job of list) {
                 const canvas = await renderToCanvas(job.blocks, st.rawbt_width);
-                parts.push(canvasToEscPos(canvas), jobTail(job, canvas), FEED_CUT);
+                parts.push(jobHead(job, canvas), canvasToEscPos(canvas), jobTail(job, canvas), FEED_CUT);
             }
             const b64 = bytesToBase64(concatBytes(parts));
             window.location.href = 'intent:base64,' + b64 + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';

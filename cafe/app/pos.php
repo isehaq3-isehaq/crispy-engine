@@ -1365,7 +1365,7 @@ if (isset($pdo)) {
     
     <!-- 📦 مكتبة توليد الـ QR Code المباشرة -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="sayyar_print.js?v=7"></script>
+    <script src="sayyar_print.js?v=8"></script>
 
     <style>
         :root {
@@ -2751,7 +2751,7 @@ function legacyKitchenOnlyPrint(orderId, cartItems) {
                 @page { size: 80mm auto; margin: 0; }
                 body { 
                     font-family:'Tajawal',sans-serif; direction:rtl; text-align:center; color:#000; background:#FFF; 
-                    font-size:14px; font-weight:bold; margin:0; padding:10px 5px; height:auto; min-height:0; line-height:1.4; 
+                    font-size:14px; font-weight:bold; margin:0; padding:30mm 5px 40mm; height:auto; min-height:0; line-height:1.4; /* 3 سم قبل الترويسة و4 سم بعد آخر سطر */ 
                 }
                 .receipt-header-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px; text-align: right; }
                 .receipt-corner-logo { width: 50px; height: 50px; object-fit: cover; border-radius: 8px; border: 1px solid #000; }
@@ -2993,7 +2993,7 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
                 @page { size: 80mm auto; margin: 0; }
                 body { 
                     font-family:'Tajawal',sans-serif; direction:rtl; text-align:center; color:#000; background:#FFF; 
-                    font-size:14px; font-weight:bold; margin:0; padding:10px 5px; height:auto; min-height:0; line-height:1.4; 
+                    font-size:14px; font-weight:bold; margin:0; padding:30mm 5px 40mm; height:auto; min-height:0; line-height:1.4; /* 3 سم قبل الترويسة و4 سم بعد آخر سطر */ 
                 }
                 .receipt-header-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 6px; text-align: right; }
                 .receipt-corner-logo { width: 50px; height: 50px; object-fit: cover; border-radius: 8px; border: 1px solid #000; }
