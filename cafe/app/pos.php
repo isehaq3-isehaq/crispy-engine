@@ -323,6 +323,8 @@ if (isset($pdo) && empty($_SESSION['pos_staff_cols_v1'])) {
 }
 $pos_staff_id = (int)($_SESSION['user_id'] ?? 0);
 $pos_staff_name = mb_substr(trim((string)($_SESSION['user_name'] ?? ($_SESSION['username'] ?? ''))), 0, 150);
+// 📊 متابعة الإغلاق المالي: أعمدة توقيت الطلبات (قبول/تجهيز/تحصيل) — قبل أي معاملة
+if (isset($pdo) && is_file(__DIR__ . '/financial_closing_lib.php')) { require_once __DIR__ . '/financial_closing_lib.php'; fc_ensure($pdo); }
 if (!function_exists('addons_total_limit_for')) {
     // 🔢 الحد الأقصى لمجموع الإضافات للوحدة الواحدة: حد الوعاء المختار إن وُجد، وإلا حد المنتج (0 = بلا حد)
     function addons_total_limit_for($prod, $vId) {
@@ -698,11 +700,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // 📦 خصم مكونات الأصناف المباعة من المخزون (يُسمح بالسالب)
                 pos_deduct_sale_stock($pdo, (int)$branch_id, $verified_cart_items, (int)$last_id, (int)($_SESSION['user_id'] ?? 0));
 
+                // ⏱️ توقيت بداية الطلب ومصدره (لقياس سرعة الإنجاز والتأخير في متابعة الإغلاق المالي)
+                try {
+                    $fc_start = null; $fc_src = 'direct'; $fc_oid = $online_order_id;
+                    if ($recall_id > 0) {
+                        $stR = $pdo->prepare("SELECT created_at, cart_meta_data, notes FROM reservations WHERE id = ? AND branch_id = ?");
+                        $stR->execute([$recall_id, $branch_id]);
+                        if ($rr = $stR->fetch(PDO::FETCH_ASSOC)) {
+                            $fc_start = $rr['created_at'];
+                            $rm = json_decode((string)$rr['cart_meta_data'], true) ?: [];
+                            $fc_src = (($rm['order_type'] ?? '') === 'table') ? 'table' : 'hold';
+                            if ($fc_oid <= 0 && !empty($rm['online_order_id'])) $fc_oid = (int)$rm['online_order_id'];
+                        }
+                    }
+                    if ($fc_oid > 0) {
+                        $stO = $pdo->prepare("SELECT created_at, table_number FROM online_orders WHERE id = ?");
+                        $stO->execute([$fc_oid]);
+                        if ($oo = $stO->fetch(PDO::FETCH_ASSOC)) {
+                            if ($fc_start === null || strtotime($oo['created_at']) < strtotime($fc_start)) $fc_start = $oo['created_at'];
+                            $fc_src = !empty($oo['table_number']) ? 'table' : 'online';
+                        }
+                    }
+                    $pdo->prepare("UPDATE orders_payments SET order_started_at = ?, order_source = ? WHERE id = ?")->execute([$fc_start, $fc_src, $last_id]);
+                } catch (\Throwable $e) { error_log('POS order timing: ' . $e->getMessage()); }
+
                 if ($recall_id > 0) {
                     $pdo->prepare("DELETE FROM reservations WHERE id = ? AND branch_id = ?")->execute([$recall_id, $branch_id]);
                 }
                 if ($online_order_id > 0) {
                     $pdo->prepare("UPDATE online_orders SET status = 'completed' WHERE id = ? AND branch_id = ?")->execute([$online_order_id, $branch_id]);
+                    try { $pdo->prepare("UPDATE online_orders SET completed_at = NOW(), accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ?")->execute([$online_order_id]); } catch (\Throwable $e) {}
                 }
 
                 $pdo->commit();
@@ -810,6 +837,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($recalled_online_id > 0) {
                         $stmtOnlineUpd = $pdo->prepare("UPDATE online_orders SET status = 'completed' WHERE id = ? AND branch_id = ?");
                         $stmtOnlineUpd->execute([$recalled_online_id, $branch_id]);
+                        try { $pdo->prepare("UPDATE online_orders SET accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ?")->execute([$recalled_online_id]); } catch (\Throwable $e) {}
                     }
 
                     $hold_id = $recall_id > 0 ? $recall_id : (int)($new_hold_id ?? 0);
@@ -889,6 +917,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $stmt = $pdo->prepare("UPDATE online_orders SET status = ? WHERE id = ? AND branch_id = ?");
                 $stmt->execute([$target_status, $o_id, $branch_id]);
+                // ⏱️ توثيق وقت القبول/الجاهزية (متابعة سرعة الإنجاز)
+                try {
+                    if (in_array($target_status, ['in_prep', 'ready', 'outside', 'completed'], true)) $pdo->prepare("UPDATE online_orders SET accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ? AND branch_id = ?")->execute([$o_id, $branch_id]);
+                    if (in_array($target_status, ['ready', 'outside', 'completed'], true)) $pdo->prepare("UPDATE online_orders SET ready_at = COALESCE(ready_at, NOW()) WHERE id = ? AND branch_id = ?")->execute([$o_id, $branch_id]);
+                } catch (\Throwable $e) {}
                 echo json_encode(['status' => 'success', 'message' => 'تم تحديث حالة الطلب الأونلاين بنجاح!']);
             } catch (\Exception $e) {
                 echo json_encode(['status' => 'error', 'message' => 'خطأ في التحديث.']);
@@ -949,6 +982,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             try { $pdo->prepare("UPDATE reservations SET created_by_id = ?, created_by_name = ? WHERE id = ?")->execute([$taker_id, $taker_name, $res_id]); } catch (\Throwable $e) {}
             $pdo->prepare("UPDATE online_orders SET status = 'completed' WHERE id = ? AND branch_id = ?")->execute([$o_id, $branch_id]);
+            try { $pdo->prepare("UPDATE online_orders SET accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ?")->execute([$o_id]); } catch (\Throwable $e) {}
             pos_staff_log($pdo, $branch_id, 'hold', $res_id, $pos_staff_id, $pos_staff_name, 'accept_table_online', 'قبول طلب الطاولة ' . $table_no . ' الأونلاين #' . $o_id . ' وتحويله لقائمة الحجز');
             $pdo->commit();
             echo json_encode(['status' => 'success', 'reservation_id' => $res_id, 'table' => $table_no, 'staff' => $taker_name, 'message' => 'تم قبول طلب الطاولة ' . $table_no . ' وتحويله لقائمة الحجز ✅'], JSON_UNESCAPED_UNICODE);
