@@ -606,6 +606,22 @@ if (isset($pdo)) {
         .prep-badge { padding: 3px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; }
         .prep-kitchen { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
         .prep-waiter { background: #E0E7FF; color: #3730A3; border: 1px solid #A5B4FC; }
+
+        /* 📱 الجوال/التابلت بالوضع الأفقي: الجدول يناسب عرض الشاشة بدون تمرير جانبي */
+        html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        @media (max-width: 1100px) {
+            .pm-card { padding: 12px; }
+            #masterProductsListTable { font-size: 10.5px; }
+            #masterProductsListTable th, #masterProductsListTable td { padding: 8px 5px; }
+            #masterProductsListTable th { white-space: normal; }
+            #masterProductsListTable th:nth-child(7), #masterProductsListTable th:nth-child(8) { min-width: 0 !important; }
+            #masterProductsListTable td:nth-child(6) { min-width: 180px; word-break: break-word; line-height: 1.6; }
+            #masterProductsListTable td:nth-child(8) { white-space: normal !important; }
+            #masterProductsListTable td:nth-child(8) > * { display: flex !important; width: 100%; justify-content: center; margin: 3px 0 !important; }
+            #masterProductsListTable td:nth-child(8) button, #masterProductsListTable td:nth-child(8) a { width: 100%; justify-content: center; padding: 6px 8px; }
+            #masterProductsListTable .btn-visibility-toggle { padding: 4px 5px; white-space: nowrap; }
+            #masterProductsListTable td.p-name-td strong { font-size: 12px !important; }
+        }
     </style>
 </head>
 <body>
