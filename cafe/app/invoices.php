@@ -126,7 +126,8 @@ if ($flash) echo '<div class="alert ' . ($flash[0] === 'ok' ? 'ok' : 'err') . '"
         <td><?= $h(iv_method_label((string)$r['payment_method'])) ?></td>
         <td style="white-space:nowrap"><b><?= $money($r['total_amount']) ?></b>
           <?php if ((float)($r['wallet_deduction'] ?? 0) != 0): ?><br><small class="muted">محفظة <?= $money($r['wallet_deduction']) ?></small><?php endif; ?>
-          <?php if ((float)($r['gift_deduction'] ?? 0) != 0): ?><br><small class="muted">هدية <?= $money($r['gift_deduction']) ?></small><?php endif; ?></td>
+          <?php if ((float)($r['gift_deduction'] ?? 0) != 0): ?><br><small class="muted">هدية <?= $money($r['gift_deduction']) ?></small><?php endif; ?>
+          <?php if ((float)($r['staff_disc_amount'] ?? 0) != 0): ?><br><small class="muted" style="color:#C2410C" title="خصم موظف">🏷️ خصم موظف <?= $h(rtrim(rtrim(number_format((float)($r['staff_disc_pct'] ?? 0), 2, '.', ''), '0'), '.')) ?>% (<?= $money($r['staff_disc_amount']) ?>)<?= !empty($r['staff_disc_name']) ? ' — ' . $h($r['staff_disc_name']) : '' ?></small><?php endif; ?></td>
         <td>
           <?php if ($st === 'voided'): ?><span class="pill no">ملغاة</span><br><small class="muted"><?= $h($r['void_reason']) ?></small>
           <?php elseif ($st === 'reversal'): ?><span class="pill gold">سند إلغاء #<?= (int)$r['void_of'] ?></span>

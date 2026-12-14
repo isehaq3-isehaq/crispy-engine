@@ -490,6 +490,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inventory_lib.php';
                 try { inv_ensure_movements_table($pdo); } catch (\Throwable $e) {}
             }
+            // 🏷️ خصم الموظف: تجهيز الأعمدة قبل فتح المعاملة
+            $staff_disc_req = (($_POST['staff_discount'] ?? '0') === '1');
+            if (is_file(__DIR__ . '/staff_discount_lib.php')) { require_once __DIR__ . '/staff_discount_lib.php'; sd_ensure($pdo); }
+            elseif ($staff_disc_req) { echo json_encode(['status' => 'error', 'message' => 'خصم الموظف غير متاح حالياً.']); exit; }
             try {
                 $pdo->beginTransaction();
 
@@ -598,6 +602,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new \Exception("السلة فارغة أو الأصناف غير مطابقة لقاعدة بيانات الفرع.");
                 }
 
+                // 🏷️ خصم الموظف: يُحسب على السيرفر من صلاحية الموظف (قفل سجل الموظف لمنع تجاوز العدد)
+                $final_staff_disc = 0.000; $staff_disc_pct_used = 0.0;
+                if ($staff_disc_req) {
+                    $sdA = sd_allowance($pdo, (int)$pos_staff_id, true);
+                    if ($sdA['pct'] <= 0 || $sdA['count'] <= 0) throw new \Exception('لا تملك صلاحية خصم الموظف. يحددها المدير من صفحة الموظفين.');
+                    if ($sdA['remaining'] <= 0) throw new \Exception('انتهى عدد خصومات الموظف المسموحة ' . ($sdA['period'] === 'month' ? 'لهذا الشهر' : 'لهذا اليوم') . ' (' . $sdA['count'] . ').');
+                    $staff_disc_pct_used = (float)$sdA['pct'];
+                    $final_staff_disc = round($server_calculated_total * $staff_disc_pct_used / 100, 3);
+                    if ($final_staff_disc > $server_calculated_total) $final_staff_disc = $server_calculated_total;
+                }
+
                 // 2. التحقق من صحة الزبون والمحفظة (محصن ضد BOLA و Race Conditions)
                 $final_wallet_deduction = 0.000;
                 
@@ -615,13 +630,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $dbWalletBal = floatval($cDetails['wallet_balance'] ?? 0);
                         $maxPct = floatval($cDetails['max_discount_pct'] ?? 5.00);
                         $allowedMaxByTier = $server_calculated_total * ($maxPct / 100);
-                        $absoluteLimit = min($dbWalletBal, $allowedMaxByTier);
+                        $absoluteLimit = min($dbWalletBal, $allowedMaxByTier, max(0, $server_calculated_total - $final_staff_disc));
 
                         $final_wallet_deduction = min($client_wallet_req, $absoluteLimit);
                     }
                 }
 
-                $final_net_amount = $server_calculated_total - $final_wallet_deduction;
+                $final_net_amount = round($server_calculated_total - $final_staff_disc - $final_wallet_deduction, 3);
+                if ($final_net_amount < 0) $final_net_amount = 0.000;
                 // 🎁 بطاقة الهدية: خصم من رصيدها داخل نفس المعاملة (قفل FOR UPDATE)
                 $final_gift_deduction = 0.000; $gift_code_used = '';
                 if ($gift_code_in !== '' && $gift_enabled_now) {
@@ -666,6 +682,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pdo->prepare("UPDATE orders_payments SET cashier_user_id = ?, cashier_name = ?, order_staff = ? WHERE id = ?")
                         ->execute([$pos_staff_id, $pos_staff_name, mb_substr($order_staff_names, 0, 255), $last_id]);
                 } catch (\Throwable $e) { error_log('POS staff stamp: ' . $e->getMessage()); }
+                if ($final_staff_disc > 0) {
+                    $pdo->prepare("UPDATE orders_payments SET staff_disc_amount = ?, staff_disc_pct = ?, staff_disc_by = ?, staff_disc_name = ? WHERE id = ?")
+                        ->execute([$final_staff_disc, $staff_disc_pct_used, $pos_staff_id, $pos_staff_name, $last_id]);
+                    pos_staff_log($pdo, $branch_id, 'invoice', (int)$last_id, $pos_staff_id, $pos_staff_name, 'staff_discount',
+                        'خصم موظف ' . rtrim(rtrim(number_format($staff_disc_pct_used, 2, '.', ''), '0'), '.') . '% = ' . number_format($final_staff_disc, 3) . ' من إجمالي ' . number_format($server_calculated_total, 3));
+                }
                 pos_staff_log($pdo, $branch_id, 'invoice', (int)$last_id, $pos_staff_id, $pos_staff_name, 'paid',
                     'حصّل الفاتورة' . ($recall_id > 0 ? ' من الطلب المعلّق #' . $recall_id : '') . ($online_order_id > 0 ? ' من الطلب الأونلاين #' . $online_order_id : '') . ' — أخذ الطلب: ' . ($order_staff_names ?: '-'));
                 if ($gift_code_used !== '') {
@@ -699,6 +721,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'message' => 'تم تحصيل الفاتورة وتصفير الشاشة بنجاح!' . ($final_gift_deduction > 0 ? ' 🎁 خُصم من بطاقة الهدية: ' . number_format($final_gift_deduction, 3) : '') . ($loyalty_msg ? ' ☕ بطاقة الولاء: ' . $loyalty_msg : ''),
                     'loyalty' => $loyalty_msg,
                     'gift_deduction' => round($final_gift_deduction, 3),
+                    'staff_disc_amount' => round($final_staff_disc, 3),
+                    'staff_disc_pct' => $staff_disc_pct_used,
+                    'staff_disc_remaining' => ($final_staff_disc > 0 ? max(0, (int)$sdA['remaining'] - 1) : null),
                     'net_amount' => round($final_net_amount, 3)
                 ]);
                 exit;
@@ -1786,6 +1811,15 @@ if (isset($pdo)) {
                             </div>
                         </div>
                     </div>
+                    <?php
+                    // 🏷️ صلاحية خصم الموظف الحالي (يحددها المدير من صفحة الموظفين)
+                    $pos_sd = ['pct' => 0, 'count' => 0, 'remaining' => 0, 'period' => 'day'];
+                    if (isset($pdo) && is_file(__DIR__ . '/staff_discount_lib.php')) { require_once __DIR__ . '/staff_discount_lib.php'; sd_ensure($pdo); $pos_sd = sd_allowance($pdo, (int)$pos_staff_id); }
+                    ?>
+                    <div id="posStaffDiscBox" style="display:<?php echo ($pos_sd['pct'] > 0 && $pos_sd['count'] > 0) ? 'block' : 'none'; ?>; margin-bottom:8px;">
+                        <button type="button" id="btnStaffDiscount" onclick="toggleStaffDiscount()" style="width:100%; padding:9px; border-radius:10px; border:2px dashed #F97316; background:#FFF7ED; color:#9A3412; font-weight:bold; cursor:pointer; font-family:inherit; font-size:13px;"></button>
+                        <div id="lblStaffDiscLine" style="display:none; justify-content:space-between; font-size:13px; font-weight:bold; color:#C2410C; padding:4px 6px;"></div>
+                    </div>
                     <?php if (is_file(__DIR__ . '/gift_lib.php')) { require_once __DIR__ . '/gift_lib.php'; $pos_gift_set = gift_settings($pdo); } ?>
                     <?php if (!empty($pos_gift_set['enabled'])): ?>
                     <div id="posGiftBox" style="display:flex; gap:6px; margin-bottom:6px;">
@@ -2029,12 +2063,51 @@ function updateDisplayedGrandTotal() {
         deduction = parseFloat(deductionInp.value);
     }
     
-    let netTotal = baseTotal - deduction;
+    const staffDisc = staffDiscountAmountFor(baseTotal);
+    const sdLine = document.getElementById('lblStaffDiscLine');
+    if (sdLine) {
+        sdLine.style.display = staffDiscountActive ? 'flex' : 'none';
+        sdLine.innerHTML = '<span>🏷️ خصم موظف (' + STAFF_DISC.pct + '%)</span><span dir="ltr">-' + staffDisc.toFixed(3) + '</span>';
+    }
+    let netTotal = baseTotal - staffDisc - deduction;
     if (netTotal < 0) netTotal = 0;
     
     const totalEl = document.getElementById('grandTotalNumber');
     if (totalEl) totalEl.innerText = netTotal.toFixed(3);
 }
+
+// 🏷️ خصم الموظف: نسبة وعدد أشخاص يحددهما المدير؛ السيرفر يتحقق ويحسب المبلغ الفعلي
+const STAFF_DISC = <?php echo json_encode(['pct' => (float)$pos_sd['pct'], 'count' => (int)$pos_sd['count'], 'remaining' => (int)$pos_sd['remaining'], 'period' => $pos_sd['period']]); ?>;
+let staffDiscountActive = false;
+function staffDiscountAmountFor(base) {
+    if (!staffDiscountActive || !(STAFF_DISC.pct > 0)) return 0;
+    return Math.min(base, Math.round(base * STAFF_DISC.pct * 10) / 1000);
+}
+function refreshStaffDiscountButton() {
+    const box = document.getElementById('posStaffDiscBox');
+    const btn = document.getElementById('btnStaffDiscount');
+    if (!box || !btn) return;
+    box.style.display = (STAFF_DISC.pct > 0 && STAFF_DISC.count > 0) ? 'block' : 'none';
+    const per = STAFF_DISC.period === 'month' ? 'هذا الشهر' : 'اليوم';
+    if (staffDiscountActive) {
+        btn.innerHTML = '✅ خصم موظف ' + STAFF_DISC.pct + '% مُفعّل — اضغط للإلغاء';
+        btn.style.background = '#F97316'; btn.style.color = '#fff'; btn.style.borderStyle = 'solid';
+    } else {
+        btn.innerHTML = '🏷️ خصم موظف ' + STAFF_DISC.pct + '% (متبقٍ ' + STAFF_DISC.remaining + ' من ' + STAFF_DISC.count + ' ' + per + ')';
+        btn.style.background = '#FFF7ED'; btn.style.color = '#9A3412'; btn.style.borderStyle = 'dashed';
+        btn.style.opacity = STAFF_DISC.remaining > 0 ? '1' : '0.55';
+    }
+}
+function toggleStaffDiscount() {
+    if (!staffDiscountActive && STAFF_DISC.remaining <= 0) {
+        fireSayyarCustomAlert('⚠️ انتهى عدد خصومات الموظف المسموحة ' + (STAFF_DISC.period === 'month' ? 'لهذا الشهر' : 'لهذا اليوم') + '.', 'error');
+        return;
+    }
+    staffDiscountActive = !staffDiscountActive;
+    refreshStaffDiscountButton();
+    updateDisplayedGrandTotal();
+}
+document.addEventListener('DOMContentLoaded', refreshStaffDiscountButton);
 
 // 🛡️ [إصلاح حرج] الدالة القديمة السابقة كانت تكتب أوامر خام بنافذة منبثقة فارغة - وهذا لا يتواصل مع أي جهاز فعلياً ولم يعمل يوماً
 // الآن تعمل فعلياً عبر الخادم الوسيط المحلي (يتطلب تفعيل "التوزيع التلقائي" من إعدادات طباعة هذا الجهاز)
@@ -2108,6 +2181,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 function resetPosInterfaceFields() {
+    staffDiscountActive = false; try { refreshStaffDiscountButton(); } catch (e) {}
     customerInvoiceCartItemsPool = []; 
     isRecalledOnlineOrderWithDiscount = false;
     renderCustomerCartDOMRows();
@@ -2713,6 +2787,8 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
     });
     b.push({ t: 'line', thick: true });
     b.push({ t: 'kv', k: 'الإجمالي / Subtotal', v: parseFloat(grossAmt).toFixed(3), money: true, size: 21 });
+    const sdInfo = (window.SAYYAR_STAFF_DISC_BY_ORDER || {})[String(orderId)];
+    if (sdInfo && sdInfo.amt > 0) b.push({ t: 'kv', k: 'خصم موظف (' + sdInfo.pct + '%)', v: '-' + parseFloat(sdInfo.amt).toFixed(3), money: true, size: 21 });
     if (parseFloat(walletDed) > 0) b.push({ t: 'kv', k: 'خصم المحفظة', v: '-' + parseFloat(walletDed).toFixed(3), money: true, size: 21 });
     b.push({ t: 'kv', k: 'الصافي / Total', v: parseFloat(netAmt).toFixed(3), money: true, size: 30, weight: 800 });
     b.push({ t: 'line' });
@@ -2833,8 +2909,17 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
     });
 
     let discountHtml = "";
+    const sdInfoL = (window.SAYYAR_STAFF_DISC_BY_ORDER || {})[String(orderId)];
+    if (sdInfoL && sdInfoL.amt > 0) {
+        discountHtml += `
+            <div style="display:flex; justify-content:space-between; margin:4px 0; font-size:13px; font-weight:bold;">
+                <span>خصم موظف (${parseFloat(sdInfoL.pct)}%):</span>
+                <span><bdi dir="ltr">-${parseFloat(sdInfoL.amt).toFixed(3)}</bdi>${RIAL_RECEIPT_HTML}</span>
+            </div>
+        `;
+    }
     if (parseFloat(walletDed) > 0) {
-        discountHtml = `
+        discountHtml += `
             <div style="display:flex; justify-content:space-between; margin:4px 0; font-size:13px; font-weight:bold;">
                 <span>خصم المحفظة:</span>
                 <span><bdi dir="ltr">-${parseFloat(walletDed).toFixed(3)}</bdi>${RIAL_RECEIPT_HTML}</span>
@@ -3559,6 +3644,7 @@ function executeFinalOrderCloseAndPayment() {
         fd.append('recalled_reservation_id', recalledResID); 
         fd.append('online_order_id', recalledOnlineID);
         fd.append('cart_details', JSON.stringify(customerInvoiceCartItemsPool));
+        if (staffDiscountActive) fd.append('staff_discount', '1');
         fd.append('car_plate', plate);
         fd.append('car_model', model);
         fd.append('car_color', color);
@@ -3567,10 +3653,13 @@ function executeFinalOrderCloseAndPayment() {
         fetch('pos.php', { method: 'POST', body: fd }).then(res => res.json()).then(data => {
             if (data.status === 'success') {
                 const giftDed = parseFloat(data.gift_deduction || 0);
+                const staffDiscAmt = parseFloat(data.staff_disc_amount || 0);
+                if (staffDiscAmt > 0 && data.inserted_id) { window.SAYYAR_STAFF_DISC_BY_ORDER = window.SAYYAR_STAFF_DISC_BY_ORDER || {}; window.SAYYAR_STAFF_DISC_BY_ORDER[String(data.inserted_id)] = { amt: staffDiscAmt, pct: parseFloat(data.staff_disc_pct || 0) }; }
+                if (data.staff_disc_remaining !== null && data.staff_disc_remaining !== undefined) STAFF_DISC.remaining = parseInt(data.staff_disc_remaining, 10) || 0;
                 if (data.invoice_url && data.inserted_id) { window.SAYYAR_INVOICE_URLS = window.SAYYAR_INVOICE_URLS || {}; window.SAYYAR_INVOICE_URLS[String(data.inserted_id)] = new URL(data.invoice_url, window.location.href).href; }
                 executeSilentThermalRoutingPrint(
                     String(data.inserted_id || Math.floor(Math.random() * 1000)),
-                    name, phone, (carInfo ? carInfo : '---'), String(currentCartGrandTotalValue), String(walletDeduction + giftDed), String(currentCartGrandTotalValue - walletDeduction - giftDed), String(finalEarnedPointsToSend), customerInvoiceCartItemsPool, pMethod
+                    name, phone, (carInfo ? carInfo : '---'), String(currentCartGrandTotalValue), String(walletDeduction + giftDed), String(data.net_amount !== undefined ? data.net_amount : (currentCartGrandTotalValue - staffDiscAmt - walletDeduction - giftDed)), String(finalEarnedPointsToSend), customerInvoiceCartItemsPool, pMethod
                 );
                 if (window.posGift && window.posGift.clear) window.posGift.clear(data);
 
