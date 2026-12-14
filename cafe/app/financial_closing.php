@@ -73,6 +73,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $back = 'financial_closing.php?d=' . urlencode($day) . ($isExec ? '&b=' . urlencode($bsel) : '');
     if (!hash_equals($_SESSION['csrf_token'], (string)($_POST['csrf'] ?? ''))) {
         $_SESSION['fc_flash'] = ['err', 'انتهت الجلسة، حدّث الصفحة وأعد المحاولة.'];
+    } elseif (isset($_POST['save_closing']) && !in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)) {
+        $_SESSION['fc_flash'] = ['err', '🔐 الإغلاق حصري لمدير الفرع أو المدير التنفيذي.'];
     } elseif (isset($_POST['save_closing'])) {
         $cb = $isExec ? (int)($_POST['close_branch'] ?? 0) : $myBranch;
         if ($cb <= 0 || ($isExec && $branches && !isset($branches[$cb]))) {

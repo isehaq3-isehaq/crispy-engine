@@ -555,6 +555,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // 🔒 الإغلاق الشامل للوردية: نقدي + فيزا + تحويل، يُحسب كل المتوقع بالسيرفر ويُحفظ باسم من أغلق الصندوق
     if (isset($_POST['action_submit_daily_close'])) {
+        // 🔐 الإغلاق حصري لمدير الفرع أو المدير التنفيذي
+        if (!in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)) {
+            $error_message = '🔐 إصدار الإغلاق وتصفير الصندوق حصري لمدير الفرع أو المدير التنفيذي.';
+        } else {
         $closing_date = date('Y-m-d');
         $closing_time = date('H:i:s');
         try {
@@ -604,6 +608,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } catch (\Exception $e) {
             error_log("Daily Close Error: " . $e->getMessage());
             $error_message = "خطأ أثناء قيد الإغلاق.";
+        }
         }
     }
 
@@ -1049,7 +1054,8 @@ if (isset($pdo)) {
                         <div><small>المبلغ المُسلَّم للإدارة</small><span id="ccHand">—</span></div>
                     </div>
                     <button type="submit" class="ccs-btn"><i class="bi bi-shield-lock-fill"></i> إصدار الإغلاق وتصفير الصندوق — باسم <?php echo htmlspecialchars($cc_closer); ?></button>
-                    <div style="font-size:11px;color:#777;margin-top:8px;line-height:1.7">يُحفظ الإغلاق باسم المستخدم الحالي (<?php echo htmlspecialchars($cc_closer); ?>) مع الكاشير المسؤول ووقت الإغلاق، وتبدأ وردية جديدة. مبلغ «الفكّة» يُرحَّل تلقائياً كرصيد افتتاحي للوردية التالية.</div>
+                    <div style="font-size:12px;color:#7F1D1D;font-weight:800;margin-top:10px">🔐 صلاحية إصدار الإغلاق: مدير الفرع أو المدير التنفيذي فقط.</div>
+                    <div style="font-size:11px;color:#777;margin-top:4px;line-height:1.7">يُحفظ الإغلاق باسم المستخدم الحالي (<?php echo htmlspecialchars($cc_closer); ?>) مع الكاشير المسؤول ووقت الإغلاق، وتبدأ وردية جديدة. مبلغ «الفكّة» يُرحَّل تلقائياً كرصيد افتتاحي للوردية التالية.</div>
                 </form>
             </div>
         </div>
