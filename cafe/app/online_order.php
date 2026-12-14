@@ -40,6 +40,8 @@ if (isset($pdo) && is_file(__DIR__ . '/table_qr_lib.php')) {
     if ($tq_on && isset($_GET['leave_table'])) { unset($_SESSION['tq_table']); header('Location: online_order.php'); exit; }
 }
 $tq_cur = ($tq_on && tq_mode($pdo) === 'order') ? tq_session() : null;
+// ⭐ إخفاء «كسب نقاط الولاء» في منيو الطاولة حسب إعداد صفحة الطاولات
+$tq_hide_loyalty = ($tq_cur && function_exists('tq_loyalty_visible') && !tq_loyalty_visible($pdo));
 
 // 👑 [دالة حقن رمز الريال العُماني القياسي الموحد لشاي سيار]
 if (!function_exists('get_omr_symbol')) {
@@ -1263,7 +1265,7 @@ if (isset($_SESSION['success_flash'])) { $pay_ok_msg = (string)$_SESSION['succes
             <span style="font-size:30px;">🍽️</span>
             <span style="flex:1;"><b style="font-size:16px;">أنت على طاولة <?php echo (int)$tq_cur['no']; ?></b><br><small style="opacity:.9;">اختر طلبك وأرسله — يصل للكاشير باسم طاولتك بدون ما تنادي أحد</small></span>
         </div>
-        <?php if (empty($_SESSION['customer_id'])): ?>
+        <?php if (empty($_SESSION['customer_id']) && empty($tq_hide_loyalty)): ?>
         <div style="background:#fff; border:1px solid #E2E8F0; border-radius:14px; padding:12px 14px; margin-bottom:16px;">
             <?php if (!empty($_SESSION['guest_phone'])): ?>
                 <div style="display:flex; align-items:center; gap:10px;">
@@ -1425,7 +1427,7 @@ if (isset($_SESSION['success_flash'])) { $pay_ok_msg = (string)$_SESSION['succes
     </div>
 
     <!-- 🎁 شريط الولاء والنقاط (محدث مع الخصم) -->
-    <div class="user-loyalty-banner">
+    <div class="user-loyalty-banner"<?php echo !empty($tq_hide_loyalty) ? ' style="display:none"' : ''; ?>>
         <?php if (isset($_SESSION['customer_id'])): ?>
             <div class="loyalty-top-row">
                 <div>
