@@ -2926,17 +2926,21 @@ function executeSilentThermalRoutingPrint(orderId, cName, cPhone, carInfo, gross
     const shouldOpenDrawer = (paymentMethod === 'cash');
 
     const st = getLocalPrinterSettings();
+    // 🧾 «تأكيد بدون طباعة الفاتورة»: لا تُطبع فاتورة الكاشير، ويُطبع بون المطبخ/النادل ويُفتح الدرج للنقدي
+    const skipCashier = !!window.SAYYAR_SKIP_CASHIER_RECEIPT;
     if (st && (st.method === 'local_bridge' || st.method === 'rawbt')) {
-        const jobs = [{ target: 'cashier', title: 'فاتورة الكاشير', openDrawer: shouldOpenDrawer,
+        const jobs = skipCashier ? [] : [{ target: 'cashier', title: 'فاتورة الكاشير', openDrawer: shouldOpenDrawer,
                         blocks: buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, grossAmt, walletDed, netAmt, liveTimeStr, paymentMethod) }];
+        if (skipCashier && shouldOpenDrawer && st.method === 'local_bridge') { SayyarPrint.agentCall('drawer', {}).catch(() => {}); }
         if (kitchenItems.length > 0) jobs.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ', orderId, cName, carInfo, kitchenItems, liveTimeStr) });
         if (waiterItems.length > 0) jobs.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل', orderId, cName, carInfo, waiterItems, liveTimeStr) });
 
+        if (!jobs.length) return;
         SayyarPrint.printJobs(jobs).catch(err => {
             notifyPrintFailure(err);
             // إن لم تُطبع فاتورة الكاشير نهائياً نفتح طباعة المتصفح كبديل حتى لا يضيع الإيصال
             const failed = err.failedTargets || ['cashier'];
-            if (st.fallback_browser && failed.indexOf('cashier') !== -1) {
+            if (!skipCashier && st.fallback_browser && failed.indexOf('cashier') !== -1) {
                 legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, walletDed, netAmt, earnedPoints, cartItems);
             }
         });
@@ -3137,7 +3141,7 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
     `;
 
     try {
-        let cDoc = cashierIframe.contentWindow.document; cDoc.open(); cDoc.write(cashierHtml); cDoc.close();
+        if (!window.SAYYAR_SKIP_CASHIER_RECEIPT) { let cDoc = cashierIframe.contentWindow.document; cDoc.open(); cDoc.write(cashierHtml); cDoc.close(); }
         let kDoc = kitchenIframe.contentWindow.document; kDoc.open(); kDoc.write(kitchenHtml); kDoc.close();
     } catch(e) { console.log("Silent Print Active", e); }
 }
@@ -3658,10 +3662,49 @@ function removeCartItemEntirely(index) {
     renderCustomerCartDOMRows();
 }
 
+// 🧾 نافذة تأكيد التحصيل: تأكيد مع طباعة الفاتورة، أو بدون طباعة، أو رفض
 function executeFinalOrderCloseAndPayment() {
     if (customerInvoiceCartItemsPool.length === 0) { fireSayyarCustomAlert("⚠️ السلة فارغة تماماً!", "error"); return; }
-    
-    if (confirm('هل أنت متأكد من إغلاق وتحصيل الفاتورة وتصفير الشاشة للزبون التالي؟')) {
+    const btnPay = document.getElementById('btnFinalPayOrder');
+    if (btnPay && btnPay.disabled) return;
+    let m = document.getElementById('posPayConfirmModal');
+    if (!m) {
+        m = document.createElement('div');
+        m.id = 'posPayConfirmModal';
+        m.className = 'modal-custom-overlay';
+        m.innerHTML = '<div class="sayyar-alert-card" style="max-width:420px; border-top-color:var(--pos-green); text-align:center;">'
+            + '<div style="font-size:40px; line-height:1; margin-bottom:6px;">🧾</div>'
+            + '<h3 style="font-size:17px; color:var(--pos-green); margin-bottom:6px;">تأكيد إغلاق وتحصيل الفاتورة</h3>'
+            + '<div id="posPayConfirmSummary" style="background:#FAF8F4; border:1px solid var(--pos-border); border-radius:10px; padding:10px 12px; margin:8px 0 14px; font-size:14px; line-height:1.9; text-align:right;"></div>'
+            + '<div style="display:flex; flex-direction:column; gap:8px;">'
+            + '<button type="button" class="btn-sayyar-alert-close" id="posPayConfirmPrint" style="width:100%; background:var(--pos-green); padding:13px; font-size:15px;">🖨️ تأكيد وطباعة الفاتورة</button>'
+            + '<button type="button" class="btn-sayyar-alert-close" id="posPayConfirmNoPrint" style="width:100%; background:#fff; color:var(--pos-green); border:2px solid var(--pos-green); padding:11px;">✅ تأكيد بدون طباعة الفاتورة</button>'
+            + '<button type="button" class="btn-sayyar-alert-close" id="posPayConfirmCancel" style="width:100%; background:#fff; color:#B91C1C; border:2px solid #FCA5A5; padding:11px;">✖ رفض والرجوع للسلة</button>'
+            + '</div></div>';
+        document.body.appendChild(m);
+        m.querySelector('#posPayConfirmPrint').onclick = function () { closeCustomModalView('posPayConfirmModal'); doFinalOrderCloseAndPayment(true); };
+        m.querySelector('#posPayConfirmNoPrint').onclick = function () { closeCustomModalView('posPayConfirmModal'); doFinalOrderCloseAndPayment(false); };
+        m.querySelector('#posPayConfirmCancel').onclick = function () { closeCustomModalView('posPayConfirmModal'); };
+        m.addEventListener('click', function (e) { if (e.target === m) closeCustomModalView('posPayConfirmModal'); });
+    }
+    const pmEl = document.querySelector('input[name="payment_method_pos"]:checked');
+    const pmLbl = { cash: '💵 نقدي', visa: '💳 فيزا', bank: '🏦 تحويل' }[pmEl ? pmEl.value : 'cash'] || '';
+    const qty = customerInvoiceCartItemsPool.reduce((a, it) => a + (parseInt(it.quantity, 10) || 1), 0);
+    const totalTxt = (document.getElementById('grandTotalNumber') || {}).textContent || '0.000';
+    const custName = (document.getElementById('posCustomerName').value || '').trim();
+    document.getElementById('posPayConfirmSummary').innerHTML =
+        '<div style="display:flex; justify-content:space-between;"><span>صافي الإجمالي</span><b style="color:var(--pos-green); font-size:17px;">' + escapeHtml(totalTxt) + ' ' + <?php echo json_encode(get_omr_symbol(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?> + '</b></div>'
+        + '<div style="display:flex; justify-content:space-between;"><span>طريقة السداد</span><b>' + pmLbl + '</b></div>'
+        + '<div style="display:flex; justify-content:space-between;"><span>عدد الأصناف</span><b>' + qty + '</b></div>'
+        + (custName ? '<div style="display:flex; justify-content:space-between;"><span>الزبون</span><b>' + escapeHtml(custName) + '</b></div>' : '')
+        + '<div style="font-size:11px; color:#777; margin-top:4px;">بون المطبخ والنادل يُطبع في الحالتين حتى يُجهَّز الطلب.</div>';
+    openCustomModalView('posPayConfirmModal');
+    setTimeout(() => { const b = document.getElementById('posPayConfirmPrint'); if (b) b.focus(); }, 50);
+}
+
+function doFinalOrderCloseAndPayment(printReceipt) {
+    if (customerInvoiceCartItemsPool.length === 0) { fireSayyarCustomAlert("⚠️ السلة فارغة تماماً!", "error"); return; }
+    {
         // 🛡️ تجميد الزر لمنع الضغط المزدوج (Idempotency UI Lock)
         const btnPay = document.getElementById('btnFinalPayOrder');
         if (btnPay) { 
@@ -3721,10 +3764,11 @@ function executeFinalOrderCloseAndPayment() {
                 if (data.staff_disc_remaining !== null && data.staff_disc_remaining !== undefined) STAFF_DISC.remaining = parseInt(data.staff_disc_remaining, 10) || 0;
                 try { refreshStaffDiscountButton(); } catch (e) {}
                 if (data.invoice_url && data.inserted_id) { window.SAYYAR_INVOICE_URLS = window.SAYYAR_INVOICE_URLS || {}; window.SAYYAR_INVOICE_URLS[String(data.inserted_id)] = new URL(data.invoice_url, window.location.href).href; }
-                executeSilentThermalRoutingPrint(
+                window.SAYYAR_SKIP_CASHIER_RECEIPT = (printReceipt === false);
+                try { executeSilentThermalRoutingPrint(
                     String(data.inserted_id || Math.floor(Math.random() * 1000)),
                     name, phone, (carInfo ? carInfo : '---'), String(currentCartGrandTotalValue), String(walletDeduction + giftDed), String(data.net_amount !== undefined ? data.net_amount : (currentCartGrandTotalValue - staffDiscAmt - walletDeduction - giftDed)), String(finalEarnedPointsToSend), customerInvoiceCartItemsPool, pMethod
-                );
+                ); } finally { window.SAYYAR_SKIP_CASHIER_RECEIPT = false; }
                 if (window.posGift && window.posGift.clear) window.posGift.clear(data);
 
                 resetPosInterfaceFields();
