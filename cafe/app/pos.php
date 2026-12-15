@@ -2125,7 +2125,7 @@ const CURRENT_BRANCH_EMAIL_STR= '<?php echo htmlspecialchars(addslashes($current
 const CURRENT_USER_ROLE_STR = '<?php echo htmlspecialchars(addslashes($user_role)); ?>';
 
 function openCustomModalView(id) { document.getElementById(id).style.display = 'flex'; }
-function closeCustomModalView(id) { document.getElementById(id).style.display = 'none'; }
+function closeCustomModalView(id) { document.getElementById(id).style.display = 'none'; if (id === 'posOnlineOrdersQueryModal') { const w = document.getElementById('posOrderToasts'); if (w) w.style.visibility = ''; } }
 
 function updateDisplayedGrandTotal() {
     let baseTotal = currentCartGrandTotalValue || 0;
@@ -2409,6 +2409,21 @@ function playPosToastSound() {
 document.addEventListener('pointerdown', function posAudioUnlock() {
     try { if (!globalAudioBeepContext) globalAudioBeepContext = new (window.AudioContext || window.webkitAudioContext)(); if (globalAudioBeepContext.state === 'suspended') globalAudioBeepContext.resume(); } catch (e) {}
 }, { once: true });
+function posShowOnlineOrder(orderId) {
+    openCustomModalView('posOnlineOrdersQueryModal');
+    const w = document.getElementById('posOrderToasts'); if (w) w.style.visibility = 'hidden';
+    setTimeout(() => {
+        const rows = document.querySelectorAll('#onlineOrdersTableBodyDOM tr');
+        rows.forEach(tr => {
+            const td = tr.querySelector('td');
+            if (td && td.textContent.trim() === '#' + orderId) {
+                tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                tr.style.transition = 'background .4s'; tr.style.background = '#FEF9C3';
+                setTimeout(() => { tr.style.background = ''; }, 2500);
+            }
+        });
+    }, 150);
+}
 function renderPosOrderToasts(list) {
     let wrap = document.getElementById('posOrderToasts');
     if (!wrap) {
@@ -2425,6 +2440,9 @@ function renderPosOrderToasts(list) {
         document.head.appendChild(st);
         wrap = document.createElement('div'); wrap.id = 'posOrderToasts'; document.body.appendChild(wrap);
     }
+    // الإشعارات لا تغطي نافذة الطلبات أونلاين وهي مفتوحة (حتى لا تُضغط أزرار القبول بالخطأ)
+    const onlineModal = document.getElementById('posOnlineOrdersQueryModal');
+    wrap.style.visibility = (onlineModal && onlineModal.style.display === 'flex') ? 'hidden' : '';
     const now = Date.now();
     const waiting = (list || []).filter(o => (o.status === 'pending' || o.status === 'outside') && !(posToastSnooze[o.id + ':' + o.status] > now));
     const keep = {};
@@ -2441,10 +2459,12 @@ function renderPosOrderToasts(list) {
         let cnt = 0; try { (JSON.parse(o.cart_details) || []).forEach(ci => cnt += parseInt(ci.quantity || ci.qty || 1) || 1); } catch (e) {}
         const sub = [o.customer_name ? escapeHtml(o.customer_name) : '', cnt ? cnt + ' صنف' : '', (parseFloat(o.total_amount) || 0).toFixed(3) + (window.OMR_SYM_HTML || ''), isOut && (o.car_plate || o.car_model) ? '🚗 ' + escapeHtml([o.car_plate, o.car_model, o.car_color].filter(Boolean).join(' - ')) : ''].filter(Boolean).join(' · ');
         el.innerHTML = '<span class="ic">' + (isOut ? '🚗' : '🔔') + '</span><span class="tx"><b>' + title + '</b><small>' + sub + '</small></span>'
-            + '<button type="button" class="go">' + (isOut ? 'عرض الطلب' : 'فتح وقبول') + '</button><button type="button" class="x" title="إخفاء دقيقة">×</button>';
+            + '<button type="button" class="go">👁️ عرض الطلب</button><button type="button" class="x" title="إخفاء دقيقة">×</button>';
         el.addEventListener('click', e => {
-            if (e.target.classList.contains('x')) { e.stopPropagation(); posToastSnooze[o.id + ':' + o.status] = Date.now() + 60000; el.classList.add('bye'); setTimeout(() => el.remove(), 350); return; }
-            openCustomModalView('posOnlineOrdersQueryModal');
+            e.preventDefault(); e.stopPropagation();
+            if (e.target.classList.contains('x')) { posToastSnooze[o.id + ':' + o.status] = Date.now() + 60000; el.classList.add('bye'); setTimeout(() => el.remove(), 350); return; }
+            // 👁️ يفتح صفحة الطلبات أونلاين فقط ويُبرز الطلب — القبول يبقى بيد الكاشير من زر «قبول وطباعة»
+            posShowOnlineOrder(parseInt(o.id));
         });
         wrap.prepend(el);
     });
