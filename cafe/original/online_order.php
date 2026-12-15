@@ -885,6 +885,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $grace_expires = date('Y-m-d H:i:s', strtotime('+30 seconds'));
                 $grace_expires_ts = time() + 30;
                 $initial_order_status = 'grace_period';
+                // 🪑 طلب الطاولة يصل للكاشير فوراً بدون مهلة الـ30 ثانية (يبقى إلغاؤه متاحاً ما دام لم يُقبل)
+                if (!empty($table_no)) {
+                    $grace_expires = date('Y-m-d H:i:s');
+                    $grace_expires_ts = time();
+                    $initial_order_status = 'pending';
+                }
 
                 $verified_json_payload = json_encode($verified_cart_items, JSON_UNESCAPED_UNICODE);
 
