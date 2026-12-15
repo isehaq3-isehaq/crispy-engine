@@ -2388,10 +2388,75 @@ function escapeHtml(text) {
     return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
+// 🔔 [إشعار علوي] كل طلب أونلاين/طاولة ينتظر الكاشير (قيد الموافقة أو الزبون بالخارج) ينزل كإشعار من أعلى الشاشة
+// ويختفي تلقائياً بمجرد التعامل معه (قبوله أو تحويله أو إلغاؤه). زر × يخفيه دقيقة ثم يعود إن لم يُعالج.
+const posToastSnooze = {};
+// 🔈 نغمة خفيفة (دينغ-دونغ هادئة) عند نزول إشعار طلب جديد
+function playPosToastSound() {
+    try {
+        if (!globalAudioBeepContext) globalAudioBeepContext = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = globalAudioBeepContext;
+        if (ctx.state === 'suspended') ctx.resume();
+        [[783.99, 0], [1046.5, 0.18]].forEach(([f, d]) => {
+            const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + d;
+            o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+            o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.62);
+        });
+    } catch (e) {}
+}
+// المتصفح يمنع الصوت قبل أول لمسة: نجهّز الصوت عند أول نقرة على الصفحة
+document.addEventListener('pointerdown', function posAudioUnlock() {
+    try { if (!globalAudioBeepContext) globalAudioBeepContext = new (window.AudioContext || window.webkitAudioContext)(); if (globalAudioBeepContext.state === 'suspended') globalAudioBeepContext.resume(); } catch (e) {}
+}, { once: true });
+function renderPosOrderToasts(list) {
+    let wrap = document.getElementById('posOrderToasts');
+    if (!wrap) {
+        const st = document.createElement('style');
+        st.textContent = '#posOrderToasts{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;flex-direction:column;gap:8px;width:min(560px,94vw);pointer-events:none}'
+            + '.pos-otoast{pointer-events:auto;display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:11px 12px;box-shadow:0 12px 30px rgba(0,0,0,.22);border-right:6px solid var(--pos-blue,#1D4ED8);cursor:pointer;animation:posToastIn .45s cubic-bezier(.2,.9,.3,1.2);font-family:inherit;direction:rtl}'
+            + '.pos-otoast.tbl{border-right-color:var(--pos-green,#0F754C)}.pos-otoast.out{border-right-color:var(--pos-orange,#D97706)}'
+            + '.pos-otoast .ic{font-size:26px;line-height:1;animation:posToastRing 1.2s ease-in-out infinite}.pos-otoast .tx{flex:1;min-width:0}.pos-otoast b{display:block;font-size:14px;color:#111}'
+            + '.pos-otoast small{display:block;font-size:12px;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pos-otoast .go{background:var(--pos-blue,#1D4ED8);color:#fff;border:0;border-radius:9px;padding:8px 12px;font-weight:800;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap}'
+            + '.pos-otoast.tbl .go{background:var(--pos-green,#0F754C)}.pos-otoast.out .go{background:var(--pos-orange,#D97706)}.pos-otoast .x{background:transparent;border:0;font-size:18px;color:#999;cursor:pointer;padding:0 4px}'
+            + '.pos-otoast.bye{animation:posToastOut .35s ease forwards}'
+            + '@keyframes posToastIn{from{transform:translateY(-120%);opacity:0}to{transform:translateY(0);opacity:1}}@keyframes posToastOut{to{transform:translateY(-120%);opacity:0}}'
+            + '@keyframes posToastRing{0%,100%{transform:rotate(0)}15%{transform:rotate(-15deg)}30%{transform:rotate(12deg)}45%{transform:rotate(-8deg)}60%{transform:rotate(0)}}';
+        document.head.appendChild(st);
+        wrap = document.createElement('div'); wrap.id = 'posOrderToasts'; document.body.appendChild(wrap);
+    }
+    const now = Date.now();
+    const waiting = (list || []).filter(o => (o.status === 'pending' || o.status === 'outside') && !(posToastSnooze[o.id + ':' + o.status] > now));
+    const keep = {};
+    let addedNew = false;
+    waiting.forEach(o => {
+        const key = 'pt-' + parseInt(o.id) + '-' + o.status;
+        keep[key] = 1;
+        if (document.getElementById(key)) return;
+        if (!(posToastSnooze[o.id + ':' + o.status])) addedNew = true;
+        const isTbl = parseInt(o.table_number) > 0, isOut = o.status === 'outside';
+        const el = document.createElement('div');
+        el.id = key; el.className = 'pos-otoast' + (isOut ? ' out' : (isTbl ? ' tbl' : ''));
+        const title = isOut ? ('🚗 الزبون وصل بالخارج — طلب #' + parseInt(o.id)) : (isTbl ? ('🍽️ طلب جديد من طاولة ' + parseInt(o.table_number)) : ('🛎️ طلب أونلاين جديد #' + parseInt(o.id)));
+        let cnt = 0; try { (JSON.parse(o.cart_details) || []).forEach(ci => cnt += parseInt(ci.quantity || ci.qty || 1) || 1); } catch (e) {}
+        const sub = [o.customer_name ? escapeHtml(o.customer_name) : '', cnt ? cnt + ' صنف' : '', (parseFloat(o.total_amount) || 0).toFixed(3) + (window.OMR_SYM_HTML || ''), isOut && (o.car_plate || o.car_model) ? '🚗 ' + escapeHtml([o.car_plate, o.car_model, o.car_color].filter(Boolean).join(' - ')) : ''].filter(Boolean).join(' · ');
+        el.innerHTML = '<span class="ic">' + (isOut ? '🚗' : '🔔') + '</span><span class="tx"><b>' + title + '</b><small>' + sub + '</small></span>'
+            + '<button type="button" class="go">' + (isOut ? 'عرض الطلب' : 'فتح وقبول') + '</button><button type="button" class="x" title="إخفاء دقيقة">×</button>';
+        el.addEventListener('click', e => {
+            if (e.target.classList.contains('x')) { e.stopPropagation(); posToastSnooze[o.id + ':' + o.status] = Date.now() + 60000; el.classList.add('bye'); setTimeout(() => el.remove(), 350); return; }
+            openCustomModalView('posOnlineOrdersQueryModal');
+        });
+        wrap.prepend(el);
+    });
+    if (addedNew) playPosToastSound();
+    [...wrap.children].forEach(el => { if (!keep[el.id] && !el.classList.contains('bye')) { el.classList.add('bye'); setTimeout(() => el.remove(), 350); } });
+}
+
 function fetchLiveOnlineOrdersQueue() {
     fetch('pos.php?action_fetch_live_online_orders=1')
     .then(res => res.json())
     .then(list => {
+        try { renderPosOrderToasts(list); } catch (e) { console.warn('toasts', e); }
         const btnTrigger = document.getElementById('btnOnlineOrdersMasterTrigger');
         const counterLbl = document.getElementById('lblLiveOnlineOrdersCounter');
         const tbody = document.getElementById('onlineOrdersTableBodyDOM');
@@ -2402,9 +2467,7 @@ function fetchLiveOnlineOrdersQueue() {
 
         if (hasPendingOrOutside) {
             btnTrigger.classList.add('pulsing-alert');
-            if (list.length > lastKnownOnlineOrderCount) {
-                playSoftChimeAlertSound();
-            }
+            // 🔈 الصوت يصدر الآن مع الإشعار العلوي (playPosToastSound) فلا نكرره هنا
         } else {
             btnTrigger.classList.remove('pulsing-alert');
         }
