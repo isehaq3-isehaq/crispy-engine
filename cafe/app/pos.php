@@ -2926,14 +2926,16 @@ function executeSilentThermalRoutingPrint(orderId, cName, cPhone, carInfo, gross
     const shouldOpenDrawer = (paymentMethod === 'cash');
 
     const st = getLocalPrinterSettings();
+    // 🧾 [بدون طباعة] في طباعة المتصفح لا يُطبع أي شيء
+    if (window.SAYYAR_SKIP_CASHIER_RECEIPT && !(st && (st.method === 'local_bridge' || st.method === 'rawbt'))) return;
     // 🧾 «تأكيد بدون طباعة الفاتورة»: لا تُطبع فاتورة الكاشير، ويُطبع بون المطبخ/النادل ويُفتح الدرج للنقدي
     const skipCashier = !!window.SAYYAR_SKIP_CASHIER_RECEIPT;
     if (st && (st.method === 'local_bridge' || st.method === 'rawbt')) {
         const jobs = skipCashier ? [] : [{ target: 'cashier', title: 'فاتورة الكاشير', openDrawer: shouldOpenDrawer,
                         blocks: buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, grossAmt, walletDed, netAmt, liveTimeStr, paymentMethod) }];
         if (skipCashier && shouldOpenDrawer && st.method === 'local_bridge') { SayyarPrint.agentCall('drawer', {}).catch(() => {}); }
-        if (kitchenItems.length > 0) jobs.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ', orderId, cName, carInfo, kitchenItems, liveTimeStr) });
-        // «تأكيد بدون طباعة الفاتورة» يوقف بون النادل أيضاً، ويبقى بون المطبخ فقط
+        // «تأكيد بدون طباعة الفاتورة» يوقف كل الطباعة: الفاتورة وبون المطبخ وبون النادل
+        if (kitchenItems.length > 0 && !skipCashier) jobs.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ', orderId, cName, carInfo, kitchenItems, liveTimeStr) });
         if (waiterItems.length > 0 && !skipCashier) jobs.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل', orderId, cName, carInfo, waiterItems, liveTimeStr) });
 
         if (!jobs.length) return;
@@ -3142,7 +3144,8 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
     `;
 
     try {
-        if (!window.SAYYAR_SKIP_CASHIER_RECEIPT) { let cDoc = cashierIframe.contentWindow.document; cDoc.open(); cDoc.write(cashierHtml); cDoc.close(); }
+        if (window.SAYYAR_SKIP_CASHIER_RECEIPT) return;
+        let cDoc = cashierIframe.contentWindow.document; cDoc.open(); cDoc.write(cashierHtml); cDoc.close();
         let kDoc = kitchenIframe.contentWindow.document; kDoc.open(); kDoc.write(kitchenHtml); kDoc.close();
     } catch(e) { console.log("Silent Print Active", e); }
 }
@@ -3698,7 +3701,7 @@ function executeFinalOrderCloseAndPayment() {
         + '<div style="display:flex; justify-content:space-between;"><span>طريقة السداد</span><b>' + pmLbl + '</b></div>'
         + '<div style="display:flex; justify-content:space-between;"><span>عدد الأصناف</span><b>' + qty + '</b></div>'
         + (custName ? '<div style="display:flex; justify-content:space-between;"><span>الزبون</span><b>' + escapeHtml(custName) + '</b></div>' : '')
-        + '<div style="font-size:11px; color:#777; margin-top:4px;">بون المطبخ يُطبع في الحالتين، وبون النادل مع «تأكيد وطباعة الفاتورة» فقط.</div>';
+        + '<div style="font-size:11px; color:#777; margin-top:4px;">«بدون طباعة» لا يطبع الفاتورة ولا بون المطبخ ولا النادل.</div>';
     openCustomModalView('posPayConfirmModal');
     setTimeout(() => { const b = document.getElementById('posPayConfirmPrint'); if (b) b.focus(); }, 50);
 }
