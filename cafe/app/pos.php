@@ -2933,7 +2933,8 @@ function executeSilentThermalRoutingPrint(orderId, cName, cPhone, carInfo, gross
                         blocks: buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, grossAmt, walletDed, netAmt, liveTimeStr, paymentMethod) }];
         if (skipCashier && shouldOpenDrawer && st.method === 'local_bridge') { SayyarPrint.agentCall('drawer', {}).catch(() => {}); }
         if (kitchenItems.length > 0) jobs.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ', orderId, cName, carInfo, kitchenItems, liveTimeStr) });
-        if (waiterItems.length > 0) jobs.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل', orderId, cName, carInfo, waiterItems, liveTimeStr) });
+        // «تأكيد بدون طباعة الفاتورة» يوقف بون النادل أيضاً، ويبقى بون المطبخ فقط
+        if (waiterItems.length > 0 && !skipCashier) jobs.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل', orderId, cName, carInfo, waiterItems, liveTimeStr) });
 
         if (!jobs.length) return;
         SayyarPrint.printJobs(jobs).catch(err => {
@@ -3697,7 +3698,7 @@ function executeFinalOrderCloseAndPayment() {
         + '<div style="display:flex; justify-content:space-between;"><span>طريقة السداد</span><b>' + pmLbl + '</b></div>'
         + '<div style="display:flex; justify-content:space-between;"><span>عدد الأصناف</span><b>' + qty + '</b></div>'
         + (custName ? '<div style="display:flex; justify-content:space-between;"><span>الزبون</span><b>' + escapeHtml(custName) + '</b></div>' : '')
-        + '<div style="font-size:11px; color:#777; margin-top:4px;">بون المطبخ والنادل يُطبع في الحالتين حتى يُجهَّز الطلب.</div>';
+        + '<div style="font-size:11px; color:#777; margin-top:4px;">بون المطبخ يُطبع في الحالتين، وبون النادل مع «تأكيد وطباعة الفاتورة» فقط.</div>';
     openCustomModalView('posPayConfirmModal');
     setTimeout(() => { const b = document.getElementById('posPayConfirmPrint'); if (b) b.focus(); }, 50);
 }
