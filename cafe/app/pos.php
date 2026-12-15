@@ -832,6 +832,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $stmt->execute([$c_name, $c_phone, $notes, $meta_data_json, $recall_id, $branch_id]);
                         try { $pdo->prepare("UPDATE reservations SET updated_by_name = ? WHERE id = ? AND branch_id = ?")->execute([$pos_staff_name, $recall_id, $branch_id]); } catch (\Throwable $e) {}
                     } else {
+                        // 🛡️ منع تكرار التعليق (ضغطتان سريعتان أو إعادة إرسال): نفس الطلب خلال 20 ثانية يُعاد رقمه بدل إنشاء نسخة ثانية
+                        $hold_lock = 'sayyar_hold_' . (int)$branch_id;
+                        try { $pdo->query("SELECT GET_LOCK(" . $pdo->quote($hold_lock) . ", 8)"); } catch (\Throwable $e) {}
+                        $dupId = 0;
+                        try {
+                            $stDup = $pdo->prepare("SELECT id FROM reservations WHERE branch_id = ? AND customer_phone = ? AND cart_meta_data = ? AND status = 'pending' AND created_at >= (NOW() - INTERVAL 20 SECOND) ORDER BY id DESC LIMIT 1");
+                            $stDup->execute([$branch_id, $c_phone, $meta_data_json]);
+                            $dupId = (int)$stDup->fetchColumn();
+                        } catch (\Throwable $e) { $dupId = 0; }
+                        if ($dupId > 0) {
+                            $pdo->rollBack();
+                            try { $pdo->query("SELECT RELEASE_LOCK(" . $pdo->quote($hold_lock) . ")"); } catch (\Throwable $e) {}
+                            echo json_encode(['status' => 'success', 'duplicate' => true, 'reservation_id' => $dupId, 'message' => 'هذا الطلب معلّق مسبقاً (تم تجاهل الضغطة المكررة).'], JSON_UNESCAPED_UNICODE);
+                            exit;
+                        }
                         $stmt = $pdo->prepare("INSERT INTO reservations (branch_id, customer_name, customer_phone, reservation_date, reservation_time, party_size, notes, cart_meta_data, status) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'pending')");
                         $stmt->execute([$branch_id, $c_name, $c_phone, $today_date, date('H:i'), $notes, $meta_data_json]);
                         $new_hold_id = (int)$pdo->lastInsertId();
@@ -847,6 +862,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $hold_id = $recall_id > 0 ? $recall_id : (int)($new_hold_id ?? 0);
                     pos_staff_log($pdo, $branch_id, 'hold', $hold_id, $pos_staff_id, $pos_staff_name, $recall_id > 0 ? 'add_to_hold' : 'new_hold', $new_items_note !== '' ? ('الأصناف: ' . $new_items_note) : 'حفظ الطلب بدون أصناف جديدة');
                     $pdo->commit();
+                    if (isset($hold_lock)) { try { $pdo->query("SELECT RELEASE_LOCK(" . $pdo->quote($hold_lock) . ")"); } catch (\Throwable $e) {} }
                     echo json_encode(['status' => 'success', 'reservation_id' => $hold_id, 'message' => 'تم تحويل الطلب وإدراجه بطاولة الفرع وشطبه تلقائياً من الأونلاين بنجاح! 🪑✨']);
                     exit;
                 }
@@ -1885,7 +1901,7 @@ if (isset($pdo)) {
                     </div>
                     <div id="posGiftApplied" style="display:none; background:#F3E8FF; color:#5B21B6; padding:8px 10px; border-radius:10px; margin-bottom:6px; font-size:13px; font-weight:bold;"></div>
                     <?php endif; ?>
-                    <button type="button" class="btn-reservation-trigger" onclick="convertCurrentOrderToReservation()" style="width:100%; justify-content:center; padding:11px; margin-bottom:6px; background:var(--pos-orange);"><i class="bi bi-pause-fill"></i> تعليق / حفظ الطلب معلقاً (طاولة)</button>
+                    <button type="button" id="btnHoldOrder" class="btn-reservation-trigger" onclick="convertCurrentOrderToReservation()" style="width:100%; justify-content:center; padding:11px; margin-bottom:6px; background:var(--pos-orange);"><i class="bi bi-pause-fill"></i> تعليق / حفظ الطلب معلقاً (طاولة)</button>
                     <!-- 🛡️ إضافة ID للزر لتطبيق حماية الـ Double Submit -->
                     <button type="button" id="btnFinalPayOrder" class="btn-reservation-trigger" onclick="executeFinalOrderCloseAndPayment()" style="width:100%; justify-content:center; padding:11px; background:var(--pos-green);"><i class="bi bi-printer-fill"></i> إغلاق وتحصيل الفاتورة</button>
                 </div>
@@ -3799,7 +3815,10 @@ function doFinalOrderCloseAndPayment(printReceipt) {
     }
 }
 
+let sayyarHoldInFlight = false;
 function convertCurrentOrderToReservation() {
+    // 🛡️ منع الضغط المزدوج على زر التعليق
+    if (sayyarHoldInFlight) return;
     if (customerInvoiceCartItemsPool.length === 0) { fireSayyarCustomAlert("⚠️ السلة فارغة!", "error"); return; }
     const phone = document.getElementById('posCustomerPhone').value.trim();
     if (phone === "") { fireSayyarCustomAlert("⚠️ يجب إدخال رقم الهاتف لتعليق الطلب وحفظه بالمنشأة.", "error"); return; }
@@ -3834,9 +3853,15 @@ function convertCurrentOrderToReservation() {
     fd.append('recalled_online_order_id', recalledOnlineID);
     fd.append('notes', orderType === 'table' ? 'طاولة رقم ' + tableNum : 'سفري سيارة ' + model);
 
+    sayyarHoldInFlight = true;
+    const btnHold = document.getElementById('btnHoldOrder');
+    const btnHoldHtml = btnHold ? btnHold.innerHTML : '';
+    const unlockHold = () => { sayyarHoldInFlight = false; if (btnHold) { btnHold.disabled = false; btnHold.style.opacity = '1'; btnHold.innerHTML = btnHoldHtml; } };
+    if (btnHold) { btnHold.disabled = true; btnHold.style.opacity = '0.6'; btnHold.innerHTML = '<i class="bi bi-hourglass-split"></i> جاري تعليق الطلب...'; }
+
     fetch('pos.php', { method: 'POST', body: fd }).then(res => res.json()).then(async data => {
         if(data.status === 'success') {
-            if (holdTicketItems.length) {
+            if (holdTicketItems.length && !data.duplicate) {
                 const info = orderType === 'table' ? ('طاولة رقم ' + tableNum) : [plate, model, color].filter(Boolean).join(' - ');
                 const label = parseInt(recalledResID) > 0 ? 'إضافة لطلب معلّق' : 'طلب معلّق';
                 try { await Promise.race([dispatchHoldTickets({ order: 'H' + (data.reservation_id || recalledResID || ''), items: holdTicketItems, label: label, cname: name, info: info, staff: POS_STAFF_NAME }), new Promise(r => setTimeout(r, 12000))]); } catch (e) {}
@@ -3844,6 +3869,7 @@ function convertCurrentOrderToReservation() {
             resetPosInterfaceFields();
             window.location.reload();
         } else {
+            unlockHold();
             fireSayyarCustomAlert(data.message, "error");
         }
     }).catch(err => { window.location.reload(); });
