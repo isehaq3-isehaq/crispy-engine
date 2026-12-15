@@ -617,8 +617,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // 🗓️ معايير الفرز
 $current_year_month = date('Y-m');
-$start_date     = $_GET['start_date'] ?? $current_year_month . '-01';
-$end_date       = $_GET['end_date'] ?? date('Y-m-t');
+$start_date     = $_GET['start_date'] ?? date('Y-m-d'); // 📅 الافتراضي: اليوم
+$end_date       = $_GET['end_date'] ?? date('Y-m-d');
 $search_company = trim($_GET['search_company'] ?? '');
 $is_credit_only = trim($_GET['is_credit_only'] ?? 'all'); 
 
