@@ -72,6 +72,7 @@ object Car {
         rpm?.let { o.put("rpm", it) }
         coolant?.let { o.put("coolant", it) }
         if (devicesChanged) { o.put("devices", true); devicesChanged = false }
+        GmapsListener.data?.let { o.put("gmaps", it) }
         if (logs.isNotEmpty()) { o.put("log", logs.joinToString("\n")); logs.clear() }
         return o
     }

@@ -423,3 +423,9 @@ body.super .ring{stroke:#5aa8ff;stroke-opacity:.7}
 body.super .compass .rose line,body.super .rose line{stroke:#8fc3ff}
 body.super .car-wrap{filter:drop-shadow(0 6px 14px rgba(60,140,255,.45))}
 body.super .stat{border-color:#3b5372}
+
+.nav-gicon{width:54px;height:54px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 0 6px var(--ac))}
+.nav-gicon[hidden],.nav-arrow[hidden],#navSub[hidden]{display:none}
+#navSub{display:block;font-size:12px;color:var(--tx2);margin-top:2px}
+.nav-turn.gmaps{border-inline-start-color:#1a73e8}
+#gmapsRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}

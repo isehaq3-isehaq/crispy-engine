@@ -352,6 +352,7 @@
   function openSettings() {
     snapshot = JSON.stringify(S);
     for (const [id, k] of Object.entries(fields)) { const el = $(id); el.type === 'checkbox' ? el.checked = S[k] : el.value = S[k]; }
+    if (NATIVE && Android.gmapsAccess) $('gmapsState').textContent = Android.gmapsAccess() ? 'مفعّلة ✅' : 'غير مفعّلة';
     if (NATIVE && Android.autostart) { $('sAuto').checked = Android.autostart(); $('homeHint').hidden = !Android.isDefaultHome || Android.isDefaultHome(); }
     renderAppsEditor();
     if (NATIVE) { fillAppPicker(); fillObdDevices(); btDiag(); }
@@ -598,6 +599,7 @@
       live.obdFuel = fuel; T.fuelL = fuel / 100 * S.tank;
     } else if (!live.obdOn) live.obdFuel = null;
     if (d.fuelUnsupported) live.fuelUnsupported = true;
+    showGmaps(d.gmaps || null);
     if (d.log) log(d.log);
     if (d.devices && $('settings').open) { fillObdDevices(); btDiag(); }
     if (S.demo) return;
@@ -757,6 +759,10 @@
   $('btnRecenter').onclick = () => { follow = true; if (map && live.lat != null) map.setView([live.lat, live.lon], autoZoom()); };
   const MAPS = 'com.google.android.apps.maps';
   $('btnNavMaps').onclick = () => {
+    if (NATIVE && Android.gmapsAccess && !Android.gmapsAccess() && !S.gmapsAsked) {
+      S.gmapsAsked = true; save();
+      if (confirm('تريد أن تظهر إرشادات خرائط جوجل (المنعطف القادم والمسافة ووقت الوصول) داخل اللانشر؟\nاسمح لـ«لانشر السيارة» في الصفحة التالية.')) return Android.openNotifAccess();
+    }
     if (!nav) return launch(MAPS);
     const q = nav.dest.lat + ',' + nav.dest.lon;
     launch(NATIVE ? `intent:google.navigation:q=${q}#Intent;package=${MAPS};end` : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`);
@@ -825,6 +831,7 @@
   }
   async function startNav(dest, quiet) {
     if (live.lat == null) return alert('انتظر تحديد الموقع أولاً');
+    gmOn = false; gmV = -1; $('navTurn').classList.remove('gmaps'); $('navGIcon').hidden = true; $('navArrow').hidden = false; $('navSub').hidden = true;
     mapMsg('جاري حساب المسار…');
     try {
       const rt = await route([live.lat, live.lon], dest);
@@ -842,7 +849,7 @@
   }
   function stopNav(arrived) {
     if (arrived) say('وصلت إلى وجهتك');
-    nav = null;
+    nav = null; gmV = -1;
     if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
     if (destMk) { map.removeLayer(destMk); destMk = null; }
     $('navSearch').hidden = false; $('navTurn').hidden = true; $('btnNavStop').hidden = true; $('navEta').hidden = true; $('btnNavHome').hidden = false;
@@ -873,28 +880,54 @@
     if (distToRoute(p) > 60) offCount++; else offCount = 0;
     if (offCount >= 4 && Date.now() - lastReroute > 20000) { lastReroute = Date.now(); offCount = 0; say('جاري إعادة حساب المسار'); startNav(nav.dest, true); }
   }
+ // إرشادات خرائط جوجل (من إشعار الملاحة) تظهر هنا عندما لا تعمل ملاحة اللانشر
+  let gmV = -1, gmIcon = -1, gmOn = false;
+  function showGmaps(g) {
+    if (nav) return;
+    if (!g) { if (gmOn) { gmOn = false; $('navTurn').hidden = true; $('navTurn').classList.remove('gmaps'); $('navSub').hidden = true; $('navSearch').hidden = false; } return; }
+    if (g.v === gmV) return; gmV = g.v;
+    gmOn = true;
+    $('navTurn').hidden = false; $('navTurn').classList.add('gmaps'); $('navSearch').hidden = true;
+    if (g.ih !== gmIcon && NATIVE && Android.gmapsIcon) { gmIcon = g.ih; const u = Android.gmapsIcon(); $('navGIcon').src = u; $('navGIcon').hidden = !u; }
+    $('navArrow').hidden = !$('navGIcon').hidden;
+    $('navDist').textContent = g.t || ''; $('navInstr').textContent = g.x || '';
+    $('navSub').textContent = g.s ? '🧭 خرائط جوجل • ' + g.s : '🧭 خرائط جوجل'; $('navSub').hidden = false;
+  }
+  $('btnGmapsAccess').onclick = () => NATIVE && Android.openNotifAccess && Android.openNotifAccess();
   $('btnNavStop').onclick = () => { if (confirm('إنهاء الملاحة؟')) stopNav(); };
   // البحث
   let searchT = null;
   async function search(q) {
     const box = $('navResults');
     if (q.trim().length < 2) { box.hidden = true; return; }
+    const show = items => {
+      box.innerHTML = '';
+      if (!items.length) { box.innerHTML = '<div class="nr-empty">لا توجد نتائج</div>'; box.hidden = false; return; }
+      items.forEach(x => {
+        const b = document.createElement('button'); b.type = 'button';
+        const dist = live.lat != null ? ' • ' + fmtDist(llDist([live.lat, live.lon], [x.lat, x.lon])) : '';
+        b.innerHTML = '<b></b><small></small>';
+        b.firstChild.textContent = x.name; b.lastChild.textContent = x.addr + dist;
+        b.onclick = () => { box.hidden = true; $('navQ').value = ''; $('navQ').blur(); startNav({ lat: x.lat, lon: x.lon, name: x.name }); };
+        box.appendChild(b);
+      });
+      box.hidden = false;
+    };
+    // TomTom أولاً (أدق في عُمان والخليج) بنفس مفتاح حركة المرور، ثم OpenStreetMap
+    if (S.tomtomKey) try {
+      const pos = live.lat != null ? `&lat=${live.lat}&lon=${live.lon}&radius=150000` : '';
+      const r = await fetch(`https://api.tomtom.com/search/2/search/${encodeURIComponent(q.trim())}.json?key=${encodeURIComponent(S.tomtomKey)}&limit=8&language=ar&countrySet=OM,AE,SA,QA,BH,KW${pos}`);
+      const j = await r.json();
+      const items = (j.results || []).map(x => ({ lat: x.position.lat, lon: x.position.lon,
+        name: (x.poi && x.poi.name) || (x.address && (x.address.streetName || x.address.municipality)) || q,
+        addr: x.address ? [x.address.municipalitySubdivision, x.address.municipality].filter(Boolean).join('، ') : '' }));
+      if (items.length) return show(items);
+    } catch (e) {}
     const near = live.lat != null ? `&viewbox=${live.lon - 1},${live.lat + 1},${live.lon + 1},${live.lat - 1}` : '';
     try {
       const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ar&q=${encodeURIComponent(q)}${near}`);
       const j = await r.json();
-      box.innerHTML = '';
-      if (!j.length) { box.innerHTML = '<div class="nr-empty">لا توجد نتائج</div>'; box.hidden = false; return; }
-      j.forEach(x => {
-        const b = document.createElement('button'); b.type = 'button';
-        const dist = live.lat != null ? ' • ' + fmtDist(llDist([live.lat, live.lon], [+x.lat, +x.lon])) : '';
-        b.innerHTML = '<b></b><small></small>';
-        b.firstChild.textContent = x.name || x.display_name.split(',')[0];
-        b.lastChild.textContent = x.display_name.split(',').slice(1, 3).join('،') + dist;
-        b.onclick = () => { box.hidden = true; $('navQ').value = ''; $('navQ').blur(); startNav({ lat: +x.lat, lon: +x.lon, name: b.firstChild.textContent }); };
-        box.appendChild(b);
-      });
-      box.hidden = false;
+      show(j.map(x => ({ lat: +x.lat, lon: +x.lon, name: x.name || x.display_name.split(',')[0], addr: x.display_name.split(',').slice(1, 3).join('،') })));
     } catch (e) { box.innerHTML = '<div class="nr-empty">البحث يحتاج إنترنت</div>'; box.hidden = false; }
   }
   $('navQ').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => search($('navQ').value), 900); });

@@ -95,8 +95,8 @@
       </div>
       <!-- إرشاد المنعطف القادم -->
       <div class="nav-turn" id="navTurn" hidden>
-        <div class="nav-arrow" id="navArrow">↑</div>
-        <div class="nav-txt"><b id="navDist">—</b><span id="navInstr">—</span></div>
+        <div class="nav-arrow" id="navArrow">↑</div><img class="nav-gicon" id="navGIcon" alt="" hidden>
+        <div class="nav-txt"><b id="navDist">—</b><span id="navInstr">—</span><small id="navSub" hidden></small></div>
       </div>
       <div class="nav-bar">
         <button class="nav-go" id="btnNavMaps">🧭 خرائط جوجل</button>
@@ -332,6 +332,7 @@
       </label>
       <label class="check"><input type="checkbox" id="sWake"> إبقاء الشاشة مضاءة</label>
       <label class="check native-only"><input type="checkbox" id="sAuto"> فتح اللانشر تلقائياً عند تشغيل السيارة</label>
+      <div class="native-only" id="gmapsRow">إرشادات خرائط جوجل داخل اللانشر: <b id="gmapsState">—</b> <button type="button" class="btn ghost" id="btnGmapsAccess">السماح بقراءة إشعار الملاحة</button></div>
       <div class="native-only muted" id="homeHint" hidden>للفتح الأكيد: اجعل اللانشر هو الشاشة الرئيسية الافتراضية <button type="button" class="btn ghost" id="btnHomeSet">تعيين كشاشة رئيسية</button></div>
       <button type="button" class="btn ghost native-only" id="btnHome">⌂ تعيين اللانشر كشاشة رئيسية للجهاز</button>
       <label class="check"><input type="checkbox" id="sDemo"> وضع تجريبي (محاكاة القيادة)</label>
