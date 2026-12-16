@@ -352,6 +352,7 @@
   function openSettings() {
     snapshot = JSON.stringify(S);
     for (const [id, k] of Object.entries(fields)) { const el = $(id); el.type === 'checkbox' ? el.checked = S[k] : el.value = S[k]; }
+    $('gmapsRow').hidden = !(NATIVE && Android.gmapsAccess);
     if (NATIVE && Android.gmapsAccess) $('gmapsState').textContent = Android.gmapsAccess() ? 'مفعّلة ✅' : 'غير مفعّلة';
     if (NATIVE && Android.autostart) { $('sAuto').checked = Android.autostart(); $('homeHint').hidden = !Android.isDefaultHome || Android.isDefaultHome(); }
     renderAppsEditor();

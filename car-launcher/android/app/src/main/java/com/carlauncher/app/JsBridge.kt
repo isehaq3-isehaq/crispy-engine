@@ -127,9 +127,6 @@ class JsBridge(private val act: MainActivity) {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         return act.packageManager.resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == act.packageName
     }
-    @JavascriptInterface fun gmapsAccess(): Boolean = GmapsListener.hasAccess(act)
-    @JavascriptInterface fun gmapsIcon(): String = GmapsListener.icon
-    @JavascriptInterface fun openNotifAccess() = open("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
     @JavascriptInterface fun econ(): String = Econ.json()
     @JavascriptInterface fun econReset() = Econ.reset()
     @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }

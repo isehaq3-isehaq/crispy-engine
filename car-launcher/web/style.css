@@ -429,3 +429,4 @@ body.super .stat{border-color:#3b5372}
 #navSub{display:block;font-size:12px;color:var(--tx2);margin-top:2px}
 .nav-turn.gmaps{border-inline-start-color:#1a73e8}
 #gmapsRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+#gmapsRow[hidden]{display:none}
