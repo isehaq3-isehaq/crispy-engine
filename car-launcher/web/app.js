@@ -12,7 +12,7 @@
     { icon: '⚙', name: 'الإعدادات', target: 'com.android.settings', color: '#546e7a' },
   ];
   const DEF = {
-    tank: 70, cons: 9.5, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
+    tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
     theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
@@ -25,6 +25,8 @@
     if (!S.canMap[id]) S.canMap[id] = { k, i: 0, n: 1, le: false, scale: 1 };
   if (!S.canMap.rpm) S.canMap.rpm = { k: '7:57', i: 0, n: 1, le: false, scale: 1 }; // دوران المحرك الحقيقي
   if (!S.canMap.gear) S.canMap.gear = { k: '7:41', i: 0, n: 1, le: false, scale: 1, vals: { 1: 'R' } };
+  // كامري 2014: خزان 17 جالون = 64 لتر؛ المسافة عند الامتلاء ≈ 305 ميل (مقاسة من CAN بعد التعبئة)
+  if (!S.fuelV2) { S.fuelV2 = 1; S.tank = 64; S.rangeFull = 491; localStorage.setItem('settings', JSON.stringify(S)); }
   let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });
   const NATIVE = !!(window.Android && window.Android.isNative);
   const live = { speed: 0, src: 'GPS', obdSpeed: null, obdFuel: null, fuelUnsupported: false, coolant: null, rpm: null, heading: null, alt: null, gpsOk: false, lastFix: null, obdOn: false };
@@ -513,7 +515,12 @@
   $('fuelDlgRange').oninput = e => $('fuelDlgVal').textContent = e.target.value;
   document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { $('fuelDlgRange').value = b.dataset.v; $('fuelDlgVal').textContent = b.dataset.v; });
   $('fuelDlg').addEventListener('close', () => {
-    if ($('fuelDlg').returnValue === 'ok') { T.fuelL = $('fuelDlgRange').value / 100 * S.tank; saveTrip(); render(); }
+    if ($('fuelDlg').returnValue === 'ok') {
+      const pct = +$('fuelDlgRange').value;
+      // معايرة: المؤشر في العداد = هذه النسبة ← نحسب المسافة عند الخزان الممتلئ
+      if (live.canRange != null && pct >= 10) { S.rangeFull = Math.round(live.canRange * 100 / pct); save(); }
+      T.fuelL = pct / 100 * S.tank; saveTrip(); render();
+    }
   });
   $('btnTripReset').onclick = () => { if (confirm('تصفير عداد الرحلة؟')) { Object.assign(T, { dist: 0, drive: 0, max: 0 }); saveTrip(); render(); } };
 
@@ -1182,7 +1189,11 @@
   if (NATIVE) setInterval(() => {
     const r = canRead('range');
     live.canRange = r != null && r >= 0 && r < 1500 ? r : null;
-    if (live.canRange != null) T.fuelL = Math.min(S.tank, live.canRange * S.cons / 100);
+    // لا توجد قراءة لمستوى الخزان في CAN: المستوى يتناسب مع المسافة المتبقية التي يحسبها كمبيوتر السيارة
+    if (live.canRange != null) {
+      if (live.canRange > S.rangeFull) { S.rangeFull = Math.round(live.canRange); save(); }
+      T.fuelL = Math.min(S.tank, live.canRange / S.rangeFull * S.tank);
+    }
     const rpm = canRead('rpm');
     if (rpm != null && rpm >= 0 && rpm < 9000 && live.obdFuel == null && !live.obdOn) live.rpm = rpm;
     live.odo = canRead('odo');
