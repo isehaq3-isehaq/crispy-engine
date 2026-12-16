@@ -23,6 +23,7 @@
   // الأبواب والصندوق وإشارة الرجوع (مكتشفة من سيارة كامري 2014 عبر التشخيص عن بعد)
   for (const [id, k] of [['door_fl', '7:74'], ['door_fr', '7:75'], ['door_rl', '7:76'], ['door_rr', '7:77'], ['trunk', '7:78']])
     if (!S.canMap[id]) S.canMap[id] = { k, i: 0, n: 1, le: false, scale: 1 };
+  if (!S.canMap.rpm) S.canMap.rpm = { k: '7:57', i: 0, n: 1, le: false, scale: 1 }; // دوران المحرك الحقيقي
   if (!S.canMap.gear) S.canMap.gear = { k: '7:41', i: 0, n: 1, le: false, scale: 1, vals: { 1: 'R' } };
   let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });
   const NATIVE = !!(window.Android && window.Android.isNative);
@@ -81,7 +82,7 @@
   }
   function drawSuper(v) {
     if (S.style !== 'super' || !sSegs.length) return;
-    const f = live.rpm != null ? live.rpm / SMAX : v / +S.gaugeMax;
+    const f = live.rpm != null ? live.rpm / SMAX : 0; // بلا قراءة حقيقية: القوس فارغ (لا تقدير من السرعة)
     const n = Math.round(Math.max(0, Math.min(1, f)) * SN);
     if (n === sLit) return; sLit = n;
     sSegs.forEach((el, i) => el.classList.toggle('on', i < n));
