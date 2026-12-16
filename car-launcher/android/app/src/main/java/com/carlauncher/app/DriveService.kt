@@ -196,7 +196,7 @@ class DriveService : Service(), LocationListener {
         FytCan.start(this)   // بيانات صندوق CAN في شاشات FYT
         RemoteDiag.start(this)   // التشخيص عن بعد (إن كان مفعّلاً)
         Speaker.init(this)       // النطق العربي للتنبيهات
-        prefs(this).let { p -> Econ.key = p.getString("econ_key", "7:2033") ?: "7:2033"; Econ.idx = p.getInt("econ_idx", 5) }
+        prefs(this).let { p -> Econ.key = p.getString("econ_key2", "7:2035") ?: "7:2035"; Econ.idx = p.getInt("econ_idx2", 4) }
         Econ.start(this)         // حساب الاستهلاك أثناء السير في الخلفية
         startGuard()
         // إعادة الاتصال تلقائياً بآخر قطعة OBD

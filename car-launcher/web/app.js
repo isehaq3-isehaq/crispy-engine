@@ -157,8 +157,7 @@
       : 'تقدير حسب المسافة المقطوعة ومعدل الاستهلاك';
     $('cons').textContent = (+S.cons).toFixed(1);
     const e = live.econ;
-    $('consNote').textContent = S.learn && e && e.l100 ? (e.state && e.state.startsWith('يحسب') ? 'ل/100كم • يُحسب الآن' : 'ل/100كم • أثناء السير')
-      : S.learn && e && e.dist > 0 ? `يتعلّم ${e.dist.toFixed(1)}/3 كم` : 'ل/100كم';
+    $('consNote').textContent = S.learn && e && e.l100 ? `ل/100كم • ${e.carMpg} MPG` : 'ل/100كم';
     $('trip').textContent = T.dist.toFixed(1);
     const m = Math.floor(T.drive / 60);
     $('tripTime').textContent = Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');

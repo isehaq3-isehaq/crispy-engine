@@ -18,7 +18,8 @@ object Econ {
     private const val WINDOW_KM = 300.0
     private const val MPG_TO_KMPL = 0.425144
 
-    @Volatile var key = "7:2033"; @Volatile var idx = 5   // بايتا متوسط الاستهلاك في الإطار
+    // كامري 2014 / Raise: الإطار 0x23 بايتا 4-5 = متوسط استهلاك العدّاد AVG MPG ×10 (مُتحقق: 212 = 21.2)
+    @Volatile var key = "7:2035"; @Volatile var idx = 4
     @Volatile private var running = false
     private var ctx: Context? = null
 
@@ -73,22 +74,10 @@ object Econ {
         tripD += km
 
         val b = ints(FytCan.get(key))
-        val mpg = if (b.size > idx + 1) (b[idx] and 255) * 256 + (b[idx + 1] and 255) else 0
-        if (mpg !in 3..99) { state = "لا يوجد متوسط من السيارة"; return }
-        carMpg = mpg
-        val f = tripD / (mpg * MPG_TO_KMPL)
-        val moving = spd >= MOVE_KMH
-        val prevF = lastF
-        if (prevF != null && moving && lastMoving && tripD > 1.0) {
-            val dF = f - prevF; val dD = tripD - lastD
-            if (dD >= 0 && kotlin.math.abs(dF) < 0.3) {
-                fuel += dF; dist += dD
-                if (dist > WINDOW_KM) { val k = WINDOW_KM / dist; fuel *= k; dist *= k }
-                if (fuel < 0) fuel = 0.0
-            }
-        }
-        lastF = f; lastD = tripD; lastMoving = moving
-        state = if (moving) "يحسب (أثناء السير)" else "متوقف — لا يُحسب"
+        val raw = if (b.size > idx + 1) (b[idx] and 255) * 256 + (b[idx + 1] and 255) else 0
+        if (raw !in 30..999) { state = "لا يوجد متوسط من السيارة"; return }
+        carMpg = raw
+        state = "من كمبيوتر السيارة"
         if (System.currentTimeMillis() - lastSave > 30000) save()
     }
     @Volatile private var engineSeenOff = false
@@ -99,14 +88,14 @@ object Econ {
     }
 
     /** لتر/100كم أثناء السير، أو null إن لم تكتمل مسافة كافية */
-    fun l100(): Double? = if (dist >= 3.0 && fuel > 0) fuel / dist * 100 else null
+    fun l100(): Double? = carMpg?.let { 2352.15 / it }   // ميل/جالون ×10 ← لتر/100كم
 
     fun reset() { synchronized(this) { fuel = 0.0; dist = 0.0 }; save() }
 
     fun json(): String = JSONObject().apply {
         l100()?.let { put("l100", it) }
         put("dist", dist); put("fuel", fuel); put("state", state)
-        carMpg?.let { put("carMpg", it); put("carL100", 235.215 / it) }
+        carMpg?.let { put("carMpg", it / 10.0); put("carL100", 2352.15 / it) }
         if (tripD >= 0) put("tripKm", tripD)
     }.toString()
 }

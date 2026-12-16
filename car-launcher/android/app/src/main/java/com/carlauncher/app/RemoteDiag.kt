@@ -165,8 +165,8 @@ object RemoteDiag {
                     "key" -> {
                         val k = a.getOrNull(2) ?: return "اكتب الكود"
                         if (!k.matches(Regex("\\d+:\\d+"))) return "كود غير صالح"
-                        Econ.key = k; Econ.idx = a.getOrNull(3)?.toIntOrNull() ?: 5
-                        DriveService.prefs(ctx).edit().putString("econ_key", k).putInt("econ_idx", Econ.idx).apply()
+                        Econ.key = k; Econ.idx = a.getOrNull(3)?.toIntOrNull() ?: 4
+                        DriveService.prefs(ctx).edit().putString("econ_key2", k).putInt("econ_idx2", Econ.idx).apply()
                         "تم — ${Econ.key} بايت ${Econ.idx}"
                     }
                     else -> JSONObject(Econ.json()).toString(1)
