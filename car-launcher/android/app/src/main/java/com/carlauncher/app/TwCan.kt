@@ -49,6 +49,11 @@ object TwCan {
                 synchronized(lock) { if (made == null && err == null) lock.wait(5000) }
                 err?.let { throw it }
                 tw = made ?: throw IllegalStateException("لم يُنشأ TWUtil")
+                // الحقل الثابت mTW يستخدمه pollEventFromNative لتوجيه الرسائل؛ إن بقي null ينهار المشغّل الأصلي
+                try {
+                    val f = c.getDeclaredField("mTW"); f.isAccessible = true
+                    if (java.lang.reflect.Modifier.isStatic(f.modifiers) && f.get(null) == null && f.type.isInstance(tw)) f.set(null, tw)
+                } catch (_: Throwable) {}
                 val h = object : Handler(t.looper) {
                     override fun handleMessage(m: Message) {
                         FytCan.put("9:${m.what}", "${m.arg1},${m.arg2}" + objText(m.obj).let { if (it.isEmpty()) "" else ",$it" })
@@ -82,8 +87,8 @@ object TwCan {
     fun methods(): String = try {
         val c = Class.forName("android.tw.john.TWUtil")
         (c.declaredConstructors.map { "ctor(" + it.parameterTypes.joinToString { p -> p.simpleName } + ")" } +
-            c.declaredMethods.map { it.name + "(" + it.parameterTypes.joinToString { p -> p.simpleName } + "):" + it.returnType.simpleName } +
-            c.declaredFields.map { f -> "field " + f.name + try { f.isAccessible = true; "=" + f.get(null) } catch (_: Throwable) { "" } }
+            c.declaredMethods.map { java.lang.reflect.Modifier.toString(it.modifiers) + " " + it.name + "(" + it.parameterTypes.joinToString { p -> p.simpleName } + "):" + it.returnType.simpleName } +
+            c.declaredFields.map { f -> "field " + java.lang.reflect.Modifier.toString(f.modifiers) + " " + f.type.simpleName + " " + f.name + try { f.isAccessible = true; "=" + (if (java.lang.reflect.Modifier.isStatic(f.modifiers)) f.get(null) else if (tw != null) f.get(tw) else "?") } catch (_: Throwable) { "" } }
         ).sorted().joinToString("\n")
     } catch (e: Throwable) { "غير موجود: ${e.javaClass.simpleName}" }
 
