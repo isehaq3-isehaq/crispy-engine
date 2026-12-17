@@ -53,7 +53,7 @@ object TwCan {
     }
 
     @Synchronized fun write(args: List<Int>): String = try {
-        val c = cls ?: return "افتح أولاً"
+        val c = cls ?: throw IllegalStateException("افتح أولاً")
         val r = when (args.size) {
             1 -> c.getMethod("write", Int::class.java).invoke(tw, args[0])
             2 -> c.getMethod("write", Int::class.java, Int::class.java).invoke(tw, args[0], args[1])
