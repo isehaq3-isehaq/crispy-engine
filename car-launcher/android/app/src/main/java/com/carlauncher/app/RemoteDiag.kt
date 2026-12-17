@@ -81,7 +81,7 @@ object RemoteDiag {
                 if (!announced) {
                     // تجاهل الأوامر القديمة عند أول اتصال
                     if (p.getLong("rd_last", 0) == 0L) p.edit().putLong("rd_last", latestCommentId(num)).apply()
-                    post(num, "🟢 اللانشر متصل (الإصدار ${version(ctx)})\n\n" + status(ctx))
+                    post(num, "🟢 اللانشر متصل (الإصدار ${version(ctx)} — ${android.os.Build.MODEL})\n\n" + status(ctx))
                     announced = true
                 }
                 state = "on"; info = "متصل — Issue #$num"; errors = 0
@@ -147,6 +147,7 @@ object RemoteDiag {
                 get 7:300     قيمة كود واحد
                 log           آخر السجلات
                 diag          تقرير الجهاز
+                probe         فحص منصّة الشاشة (لشاشات غير FYT)
                 ui            حالة الواجهة (الإعدادات والرحلة والربط)
                 map <اسم> <json>   ربط قيمة: map range {"k":"7:300","i":1,"n":1,"scale":1,"mile":true}
                 unmap <اسم>    إلغاء ربط
@@ -178,6 +179,7 @@ object RemoteDiag {
             "watch" -> watch((parts.getOrNull(1)?.toIntOrNull() ?: 30).coerceIn(1, 180), parts.getOrNull(2) ?: "")
             "log" -> synchronized(recent) { recent.takeLast(150).joinToString("\n") }.ifEmpty { "لا يوجد" }
             "diag" -> JSONObject(DiagHelper.report(ctx)).toString(1)
+            "probe" -> Probe.report(ctx)
             "ui" -> try { JSONObject(uiState).toString(1) } catch (_: Exception) { uiState }
             "map", "unmap" -> {
                 val name = parts.getOrNull(1) ?: return "اكتب الاسم"
