@@ -83,6 +83,17 @@ object TwCan {
         "write=$r"
     } catch (e: Throwable) { "خطأ: ${e.javaClass.simpleName} ${e.message ?: e.cause?.message ?: ""}" }
 
+    /** محاكاة وصول رسالة لمعرفة الاستثناء الذي يُسقط التطبيق داخل الاستدعاء الأصلي */
+    fun poll(what: Int, a1: Int, a2: Int): String = try {
+        val c = cls ?: throw IllegalStateException("افتح أولاً")
+        c.getMethod("pollEventFromNative", Int::class.java, Int::class.java, Int::class.java, Any::class.java, Any::class.java)
+            .invoke(tw, what, a1, a2, byteArrayOf(1, 2, 3), null)
+        "تم بدون خطأ — " + (FytCan.get("9:$what") ?: "لم تصل للمعالج")
+    } catch (e: Throwable) {
+        val t = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+        android.util.Log.getStackTraceString(t).take(2500)
+    }
+
     /** توقيعات الصنف (لمعرفة الدوال المتاحة) */
     fun methods(): String = try {
         val c = Class.forName("android.tw.john.TWUtil")

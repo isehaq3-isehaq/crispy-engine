@@ -188,6 +188,7 @@ object RemoteDiag {
                 val a = cmd.split(Regex("\\s+"))
                 when (a.getOrNull(1)) {
                     "methods" -> TwCan.methods()
+                    "poll" -> try { val n = a.drop(2).map { if (it.startsWith("0x")) it.drop(2).toInt(16) else it.toInt() }; TwCan.poll(n[0], n.getOrElse(1) { 0 }, n.getOrElse(2) { 0 }) } catch (e: Exception) { "صيغة: tw poll 0x0101 0 0" }
                     "open" -> try { TwCan.openSafe(TwCan.parseIds(a.drop(2).joinToString(","))) } catch (e: Exception) { "صيغة: tw open 0101,0200-02ff (ست عشري)" }
                     "write" -> try { TwCan.write(a.drop(2).map { if (it.startsWith("0x")) it.drop(2).toInt(16) else it.toInt() }) } catch (e: Exception) { "صيغة: tw write 0x0101 0 0" }
                     else -> "TW: ${TwCan.state} | متاح=${TwCan.available()} | مفتوح=${TwCan.opened.size}"
