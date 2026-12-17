@@ -150,6 +150,7 @@ object RemoteDiag {
                 get 7:300     قيمة كود واحد
                 log           آخر السجلات
                 diag          تقرير الجهاز
+                logcat [نص]   سجل النظام الخاص باللانشر (الانهيارات)
                 probe         فحص منصّة الشاشة (لشاشات غير FYT)
                 tw methods | tw open 0101,0200-02ff | tw write 0x0101 0 0   شاشات Topway
                 ui            حالة الواجهة (الإعدادات والرحلة والربط)
@@ -184,6 +185,12 @@ object RemoteDiag {
             "log" -> synchronized(recent) { recent.takeLast(150).joinToString("\n") }.ifEmpty { "لا يوجد" }
             "diag" -> JSONObject(DiagHelper.report(ctx)).toString(1)
             "probe" -> Probe.report(ctx)
+            "logcat" -> try {
+                val f = parts.getOrNull(1)
+                val lines = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", "2000")).inputStream.bufferedReader().readLines()
+                val sel = if (f != null) lines.filter { it.contains(f, true) } else lines.filter { Regex("(?i)(fatal|crash|abort|signal|tombstone|TWUtil|AndroidRuntime|libc|DEBUG|carlauncher|jni)").containsMatchIn(it) }
+                sel.takeLast(120).joinToString("\n").ifEmpty { "لا شيء (${lines.size} سطر)" }.take(12000)
+            } catch (e: Exception) { "خطأ: ${e.message}" }
             "tw" -> {
                 val a = cmd.split(Regex("\\s+"))
                 when (a.getOrNull(1)) {
