@@ -81,7 +81,10 @@ object RemoteDiag {
                 if (!announced) {
                     // تجاهل الأوامر القديمة عند أول اتصال
                     if (p.getLong("rd_last", 0) == 0L) p.edit().putLong("rd_last", latestCommentId(num)).apply()
-                    post(num, "🟢 اللانشر متصل (الإصدار ${version(ctx)} — ${android.os.Build.MODEL})\n\n" + status(ctx))
+                    val crash = p.getString("last_crash", null)
+                    if (crash != null) p.edit().remove("last_crash").apply()
+                    post(num, "🟢 اللانشر متصل (الإصدار ${version(ctx)} — ${android.os.Build.MODEL})\n\n" + status(ctx) +
+                        (if (crash != null) "\n\n⚠ آخر انهيار:\n```\n$crash\n```" else ""))
                     announced = true
                 }
                 state = "on"; info = "متصل — Issue #$num"; errors = 0

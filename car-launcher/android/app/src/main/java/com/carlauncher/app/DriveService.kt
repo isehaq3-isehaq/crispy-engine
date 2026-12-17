@@ -106,6 +106,13 @@ class DriveService : Service(), LocationListener {
 
     override fun onCreate() {
         super.onCreate()
+        // حفظ سبب أي انهيار ليُرسل مع رسالة الاتصال التالية
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        val app = applicationContext
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { prefs(app).edit().putString("last_crash", "[${t.name}] " + android.util.Log.getStackTraceString(e).take(3000)).commit() } catch (_: Throwable) {}
+            prev?.uncaughtException(t, e)
+        }
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "لانشر السيارة", NotificationManager.IMPORTANCE_MIN))

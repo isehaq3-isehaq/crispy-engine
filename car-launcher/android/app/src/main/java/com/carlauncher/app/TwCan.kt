@@ -39,8 +39,16 @@ object TwCan {
         try {
             val c = cls ?: Class.forName("android.tw.john.TWUtil").also { cls = it }
             if (tw == null) {
-                tw = c.getDeclaredConstructor().newInstance()
                 val t = HandlerThread("twcan").also { it.start(); thread = it }
+                // TWUtil ينشئ معالجه الداخلي على Looper الخيط الحالي: ننشئه داخل خيط له Looper
+                val lock = Object(); var made: Any? = null; var err: Throwable? = null
+                Handler(t.looper).post {
+                    try { made = c.getDeclaredConstructor().newInstance() } catch (e: Throwable) { err = e }
+                    synchronized(lock) { lock.notifyAll() }
+                }
+                synchronized(lock) { if (made == null && err == null) lock.wait(5000) }
+                err?.let { throw it }
+                tw = made ?: throw IllegalStateException("لم يُنشأ TWUtil")
                 val h = object : Handler(t.looper) {
                     override fun handleMessage(m: Message) {
                         FytCan.put("9:${m.what}", "${m.arg1},${m.arg2}" + objText(m.obj).let { if (it.isEmpty()) "" else ",$it" })

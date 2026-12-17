@@ -152,7 +152,8 @@
   }
   function applyTheme(d = new Date()) {
     const h = d.getHours();
-    const light = S.theme === 'light' || (S.theme === 'auto' && h >= 6 && h < 17);
+    // الشكل الرياضي والسوبر كار داكنان دائماً (الأرقام بيضاء ومتوهجة — لا تُقرأ على خلفية فاتحة)
+    const light = S.style === 'classic' && (S.theme === 'light' || (S.theme === 'auto' && h >= 6 && h < 17));
     document.body.classList.toggle('light', light);
     document.body.className = document.body.className.replace(/accent-\w+/g, '').trim();
     if (S.accent !== 'teal') document.body.classList.add('accent-' + S.accent);
