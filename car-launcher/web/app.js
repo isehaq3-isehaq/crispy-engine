@@ -17,16 +17,39 @@
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
-  // كامري 2014 (صندوق Raise): المسافة المتبقية بالميل في الإطار 0x21
+  /* ---------- أنواع السيارات ----------
+     كل نوع يحمل ربط CAN الافتراضي وسعة الخزان ومفتاح متوسط الاستهلاك.
+     ربط CAN المكتشف عن بعد يُحفظ لكل سيارة على حدة (S.carMaps). */
+  const CARS = {
+    camry: {
+      name: 'تويوتا كامري 2012–2017 (صندوق Raise)', tank: 64, rangeFull: 491, econ: ['7:2035', 4],
+      canMap: {
+        range: { k: '7:2033', i: 7, n: 2, le: false, scale: 1, mile: true },   // المسافة المتبقية بالميل (الإطار 0x21)
+        door_fl: { k: '7:74', i: 0, n: 1, le: false, scale: 1 }, door_fr: { k: '7:75', i: 0, n: 1, le: false, scale: 1 },
+        door_rl: { k: '7:76', i: 0, n: 1, le: false, scale: 1 }, door_rr: { k: '7:77', i: 0, n: 1, le: false, scale: 1 },
+        trunk: { k: '7:78', i: 0, n: 1, le: false, scale: 1 },
+        rpm: { k: '7:57', i: 0, n: 1, le: false, scale: 1 },
+        gear: { k: '7:41', i: 0, n: 1, le: false, scale: 1, vals: { 1: 'R' } },
+      },
+    },
+    // تاهو 2009 (GMT900): خزان 26 جالون ≈ 98 لتر؛ ربط CAN يُكتشف عن بعد في السيارة نفسها
+    tahoe: { name: 'شفروليه تاهو 2007–2014', tank: 98, rangeFull: 620, econ: ['', 0], canMap: {} },
+    other: { name: 'سيارة أخرى (GPS / OBD — وCAN بعد الربط عن بعد)', tank: 60, rangeFull: 500, econ: ['', 0], canMap: {} },
+  };
+  if (!CARS[S.car]) S.car = 'camry';   // المستخدمون الحاليون: كامري
+  S.carMaps = S.carMaps || {};
   S.canMap = S.canMap || {};
-  if (!S.canMap.range) S.canMap.range = { k: '7:2033', i: 7, n: 2, le: false, scale: 1, mile: true };
-  // الأبواب والصندوق وإشارة الرجوع (مكتشفة من سيارة كامري 2014 عبر التشخيص عن بعد)
-  for (const [id, k] of [['door_fl', '7:74'], ['door_fr', '7:75'], ['door_rl', '7:76'], ['door_rr', '7:77'], ['trunk', '7:78']])
-    if (!S.canMap[id]) S.canMap[id] = { k, i: 0, n: 1, le: false, scale: 1 };
-  if (!S.canMap.rpm) S.canMap.rpm = { k: '7:57', i: 0, n: 1, le: false, scale: 1 }; // دوران المحرك الحقيقي
-  if (!S.canMap.gear) S.canMap.gear = { k: '7:41', i: 0, n: 1, le: false, scale: 1, vals: { 1: 'R' } };
-  // كامري 2014: خزان 17 جالون = 64 لتر؛ المسافة عند الامتلاء ≈ 305 ميل (مقاسة من CAN بعد التعبئة)
-  if (!S.fuelV2) { S.fuelV2 = 1; S.tank = 64; S.rangeFull = 491; localStorage.setItem('settings', JSON.stringify(S)); }
+  for (const [id, m] of Object.entries(CARS[S.car].canMap)) if (!S.canMap[id]) S.canMap[id] = { ...m };
+  if (!S.fuelV2) { S.fuelV2 = 1; S.tank = CARS[S.car].tank; S.rangeFull = CARS[S.car].rangeFull; }
+  localStorage.setItem('settings', JSON.stringify(S));
+  function applyEconKey() { if (window.Android && Android.setEconKey) try { const e = CARS[S.car].econ; Android.setEconKey(e[0], e[1]); } catch {} }
+  function switchCar(from, to) {
+    S.carMaps[from] = S.canMap;                       // احفظ ربط السيارة السابقة
+    const P = CARS[to];
+    S.canMap = S.carMaps[to] || JSON.parse(JSON.stringify(P.canMap));
+    S.tank = P.tank; S.rangeFull = P.rangeFull;
+    live.canRange = null; applyEconKey();
+  }
   let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });
   const NATIVE = !!(window.Android && window.Android.isNative);
   const live = { speed: 0, src: 'GPS', obdSpeed: null, obdFuel: null, fuelUnsupported: false, coolant: null, rpm: null, heading: null, alt: null, gpsOk: false, lastFix: null, obdOn: false };
@@ -348,8 +371,10 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice' };
+  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice' };
   let snapshot;
+  $('sCar').innerHTML = Object.entries(CARS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('');
+  $('sCar').onchange = () => { const P = CARS[$('sCar').value]; if (P) $('sTank').value = P.tank; };
   function openSettings() {
     snapshot = JSON.stringify(S);
     for (const [id, k] of Object.entries(fields)) { const el = $(id); el.type === 'checkbox' ? el.checked = S[k] : el.value = S[k]; }
@@ -363,11 +388,13 @@
   $('settings').addEventListener('close', () => {
     // الإلغاء يعيد الإعدادات لكن يحافظ على ربط CAN والتنبيهات (قد تتغير عن بُعد أثناء فتح النافذة)
     if ($('settings').returnValue !== 'save') { S = Object.assign(JSON.parse(snapshot), { canMap: S.canMap, alertsOff: S.alertsOff }); return; }
+    const prevCar = S.car;
     for (const [id, k] of Object.entries(fields)) {
       const el = $(id);
       S[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value;
     }
     S.apps = S.apps.filter(a => a.name && a.target);
+    if (S.car !== prevCar) switchCar(prevCar, S.car);
     save(); buildGauge(); renderApps(); tick(); wake(); demo(); render();
   });
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => {

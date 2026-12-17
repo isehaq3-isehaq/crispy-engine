@@ -129,6 +129,10 @@ class JsBridge(private val act: MainActivity) {
     }
     @JavascriptInterface fun econ(): String = Econ.json()
     @JavascriptInterface fun econReset() = Econ.reset()
+    @JavascriptInterface fun setEconKey(key: String, idx: Int) {
+        Econ.key = key; Econ.idx = idx; Econ.carMpg = null
+        DriveService.prefs(act).edit().putString("econ_key2", key).putInt("econ_idx2", idx).apply()
+    }
     @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }
 
     /** التنبيهات الصوتية */
