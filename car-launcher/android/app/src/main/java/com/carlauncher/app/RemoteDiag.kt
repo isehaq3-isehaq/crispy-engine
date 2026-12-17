@@ -185,7 +185,7 @@ object RemoteDiag {
                 val a = cmd.split(Regex("\\s+"))
                 when (a.getOrNull(1)) {
                     "methods" -> TwCan.methods()
-                    "open" -> try { TwCan.open(TwCan.parseIds(a.drop(2).joinToString(","))) } catch (e: Exception) { "صيغة: tw open 0101,0200-02ff (ست عشري)" }
+                    "open" -> try { TwCan.openSafe(TwCan.parseIds(a.drop(2).joinToString(","))) } catch (e: Exception) { "صيغة: tw open 0101,0200-02ff (ست عشري)" }
                     "write" -> try { TwCan.write(a.drop(2).map { if (it.startsWith("0x")) it.drop(2).toInt(16) else it.toInt() }) } catch (e: Exception) { "صيغة: tw write 0x0101 0 0" }
                     else -> "TW: ${TwCan.state} | متاح=${TwCan.available()} | مفتوح=${TwCan.opened.size}"
                 }

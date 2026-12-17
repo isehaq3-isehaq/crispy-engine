@@ -27,6 +27,14 @@ object TwCan {
     }
 
     /** يفتح المعرّفات المطلوبة (يمكن الاستدعاء أكثر من مرة لإضافة معرّفات) */
+    /** يُنفَّذ في خيط مستقل بمهلة، حتى لا يعلق التشخيص إن تأخّر المشغّل */
+    fun openSafe(ids: List<Int>, timeoutMs: Long = 8000): String {
+        var out = "انتهت المهلة (${timeoutMs / 1000} ث) — قد يكون العدد كبيراً"
+        val t = Thread { out = open(ids) }.apply { isDaemon = true; start() }
+        t.join(timeoutMs)
+        return out
+    }
+
     @Synchronized fun open(ids: List<Int>): String {
         try {
             val c = cls ?: Class.forName("android.tw.john.TWUtil").also { cls = it }
