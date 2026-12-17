@@ -61,7 +61,7 @@ object FytCan {
         if (module == 7 && uc == 1019 && ints != null && ints.size >= 3) put("7:${2000 + (ints[1] and 255)}", text)
     }
 
-    private fun put(key: String, text: String) {
+    fun put(key: String, text: String) {
         synchronized(values) {
             val old = values[key]
             if (old == null || old.text != text)

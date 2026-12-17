@@ -22,7 +22,7 @@
      ربط CAN المكتشف عن بعد يُحفظ لكل سيارة على حدة (S.carMaps). */
   const CARS = {
     camry: {
-      name: 'تويوتا كامري 2012–2017 (صندوق Raise)', tank: 64, rangeFull: 491, econ: ['7:2035', 4],
+      name: 'تويوتا كامري 2012–2017 (صندوق Raise)', cons: 11, tank: 64, rangeFull: 491, econ: ['7:2035', 4],
       canMap: {
         range: { k: '7:2033', i: 7, n: 2, le: false, scale: 1, mile: true },   // المسافة المتبقية بالميل (الإطار 0x21)
         door_fl: { k: '7:74', i: 0, n: 1, le: false, scale: 1 }, door_fr: { k: '7:75', i: 0, n: 1, le: false, scale: 1 },
@@ -33,13 +33,14 @@
       },
     },
     // تاهو 2009 (GMT900): خزان 26 جالون ≈ 98 لتر؛ ربط CAN يُكتشف عن بعد في السيارة نفسها
-    tahoe: { name: 'شفروليه تاهو 2007–2014', tank: 98, rangeFull: 620, econ: ['', 0], canMap: {} },
-    other: { name: 'سيارة أخرى (GPS / OBD — وCAN بعد الربط عن بعد)', tank: 60, rangeFull: 500, econ: ['', 0], canMap: {} },
+    tahoe: { name: 'شفروليه تاهو 2007–2014', cons: 17, tank: 98, rangeFull: 620, econ: ['', 0], canMap: {} },
+    other: { name: 'سيارة أخرى (GPS / OBD — وCAN بعد الربط عن بعد)', cons: 10, tank: 60, rangeFull: 500, econ: ['', 0], canMap: {} },
   };
   if (!CARS[S.car]) S.car = 'camry';   // المستخدمون الحاليون: كامري
   S.carMaps = S.carMaps || {};
   S.canMap = S.canMap || {};
   for (const [id, m] of Object.entries(CARS[S.car].canMap)) if (!S.canMap[id]) S.canMap[id] = { ...m };
+  if (S.car === 'tahoe' && !S.tahoeV1) { S.tahoeV1 = 1; S.cons = 17; }
   if (!S.fuelV2) { S.fuelV2 = 1; S.tank = CARS[S.car].tank; S.rangeFull = CARS[S.car].rangeFull; }
   localStorage.setItem('settings', JSON.stringify(S));
   function applyEconKey() { if (window.Android && Android.setEconKey) try { const e = CARS[S.car].econ; Android.setEconKey(e[0], e[1]); } catch {} }
@@ -47,7 +48,7 @@
     S.carMaps[from] = S.canMap;                       // احفظ ربط السيارة السابقة
     const P = CARS[to];
     S.canMap = S.carMaps[to] || JSON.parse(JSON.stringify(P.canMap));
-    S.tank = P.tank; S.rangeFull = P.rangeFull;
+    S.tank = P.tank; S.rangeFull = P.rangeFull; S.cons = P.cons;
     live.canRange = null; applyEconKey();
   }
   let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });

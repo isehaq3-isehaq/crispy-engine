@@ -148,6 +148,7 @@ object RemoteDiag {
                 log           آخر السجلات
                 diag          تقرير الجهاز
                 probe         فحص منصّة الشاشة (لشاشات غير FYT)
+                tw methods | tw open 0101,0200-02ff | tw write 0x0101 0 0   شاشات Topway
                 ui            حالة الواجهة (الإعدادات والرحلة والربط)
                 map <اسم> <json>   ربط قيمة: map range {"k":"7:300","i":1,"n":1,"scale":1,"mile":true}
                 unmap <اسم>    إلغاء ربط
@@ -180,6 +181,15 @@ object RemoteDiag {
             "log" -> synchronized(recent) { recent.takeLast(150).joinToString("\n") }.ifEmpty { "لا يوجد" }
             "diag" -> JSONObject(DiagHelper.report(ctx)).toString(1)
             "probe" -> Probe.report(ctx)
+            "tw" -> {
+                val a = cmd.split(Regex("\\s+"))
+                when (a.getOrNull(1)) {
+                    "methods" -> TwCan.methods()
+                    "open" -> try { TwCan.open(TwCan.parseIds(a.drop(2).joinToString(","))) } catch (e: Exception) { "صيغة: tw open 0101,0200-02ff (ست عشري)" }
+                    "write" -> try { TwCan.write(a.drop(2).map { if (it.startsWith("0x")) it.drop(2).toInt(16) else it.toInt() }) } catch (e: Exception) { "صيغة: tw write 0x0101 0 0" }
+                    else -> "TW: ${TwCan.state} | متاح=${TwCan.available()} | مفتوح=${TwCan.opened.size}"
+                }
+            }
             "ui" -> try { JSONObject(uiState).toString(1) } catch (_: Exception) { uiState }
             "map", "unmap" -> {
                 val name = parts.getOrNull(1) ?: return "اكتب الاسم"
