@@ -59,7 +59,15 @@ object FytCan {
         put(key, text)
         // إطارات صندوق CAN الخام (بروتوكول Raise: 2E نوع طول بيانات… تحقق): كل نوع في كود مستقل 7:(2000+النوع)
         if (module == 7 && uc == 1019 && ints != null && ints.size >= 3) put("7:${2000 + (ints[1] and 255)}", text)
+        // أزرار المقود (Raise: الإطار 0x20 = رمز الزر، الحالة) — حدث عند الضغط فقط
+        if (module == 7 && uc == 1019 && ints != null && ints.size >= 5 && (ints[1] and 255) == 0x20) {
+            val key = ints[3] and 255; val st = ints[4] and 255
+            if (key != 0 && st != 0 && lastSwc != key) KeyBus.push("can:$key")
+            lastSwc = if (st != 0) key else 0
+        }
     }
+
+    @Volatile private var lastSwc = 0
 
     fun put(key: String, text: String) {
         synchronized(values) {

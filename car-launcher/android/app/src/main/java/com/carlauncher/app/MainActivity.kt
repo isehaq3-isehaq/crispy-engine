@@ -167,6 +167,13 @@ class MainActivity : Activity() {
         }
     }
 
+    // مفاتيح أندرويد (قد تُرسلها الشاشة لأزرار المقود) — تُسجَّل ولا تُستهلك
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            event.keyCode != android.view.KeyEvent.KEYCODE_BACK) KeyBus.push("key:${event.keyCode}")
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
