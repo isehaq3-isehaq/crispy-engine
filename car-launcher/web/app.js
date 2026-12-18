@@ -317,7 +317,7 @@
     if ($('pressBox')) $('pressBox').remove();
     const b = document.createElement('button');
     b.id = 'pressBox'; b.className = 'press-box';
-    b.innerHTML = '<span class="pb-lbl">عدد النقرات</span><b id="pbNum">0</b><small id="pbSub"></small>';
+    b.innerHTML = '<span class="pb-lbl">الاستغفار</span><b id="pbNum">0</b><small id="pbSub"></small>';
     let t = null;
     b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = null; startSwcLearn(); }, 700); });
     b.addEventListener('pointerup', () => { if (t) { clearTimeout(t); t = null; } });
