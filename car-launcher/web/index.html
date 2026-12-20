@@ -28,7 +28,8 @@
     <div class="tb-center" id="alertBar"></div>
     <div class="tb-left">
       <span class="chip" id="gpsChip" title="GPS"><i class="dot"></i>GPS</span>
-      <span class="chip" id="obdChip" title="OBD"><i class="dot"></i>OBD</span>
+      <button type="button" class="chip wifi-chip" id="wifiChip" title="الواي فاي"><i class="dot"></i><span class="wbars" id="wifiBars"><i></i><i></i><i></i><i></i></span><span id="wifiName">Wi-Fi</span></button>
+      <span class="chip" id="obdChip" hidden><i class="dot"></i>OBD</span>
       <button class="icon-btn" id="btnFull" aria-label="ملء الشاشة">⛶</button>
       <button class="icon-btn native-only" id="btnDrawer" aria-label="كل التطبيقات">▦</button>
       <button class="icon-btn" id="btnSettings" aria-label="الإعدادات">⚙</button>
@@ -219,7 +220,7 @@
       </div>
       <div class="speed-foot">
         <div><span class="lbl">حد السرعة</span><b id="limitView">120</b></div>
-        <div class="foot-gear" id="gearBox" aria-label="ناقل الحركة"><b id="heading" hidden>—</b><i data-g="P">P</i><i data-g="R">R</i><i data-g="N">N</i><i data-g="D">D</i></div>
+        <div class="foot-gear" id="gearBox" aria-label="ناقل الحركة"><b id="heading" hidden>—</b><i id="gearLetter" class="on" data-g="P">P</i></div>
         <div><span class="lbl">الارتفاع</span><b id="alt">—</b></div>
       </div>
       <div class="apps apps-row" id="appsBottom"></div>
@@ -401,6 +402,40 @@
     <div class="sheet-foot">
       <button class="btn" value="ok">تم</button>
       <button class="btn ghost" value="cancel">إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- نافذة تعلّم الجير -->
+<dialog id="gearDlg">
+  <form method="dialog" class="sheet small">
+    <h2>تعلّم ناقل الحركة</h2>
+    <p id="gearLearnTxt" class="gl-txt"></p>
+    <p id="gearLearnRes" class="hint"></p>
+    <div class="sheet-foot">
+      <button type="button" class="btn" id="gearLearnOk">تم</button>
+      <button type="button" class="btn ghost" id="gearLearnReset">مسح التعلّم</button>
+      <button class="btn ghost" value="cancel">إغلاق</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- نافذة الواي فاي -->
+<dialog id="wifiDlg">
+  <form method="dialog" class="sheet small wifi-sheet">
+    <h2>الواي فاي <small id="wifiNow"></small></h2>
+    <label class="wifi-row-toggle"><input type="checkbox" id="wifiOn"> تشغيل الواي فاي</label>
+    <label class="wifi-row-toggle"><input type="checkbox" id="wifiAutoChk"> تشغيله والاتصال تلقائياً عند تشغيل السيارة</label>
+    <div class="wifi-list" id="wifiList"><p class="hint">جاري البحث…</p></div>
+    <div class="wifi-pass" id="wifiPassBox" hidden>
+      <b id="wifiPassName"></b>
+      <input type="text" id="wifiPass" placeholder="كلمة المرور" autocomplete="off" dir="ltr">
+      <div class="sheet-foot"><button type="button" class="btn" id="wifiPassOk">اتصال</button><button type="button" class="btn ghost" id="wifiPassCancel">رجوع</button></div>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn ghost" id="wifiRescan">بحث ↻</button>
+      <button type="button" class="btn ghost" id="wifiSys">إعدادات النظام</button>
+      <button class="btn ghost" value="cancel">إغلاق</button>
     </div>
   </form>
 </dialog>

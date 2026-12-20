@@ -446,3 +446,29 @@ body.sport .press-box b,body.super .press-box b{font-style:italic}
 body.super .press-box{background:rgba(10,18,30,.55);border-color:#3b5372}
 body.super .press-box b{color:#1a1208;-webkit-text-stroke:1.4px #ff9500;text-shadow:0 0 10px rgba(255,150,0,.55)}
 body.super .press-box .pb-lbl{color:#ffae2a}
+
+/* زر الواي فاي */
+.wifi-chip{cursor:pointer;max-width:190px}
+.wifi-chip #wifiName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+.wbars{display:inline-flex;align-items:flex-end;gap:2px;height:14px}
+.wbars i{width:3px;background:var(--tx3);opacity:.45;border-radius:1px}
+.wbars i:nth-child(1){height:4px}.wbars i:nth-child(2){height:7px}.wbars i:nth-child(3){height:10px}.wbars i:nth-child(4){height:14px}
+.wbars i.on{background:var(--ok);opacity:1}
+.wifi-sheet{width:520px}
+.wifi-sheet h2 small{font-size:14px;color:var(--tx2);font-weight:400}
+.wifi-row-toggle{display:flex;align-items:center;gap:10px;font-size:15px}
+.wifi-row-toggle input{width:22px;height:22px}
+.wifi-list{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:260px}
+.wifi-net{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);color:var(--tx);font-size:16px;text-align:start}
+.wifi-net .wn{flex:1;direction:ltr;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wifi-net small{color:var(--tx2);font-size:12px}
+.wifi-net.cur{border-color:var(--ok)}
+.wifi-pass{display:flex;flex-direction:column;gap:10px}
+.wifi-pass input{font-size:18px;padding:10px;border-radius:10px;background:var(--bg2);color:var(--tx);border:1px solid var(--line)}
+/* حرف الجير الحالي فقط */
+.foot-gear #gearLetter{font-size:38px}
+.chip[hidden],.wifi-list[hidden],.wifi-pass[hidden]{display:none !important}
+.wbars{direction:ltr}
+.gl-txt{font-size:18px;line-height:1.7}
+.gl-big{font:italic 900 34px system-ui,sans-serif;color:var(--ac);margin:0 6px}
+#gearBox{cursor:pointer;touch-action:none}

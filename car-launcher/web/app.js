@@ -117,12 +117,8 @@
   function drawGear() {
     const g = live.gear || 'P', key = g + live.gearReal;
     if (key === gearShown) return; gearShown = key;
-    const box = $('gearBox'), main = /^[PRND]$/.test(g) ? g : 'D';
-    box.querySelectorAll('i').forEach(el => {
-      const on = el.dataset.g === main;
-      el.textContent = on && main === 'D' && g !== 'D' ? g : el.dataset.g;
-      el.classList.toggle('on', on);
-    });
+    const box = $('gearBox'), el = $('gearLetter');
+    el.textContent = g; el.dataset.g = g[0];
     box.classList.toggle('guess', !live.gearReal);
     box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
   }
@@ -263,6 +259,66 @@
     setInterval(() => { if (live.lastFix && Date.now() - live.lastFix > 10000) setChip('gpsChip', 'wait'); }, 5000);
   }
   const setChip = (id, st) => { $(id).classList.remove('on', 'wait'); if (st !== 'off') $(id).classList.add(st); };
+
+  /* ---------- الواي فاي ---------- */
+  const WIFI = { st: {}, pick: null, scanT: 0 };
+  const jparse = (t, d) => { try { return JSON.parse(t); } catch (e) { return d; } };
+  function wifiRefresh() {
+    if (!NATIVE || !Android.wifiStatus) return;
+    const st = WIFI.st = jparse(Android.wifiStatus(), {});
+    const chip = $('wifiChip');
+    chip.classList.remove('on', 'wait');
+    if (st.connected) chip.classList.add('on'); else if (st.enabled) chip.classList.add('wait');
+    $('wifiName').textContent = st.connected ? st.ssid : (st.enabled ? 'غير متصل' : 'مطفأ');
+    $('wifiBars').querySelectorAll('i').forEach((b, i) => b.classList.toggle('on', st.connected && i < st.level));
+    if ($('wifiDlg').open) {
+      $('wifiOn').checked = !!st.enabled; $('wifiAutoChk').checked = !!st.auto;
+      $('wifiNow').textContent = st.connected ? '— متصل بـ ' + st.ssid : '';
+    }
+  }
+  const bars = l => '<span class="wbars">' + [0, 1, 2, 3].map(i => `<i class="${i < l ? 'on' : ''}"></i>`).join('') + '</span>';
+  function wifiList() {
+    const list = jparse(Android.wifiResults(), []), box = $('wifiList');
+    if (!WIFI.st.enabled) { box.innerHTML = '<p class="hint">الواي فاي مطفأ</p>'; return; }
+    if (!list.length) { box.innerHTML = '<p class="hint">جاري البحث… (إن لم تظهر شبكات تأكد من إذن الموقع)</p>'; return; }
+    box.innerHTML = '';
+    list.forEach(n => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'wifi-net' + (n.current ? ' cur' : '');
+      b.innerHTML = `${bars(n.level)}<span class="wn"></span><small>${n.current ? 'متصل' : n.saved ? 'محفوظة' : ''}</small>${n.secure ? '🔒' : ''}`;
+      b.querySelector('.wn').textContent = n.ssid;
+      b.onclick = () => wifiPick(n);
+      box.appendChild(b);
+    });
+  }
+  function wifiPick(n) {
+    if (n.current) return;
+    if (n.saved || !n.secure) { wifiDo(n.ssid, '', n.wep); return; }
+    WIFI.pick = n; $('wifiPassName').textContent = n.ssid; $('wifiPass').value = '';
+    $('wifiPassBox').hidden = false; $('wifiList').hidden = true; $('wifiPass').focus();
+  }
+  function wifiDo(ssid, pass, wep) {
+    const ok = Android.wifiConnect(ssid, pass, !!wep);
+    $('wifiNow').textContent = ok ? '— جاري الاتصال بـ ' + ssid + '…' : '— تعذّر الاتصال';
+    $('wifiPassBox').hidden = true; $('wifiList').hidden = false;
+    setTimeout(wifiRefresh, 3000); setTimeout(wifiList, 4000);
+  }
+  function wifiOpen() {
+    $('wifiPassBox').hidden = true; $('wifiList').hidden = false;
+    $('wifiDlg').showModal(); wifiRefresh(); Android.wifiScan(); wifiList();
+    clearInterval(WIFI.scanT);
+    WIFI.scanT = setInterval(() => { if (!$('wifiDlg').open) return clearInterval(WIFI.scanT); wifiRefresh(); if ($('wifiPassBox').hidden) wifiList(); }, 3000);
+  }
+  if (NATIVE && window.Android && Android.wifiStatus) {
+    $('wifiChip').onclick = wifiOpen;
+    $('wifiRescan').onclick = () => { Android.wifiScan(); setTimeout(wifiList, 2500); };
+    $('wifiSys').onclick = () => Android.openWifiSettings();
+    $('wifiOn').onchange = e => { Android.wifiEnable(e.target.checked); setTimeout(() => { wifiRefresh(); Android.wifiScan(); wifiList(); }, 2500); };
+    $('wifiAutoChk').onchange = e => Android.setWifiAuto(e.target.checked);
+    $('wifiPassOk').onclick = () => { const p = $('wifiPass').value; if (p.length < 8 && !(WIFI.pick && WIFI.pick.wep)) { $('wifiPass').placeholder = 'كلمة المرور 8 أحرف على الأقل'; $('wifiPass').value = ''; return; } wifiDo(WIFI.pick.ssid, p, WIFI.pick.wep); };
+    $('wifiPassCancel').onclick = () => { $('wifiPassBox').hidden = true; $('wifiList').hidden = false; };
+    wifiRefresh(); setInterval(wifiRefresh, 5000);
+  } else { $('wifiChip').hidden = true; $('obdChip').hidden = false; }
 
   /* ---------- OBD ---------- */
   const log = m => { const el = $('obdLog'); el.textContent = (el.textContent === 'غير متصل' ? '' : el.textContent + '\n') + m; el.scrollTop = 1e9; };
@@ -1257,6 +1313,88 @@
     }, 5000);
   }
 
+  /* ---------- تعلّم ناقل الحركة (الجير) من CAN ---------- */
+  // المستخدم يضع الجير على كل وضع ويضغط «تم»، فنأخذ لقطات من كل قيم CAN
+  // ونبحث عن بايت ثابت داخل كل وضع ومختلف بين الأوضاع
+  const GEAR_STEPS = ['P', 'R', 'N', 'D', 'S'];
+  let gearLearn = null;
+  function canSnap() {
+    const o = {};
+    try {
+      JSON.parse(Android.canDump()).values.forEach(({ k, v }) => {
+        const a = (String(v).split('  ')[0].match(/-?\d+/g) || []).map(Number);
+        if (a.length && a.length <= 40) o[k] = a;
+      });
+    } catch (e) {}
+    return o;
+  }
+  function gearDlgShow() {
+    const st = gearLearn.step, g = GEAR_STEPS[st];
+    $('gearLearnTxt').innerHTML = st < GEAR_STEPS.length
+      ? `الخطوة ${st + 1} من ${GEAR_STEPS.length}: ضع الجير على <b class="gl-big">${g}</b>${g === 'S' ? ' (وضع سبورت — اسحب العصا يساراً من D)' : ''} ثم اضغط «تم»`
+      : '';
+    $('gearLearnOk').disabled = false;
+  }
+  function startGearLearn() {
+    if (!NATIVE || !Android.canDump) { alert('متاح على شاشة السيارة فقط'); return; }
+    gearLearn = { step: 0, snaps: [] };
+    $('gearLearnRes').textContent = 'السيارة واقفة، المحرك يعمل، وقدمك على الفرامل.';
+    gearDlgShow(); $('gearDlg').showModal();
+  }
+  async function gearLearnStep() {
+    $('gearLearnOk').disabled = true; $('gearLearnRes').textContent = 'جاري القراءة…';
+    const samples = [];
+    for (let i = 0; i < 5; i++) { samples.push(canSnap()); await new Promise(r => setTimeout(r, 400)); }
+    gearLearn.snaps.push(samples); gearLearn.step++;
+    if (gearLearn.step < GEAR_STEPS.length) { $('gearLearnRes').textContent = '✓ تم'; gearDlgShow(); return; }
+    gearLearnFinish();
+  }
+  function gearLearnFinish() {
+    // لكل مفتاح/بايت: قيمة ثابتة داخل كل وضع
+    const per = gearLearn.snaps.map(samples => {
+      const m = {};
+      const keys = Object.keys(samples[0] || {});
+      keys.forEach(k => (samples[0][k] || []).forEach((_, i) => {
+        const vals = samples.map(s => (s[k] || [])[i]);
+        if (vals.every(v => v === vals[0] && v != null)) m[k + '#' + i] = vals[0];
+      }));
+      return m;
+    });
+    const cands = [];
+    Object.keys(per[0]).forEach(id => {
+      const v = per.map(m => m[id]);
+      if (v.some(x => x == null)) return;
+      const prnd = v.slice(0, 4);
+      if (new Set(prnd).size < 4) return;             // P R N D يجب أن تختلف
+      let score = new Set(v).size === 5 ? 10 : 0;      // S مختلف عن D أفضل
+      if (/^7:2\d{3}#/.test(id)) score += 3;           // إطار خام من الصندوق
+      if (v.every(x => x >= 0 && x < 16)) score += 5;  // قيم صغيرة تشبه أوضاع الجير
+      if (/^7:(57|2033)#/.test(id)) score -= 20;       // الدوران/الاستهلاك ليست جيراً
+      cands.push({ id, v, score });
+    });
+    cands.sort((a, b) => b.score - a.score);
+    if (!cands.length) {
+      $('gearLearnRes').textContent = '✗ لم أجد إشارة الجير في بيانات الصندوق. سيبقى الجير تقديرياً (R من إشارة الرجوع و D عند الحركة).';
+      $('gearLearnTxt').textContent = ''; gearLearn = null;
+      return;
+    }
+    const c = cands[0], [k, i] = c.id.split('#'), vals = {};
+    GEAR_STEPS.forEach((g, j) => { if (vals[c.v[j]] == null) vals[c.v[j]] = g; });
+    S.canMap.gear = { k, i: +i, n: 1, le: false, scale: 1, vals, learned: true };
+    save(); gearShown = null;
+    $('gearLearnTxt').textContent = '';
+    $('gearLearnRes').textContent = `✓ تم تعلّم الجير (${k} بايت ${i}: ${GEAR_STEPS.map((g, j) => g + '=' + c.v[j]).join(' ')})` + (cands.length > 1 ? ` — ${cands.length} احتمالات` : '');
+    if (S.voice) say('تم تعلم ناقل الحركة');
+    gearLearn = null;
+  }
+  {
+    const gb = $('gearBox'); let t = 0;
+    const down = () => { clearTimeout(t); t = setTimeout(startGearLearn, 700); }, up = () => clearTimeout(t);
+    gb.addEventListener('pointerdown', down); ['pointerup', 'pointerleave', 'pointercancel'].forEach(e => gb.addEventListener(e, up));
+    $('gearLearnOk').onclick = () => { if (gearLearn) gearLearnStep(); else $('gearDlg').close(); };
+    $('gearLearnReset').onclick = () => { S.canMap.gear = { ...(CARS[S.car].canMap.gear || {}) }; if (!S.canMap.gear.k) delete S.canMap.gear; save(); gearShown = null; gearLearn = null; $('gearDlg').close(); };
+  }
+
   /* ---------- قراءة القيم المربوطة من CAN ---------- */
   function canRead(name) {
     const m = (S.canMap || {})[name];
@@ -1285,7 +1423,14 @@
     live.odo = canRead('odo');
     // ناقل الحركة: من CAN بعد الربط، وإلا تقدير مؤقت من الحركة
     const gm = S.canMap.gear; let g = null;
-    if (gm) { const raw = canRead('gear'); if (raw != null) g = (gm.vals || {})[String(Math.round(raw))] || null; }
+    if (gm) {
+      const raw = canRead('gear');
+      if (raw != null) {
+        g = (gm.vals || {})[String(Math.round(raw))] || null;
+        // قيمة غير معروفة في الجير المتعلَّم = غالباً وضع سبورت مع رقم الغيار
+        if (!g && gm.learned) g = Object.values(gm.vals).includes('S') ? 'S' : 'D';
+      }
+    }
     live.gearReal = !!g;
     live.gear = g || (live.speed > 3 ? 'D' : live.gear || 'P');
     drawGear();

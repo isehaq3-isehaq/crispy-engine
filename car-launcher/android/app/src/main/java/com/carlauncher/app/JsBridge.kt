@@ -135,6 +135,15 @@ class JsBridge(private val act: MainActivity) {
         Econ.key = key; Econ.idx = idx; Econ.carMpg = null
         DriveService.prefs(act).edit().putString("econ_key2", key).putInt("econ_idx2", idx).apply()
     }
+    @JavascriptInterface fun wifiStatus(): String = WifiCtl.status(act)
+    @JavascriptInterface fun wifiEnable(on: Boolean): Boolean = WifiCtl.setEnabled(act, on)
+    @JavascriptInterface fun wifiScan(): Boolean = WifiCtl.scan(act)
+    @JavascriptInterface fun wifiResults(): String = WifiCtl.results(act)
+    @JavascriptInterface fun wifiConnect(ssid: String, pass: String, wep: Boolean): Boolean = WifiCtl.connect(act, ssid, pass, wep)
+    @JavascriptInterface fun wifiForget(ssid: String): Boolean = WifiCtl.forget(act, ssid)
+    @JavascriptInterface fun wifiAuto(): Boolean = WifiCtl.auto(act)
+    @JavascriptInterface fun setWifiAuto(on: Boolean) = WifiCtl.setAuto(act, on)
+    @JavascriptInterface fun openWifiSettings() = open(Settings.ACTION_WIFI_SETTINGS)
     @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }
 
     /** التنبيهات الصوتية */

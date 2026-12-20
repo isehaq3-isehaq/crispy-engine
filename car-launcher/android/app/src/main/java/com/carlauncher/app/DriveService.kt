@@ -129,6 +129,7 @@ class DriveService : Service(), LocationListener {
         override fun onReceive(c: Context, i: Intent) {
             val a = i.action ?: return
             Car.log("حدث النظام: $a")
+            WifiCtl.ensure(c, a)
             if (a == Intent.ACTION_SCREEN_OFF || a.contains("ACCOFF", true) || a.contains("acc_off", true) || a.contains("SLEEP", true)) {
                 screenOffAt = System.currentTimeMillis(); return
             }
@@ -144,6 +145,7 @@ class DriveService : Service(), LocationListener {
     // حارس: يكتشف استيقاظ الشاشة من النوم (قفزة في الساعة) حتى لو لم يصل أي إشعار من النظام،
     // ويعيد اللانشر للمقدمة خلال فترة التشغيل
     @Volatile private var guardOn = false
+    private var wifiTick = 15
     private fun startGuard() {
         if (guardOn) return
         guardOn = true
@@ -156,6 +158,7 @@ class DriveService : Service(), LocationListener {
                 if (now - last > 45000 && now - lastLaunch > 20000) { lastLaunch = now; bringFront(this, "استيقاظ من النوم") }
                 last = now
                 try { guardTick(this) } catch (_: Exception) {}
+                if (++wifiTick >= 20) { wifiTick = 0; WifiCtl.ensure(this, "فحص دوري") }
             }
         }, "front-guard").apply { isDaemon = true }.start()
     }
@@ -199,6 +202,7 @@ class DriveService : Service(), LocationListener {
             // بعض الشاشات القديمة: نكمل بدون إشعار دائم
         }
 
+        WifiCtl.ensure(this, "بدء التشغيل")   // تشغيل الواي فاي تلقائياً
         startGps()
         FytCan.start(this)   // بيانات صندوق CAN في شاشات FYT
         RemoteDiag.start(this)   // التشخيص عن بعد (إن كان مفعّلاً)
