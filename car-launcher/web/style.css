@@ -472,3 +472,4 @@ body.super .press-box .pb-lbl{color:#ffae2a}
 .gl-txt{font-size:18px;line-height:1.7}
 .gl-big{font:italic 900 34px system-ui,sans-serif;color:var(--ac);margin:0 6px}
 #gearBox{cursor:pointer;touch-action:none}
+#gearBox{cursor:default}

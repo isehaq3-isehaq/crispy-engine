@@ -39,6 +39,7 @@
   if (!CARS[S.car]) S.car = 'camry';   // المستخدمون الحاليون: كامري
   S.carMaps = S.carMaps || {};
   S.canMap = S.canMap || {};
+  if (S.canMap.gear && S.canMap.gear.learned) delete S.canMap.gear;   // تعلّم خاطئ سابق
   for (const [id, m] of Object.entries(CARS[S.car].canMap)) if (!S.canMap[id]) S.canMap[id] = { ...m };
   if (S.car === 'tahoe' && !S.tahoeV1) { S.tahoeV1 = 1; S.cons = 17; }
   if (!S.fuelV2) { S.fuelV2 = 1; S.tank = CARS[S.car].tank; S.rangeFull = CARS[S.car].rangeFull; }
@@ -1390,7 +1391,8 @@
   {
     const gb = $('gearBox'); let t = 0;
     const down = () => { clearTimeout(t); t = setTimeout(startGearLearn, 700); }, up = () => clearTimeout(t);
-    gb.addEventListener('pointerdown', down); ['pointerup', 'pointerleave', 'pointercancel'].forEach(e => gb.addEventListener(e, up));
+    // صندوق Raise في الكامري لا يرسل وضع الجير (R فقط)، لذلك أُلغي التعلّم بالضغط المطوّل
+    void down; void up;
     $('gearLearnOk').onclick = () => { if (gearLearn) gearLearnStep(); else $('gearDlg').close(); };
     $('gearLearnReset').onclick = () => { S.canMap.gear = { ...(CARS[S.car].canMap.gear || {}) }; if (!S.canMap.gear.k) delete S.canMap.gear; save(); gearShown = null; gearLearn = null; $('gearDlg').close(); };
   }
@@ -1428,7 +1430,6 @@
       if (raw != null) {
         g = (gm.vals || {})[String(Math.round(raw))] || null;
         // قيمة غير معروفة في الجير المتعلَّم = غالباً وضع سبورت مع رقم الغيار
-        if (!g && gm.learned) g = Object.values(gm.vals).includes('S') ? 'S' : 'D';
       }
     }
     live.gearReal = !!g;
