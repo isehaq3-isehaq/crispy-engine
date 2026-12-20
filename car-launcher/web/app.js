@@ -1432,7 +1432,8 @@
       }
     }
     live.gearReal = !!g;
-    live.gear = g || (live.speed > 3 ? 'D' : live.gear || 'P');
+    // بلا قراءة حقيقية: لا نُبقي R بعد انتهاء إشارة الرجوع، والوقوف = P
+    live.gear = g || (live.speed > 3 ? 'D' : (live.gear === 'R' ? 'P' : live.gear || 'P'));
     drawGear();
     // الاستهلاك المحسوب في الخلفية أثناء السير فقط (من خدمة أندرويد)
     if (Android.econ) try {
