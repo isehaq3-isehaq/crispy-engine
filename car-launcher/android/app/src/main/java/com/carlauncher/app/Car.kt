@@ -26,6 +26,8 @@ object Car {
     @Volatile var fuelUnsupported = false
     @Volatile var rpm: Int? = null
     @Volatile var coolant: Int? = null
+    @Volatile var obdGear: String? = null   // وضع الجير من OBD (إن عُرف أمره)
+    @Volatile var obdGearAt = 0L
 
     // متراكمات لم تستلمها الواجهة بعد
     private var pendingKm = 0.0
@@ -70,6 +72,7 @@ object Car {
         fuelLiters?.let { o.put("fuelL", it) }
         if (fuelUnsupported) o.put("fuelUnsupported", true)
         rpm?.let { o.put("rpm", it) }
+        if (obdGear != null && System.currentTimeMillis() - obdGearAt < 5000) o.put("gear", obdGear)
         coolant?.let { o.put("coolant", it) }
         if (devicesChanged) { o.put("devices", true); devicesChanged = false }
         if (logs.isNotEmpty()) { o.put("log", logs.joinToString("\n")); logs.clear() }

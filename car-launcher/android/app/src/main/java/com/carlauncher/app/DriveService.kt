@@ -82,6 +82,7 @@ class DriveService : Service(), LocationListener {
             if (!ad.isEnabled) { Car.log("البلوتوث مطفأ — شغّله من الإعدادات"); return }
             BtHelper.register(ctx)
             if (obd == null) obd = ObdClient(ad)
+            obd!!.gearCfg = prefs(ctx).getString("obd_gear", null)
             obd!!.start(address)
         }
 

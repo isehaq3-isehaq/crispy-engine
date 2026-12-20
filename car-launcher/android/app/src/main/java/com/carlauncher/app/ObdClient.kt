@@ -17,6 +17,64 @@ class ObdClient(private val adapter: BluetoothAdapter) {
 
     companion object {
         private val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        @Volatile var current: ObdClient? = null
+    }
+
+    /** أوامر خام من التشخيص عن بعد: تُنفَّذ داخل خيط القراءة نفسه */
+    private class RawReq(val job: (ObdClient) -> String) { val latch = java.util.concurrent.CountDownLatch(1); @Volatile var out = "" }
+    private val rawQ = java.util.concurrent.LinkedBlockingQueue<RawReq>()
+    fun runRaw(timeoutSec: Long, job: (ObdClient) -> String): String {
+        if (Car.obdState != "on") return "OBD غير متصل (الحالة: ${Car.obdState})"
+        val r = RawReq(job); rawQ.add(r)
+        return if (r.latch.await(timeoutSec, java.util.concurrent.TimeUnit.SECONDS)) r.out else "انتهت المهلة"
+    }
+    private fun drainRaw() {
+        while (true) {
+            val r = rawQ.poll() ?: return
+            r.out = try { r.job(this) } catch (e: Exception) { "خطأ: ${e.message}" }
+            try { cmd("ATCRA"); cmd("ATSH7DF") } catch (_: Exception) {}
+            r.latch.countDown()
+        }
+    }
+    /** يحوّل الرد إلى hex متصل مع حذف ترقيم الإطارات المتعددة (0: 1: ...) وسطر الطول */
+    private fun hexOf(r: String): String = r.uppercase().split('\r', '\n').map { it.trim() }
+        .filter { it.isNotEmpty() && !Regex("^[0-9A-F]{3}$").matches(it) }
+        .joinToString("") { it.replace(Regex("^[0-9A-F]:\\s*"), "").replace(Regex("[^0-9A-F]"), "") }
+    fun send(c: String, t: Long = 2500) = cmd(c, t).replace(Regex("\\s+"), " ").trim()
+
+    /** مسح أوامر PID على وحدة معيّنة: hdr مثل 7E1، mode مثل 21 */
+    fun scan(hdr: String, mode: String, from: Int, to: Int): String {
+        val resp = (hdr.toInt(16) + 8).toString(16).uppercase()
+        cmd("ATSH$hdr"); cmd("ATCRA$resp")
+        val ok = (mode.toInt(16) + 0x40).toString(16).uppercase()
+        val sb = StringBuilder()
+        for (pid in from..to) {
+            val p = "%02X".format(pid)
+            val r = hexOf(cmd("$mode$p", 1200))
+            val i = r.indexOf(ok + p)
+            if (i >= 0) sb.append(p).append(": ").append(r.substring(i + 4).chunked(2).joinToString(" ")).append('\n')
+        }
+        return if (sb.isEmpty()) "لا ردود من $hdr للأمر $mode" else sb.toString()
+    }
+
+    // قراءة الجير: hdr;cmd;index;vals  (مثال 7E1;2101;3;{"0":"P"})
+    @Volatile var gearCfg: String? = null
+    private var gearN = 0
+    private fun pollGear() {
+        val c = gearCfg ?: return
+        val f = c.split(';', limit = 4); if (f.size < 4) return
+        val (hdr, q, idxS, vs) = f
+        val resp = (hdr.toInt(16) + 8).toString(16).uppercase()
+        val r = try { cmd("ATSH$hdr"); cmd("ATCRA$resp"); cmd(q, 1500) } finally { try { cmd("ATCRA"); cmd("ATSH7DF") } catch (_: Exception) {} }
+        val hex = hexOf(r)
+        val ok = (q.substring(0, 2).toInt(16) + 0x40).toString(16).uppercase() + q.substring(2)
+        val i = hex.indexOf(ok); if (i < 0) return
+        val bi = i + ok.length + idxS.toInt() * 2
+        if (bi + 2 > hex.length) return
+        val v = hex.substring(bi, bi + 2).toInt(16)
+        val label = try { org.json.JSONObject(vs).optString(v.toString(), "") } catch (_: Exception) { "" }
+        Car.obdGear = label.ifEmpty { null }; Car.obdGearAt = System.currentTimeMillis()
+        if (gearN++ % 20 == 0) Car.log("جير OBD: $v → ${label.ifEmpty { "?" }}")
     }
 
     @Volatile private var address: String? = null
@@ -28,6 +86,8 @@ class ObdClient(private val adapter: BluetoothAdapter) {
     private val unsupported = HashSet<String>()
     private var toyotaFuel = true
     private var toyotaLogged = false
+
+    init { current = this }
 
     fun start(addr: String) {
         if (running && addr == address) return
@@ -212,6 +272,8 @@ class ObdClient(private val adapter: BluetoothAdapter) {
                     else if (!toyotaFuel) Car.fuelUnsupported = true
                 }
             }
+            drainRaw()
+            if (gearCfg != null && n % 3 == 0) try { pollGear() } catch (_: Exception) {}
             Car.notifyChanged()
             n++
             Thread.sleep(150)

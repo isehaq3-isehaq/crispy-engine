@@ -339,6 +339,7 @@
     if (d.fuelUnsupported) live.fuelUnsupported = true;
     if (d.coolant != null) live.coolant = d.coolant;
     if (d.rpm != null) live.rpm = d.rpm;
+    live.obdGear = d.gear || null;
   };
   // تعلّم الاستهلاك من انخفاض نسبة الوقود الحقيقية
   let learnRef = null;
@@ -1432,6 +1433,7 @@
         // قيمة غير معروفة في الجير المتعلَّم = غالباً وضع سبورت مع رقم الغيار
       }
     }
+    if (live.obdGear) g = live.obdGear;   // من قطعة OBD (أدق: P R N D S1..S6)
     live.gearReal = !!g;
     // بلا قراءة حقيقية: لا نُبقي R بعد انتهاء إشارة الرجوع، والوقوف = P
     live.gear = g || (live.speed > 3 ? 'D' : (live.gear === 'R' ? 'P' : live.gear || 'P'));

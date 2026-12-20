@@ -201,6 +201,33 @@ object RemoteDiag {
                     else -> "TW: ${TwCan.state} | متاح=${TwCan.available()} | مفتوح=${TwCan.opened.size}"
                 }
             }
+            "obd" -> {
+                val a = cmd.trim().split(Regex("\\s+"), limit = 3)
+                val o = ObdClient.current
+                when (a.getOrNull(1)) {
+                    null -> "OBD: ${Car.obdState} | جير=${Car.obdGear} | إعداد الجير=${o?.gearCfg}"
+                    "raw" -> o?.runRaw(30) { c -> (a.getOrNull(2) ?: "").split(';').filter { it.isNotBlank() }.take(20).joinToString("\n") { x -> "$x → " + c.send(x.trim(), 4000) } } ?: "لا يوجد اتصال OBD"
+                    "scan" -> try {
+                        val b = (a.getOrNull(2) ?: "").split(Regex("\\s+"))
+                        val (f, t) = b.getOrElse(2) { "00-ff" }.split('-').map { it.toInt(16) }
+                        o?.runRaw(400) { c -> c.scan(b[0].uppercase(), b[1], f, t) } ?: "لا يوجد اتصال OBD"
+                    } catch (e: Exception) { "صيغة: obd scan 7E1 21 00-ff" }
+                    "gear" -> {
+                        val v = a.getOrNull(2) ?: ""
+                        val p = DriveService.prefs(ctx)
+                        if (v == "off") { p.edit().remove("obd_gear").apply(); o?.gearCfg = null; Car.obdGear = null; "أُلغيت قراءة الجير" }
+                        else try {
+                            val f = v.split(Regex("\\s+"), limit = 4)
+                            require(f[0].matches(Regex("[0-9A-Fa-f]{3}")) && f[1].matches(Regex("[0-9A-Fa-f]{4,6}")))
+                            val vals = JSONObject(f[3]); val clean = JSONObject()
+                            vals.keys().forEach { k -> val x = vals.optString(k); if (k.matches(Regex("\\d{1,3}")) && x.matches(Regex("[A-Z0-9]{1,3}"))) clean.put(k, x) }
+                            val cfg = "${f[0].uppercase()};${f[1].uppercase()};${f[2].toInt()};$clean"
+                            p.edit().putString("obd_gear", cfg).apply(); o?.gearCfg = cfg; "تم: $cfg"
+                        } catch (e: Exception) { "صيغة: obd gear 7E1 2101 3 {\"0\":\"P\"}" }
+                    }
+                    else -> "obd | obd raw ATSH7E1;2101 | obd scan 7E1 21 00-ff | obd gear hdr cmd idx {vals} | obd gear off"
+                }
+            }
             "ui" -> try { JSONObject(uiState).toString(1) } catch (_: Exception) { uiState }
             "map", "unmap" -> {
                 val name = parts.getOrNull(1) ?: return "اكتب الاسم"
