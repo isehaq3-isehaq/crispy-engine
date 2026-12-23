@@ -975,6 +975,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ];
                 oo_cookie_set((int)$online_id);
 
+                // 🔔 إشعار جوال للموظفين المداومين الآن حسب جدول الدوام المعتمد (حتى لو النظام مغلق عندهم)
+                if (is_file(__DIR__ . '/staff_schedule_lib.php')) {
+                    try {
+                        require_once __DIR__ . '/staff_schedule_lib.php';
+                        ss_order_push_later($pdo, (int)$branch_id, (int)$online_id, (string)$cust_name, (float)$server_calculated_total, $table_no ? (string)$table_no : '', (string)($car_plate ?? ''));
+                    } catch (\Throwable $e) { error_log('order push: ' . $e->getMessage()); }
+                }
+
                 header("Location: online_order.php?order_success=1");
                 exit;
 

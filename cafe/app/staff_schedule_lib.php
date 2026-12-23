@@ -506,3 +506,71 @@ function ss_notify_approvers(PDO $pdo, int $branch, int $exceptUser, string $tit
     } catch (Throwable $e) { error_log('ss_notify_approvers: ' . $e->getMessage()); }
     return $n;
 }
+
+/* ═════════════ إشعار الطلبات الأونلاين للموظفين المداومين الآن ═════════════ */
+
+/** موظفو الشفت الحالي حسب الجدول المعتمد (يدعم الشفت الممتد بعد منتصف الليل) => [employee_id, ...] */
+function ss_on_shift_employees(PDO $pdo, int $branch, ?int $ts = null): array
+{
+    ss_ensure($pdo);
+    $ts = $ts ?? time();
+    $now = date('H:i', $ts);
+    $get = function (string $date) use ($pdo, $branch) {
+        $ws = ss_week_start($date);
+        $st = $pdo->prepare('SELECT approved_json, shifts_json FROM staff_schedules WHERE branch_id = ? AND week_start = ? AND approved_json IS NOT NULL');
+        $st->execute([$branch, $ws]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$r) return null;
+        $idx = (int)round((strtotime($date) - strtotime($ws)) / 86400);
+        return ['day' => (json_decode((string)$r['approved_json'], true) ?: [])[$idx] ?? [], 'shifts' => json_decode((string)$r['shifts_json'], true) ?: ss_default_shifts()];
+    };
+    $out = [];
+    $today = $get(date('Y-m-d', $ts));
+    $yest = $get(date('Y-m-d', $ts - 86400));
+    foreach (['m', 'e'] as $k) {
+        if ($today) {
+            $f = $today['shifts'][$k]['from'] ?? ''; $t = $today['shifts'][$k]['to'] ?? '';
+            $in = $f <= $t ? ($now >= $f && $now < $t) : ($now >= $f);          // شفت عادي / بدايته اليوم ويمتد بعد منتصف الليل
+            if ($in) $out = array_merge($out, $today['day'][$k] ?? []);
+        }
+        if ($yest) {
+            $f = $yest['shifts'][$k]['from'] ?? ''; $t = $yest['shifts'][$k]['to'] ?? '';
+            if ($f > $t && $now < $t) $out = array_merge($out, $yest['day'][$k] ?? []); // تكملة شفت الأمس بعد منتصف الليل
+        }
+    }
+    return array_values(array_unique(array_map('intval', $out)));
+}
+
+/** يرسل إشعار «طلب جديد» لأجهزة المداومين الآن. يُستدعى بعد إرسال الرد للزبون حتى لا يتأخر */
+function ss_order_push(PDO $pdo, int $branch, int $orderId, string $custName, float $total, string $tableNo = '', string $car = ''): int
+{
+    $emps = ss_on_shift_employees($pdo, $branch);
+    if (!$emps) return 0;
+    $names = ss_employees($pdo, $branch);
+    $where = $tableNo !== '' ? '🍽️ طاولة ' . $tableNo : ($car !== '' ? '🚗 سيارة ' . $car : '📱 أونلاين');
+    $payload = [
+        'title' => ($tableNo !== '' ? '🍽️ طلب جديد من الطاولة ' . $tableNo : '🛎️ طلب أونلاين جديد') . ' #' . $orderId,
+        'body' => 'الزبون: ' . ($custName !== '' ? $custName : 'زائر') . ' — ' . number_format($total, 3) . ' ر.ع · ' . $where,
+        'url' => 'pos.php', 'tag' => 'order-' . $orderId,
+    ];
+    $sent = 0; $seen = [];
+    foreach ($emps as $eid) {
+        foreach (ss_users_for_employee($pdo, $eid, $names[$eid]['name'] ?? '') as $uid) {
+            if (isset($seen[$uid])) continue;
+            $seen[$uid] = 1;
+            $sent += ss_push_user($pdo, $uid, $payload);
+        }
+    }
+    return $sent;
+}
+
+/** يجدول الإشعار ليُرسل بعد انتهاء الطلب (الزبون لا ينتظر اتصال خوادم الإشعارات) */
+function ss_order_push_later(PDO $pdo, int $branch, int $orderId, string $custName, float $total, string $tableNo = '', string $car = ''): void
+{
+    register_shutdown_function(function () use ($pdo, $branch, $orderId, $custName, $total, $tableNo, $car) {
+        if (function_exists('litespeed_finish_request')) @litespeed_finish_request();
+        elseif (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+        @set_time_limit(40);
+        try { ss_order_push($pdo, $branch, $orderId, $custName, $total, $tableNo, $car); } catch (Throwable $e) { error_log('ss_order_push: ' . $e->getMessage()); }
+    });
+}
