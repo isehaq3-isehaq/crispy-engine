@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نموذج — تنسيق دوام الموظفين</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#EFEBE3;--card:#fff;--green:#0F754C;--red:#B82929;--orange:#D97706;--blue:#1D4ED8;--text:#222;--muted:#6B7280;--border:#E2E8F0;--m:#FEF3C7;--mT:#92400E;--e:#E0E7FF;--eT:#3730A3;--o:#F3F4F6;--oT:#4B5563}
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Tajawal',Tahoma,sans-serif}
+body{background:var(--bg);color:var(--text);padding:18px;font-size:14px}
+.mock-tag{background:#111827;color:#FDE68A;text-align:center;padding:7px;border-radius:10px;margin-bottom:14px;font-weight:700;font-size:13px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--card);border-radius:16px;padding:14px 18px;box-shadow:0 2px 10px rgba(0,0,0,.05);margin-bottom:14px}
+.top h1{font-size:21px;font-weight:800;display:flex;align-items:center;gap:8px}
+.top .sub{color:var(--muted);font-size:13px;margin-top:3px}
+.week{display:flex;align-items:center;gap:8px;background:#F9FAFB;border:1px solid var(--border);border-radius:12px;padding:6px 10px;font-weight:700}
+.week button{border:0;background:#fff;border:1px solid var(--border);width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:15px}
+.status{display:flex;gap:6px;align-items:center}
+.step{padding:6px 12px;border-radius:20px;font-size:12.5px;font-weight:700;background:#F3F4F6;color:#9CA3AF;border:1px solid #E5E7EB}
+.step.on{background:#ECFDF5;color:var(--green);border-color:#A7F3D0}
+.step.cur{background:var(--green);color:#fff;border-color:var(--green)}
+.layout{display:grid;grid-template-columns:1fr 290px;gap:14px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.card h3{font-size:15px;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.shifts{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.shift-def{display:flex;align-items:center;gap:6px;border-radius:10px;padding:6px 10px;font-weight:700;font-size:13px}
+.shift-def input{width:78px;border:1px solid var(--border);border-radius:6px;padding:3px 4px;font-size:12.5px;background:#fff}
+table{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+th{padding:10px;font-size:14px;font-weight:800;text-align:center}
+th.d{background:#F9FAFB;width:96px}
+th.m{background:var(--m);color:var(--mT)}th.e{background:var(--e);color:var(--eT)}th.o{background:var(--o);color:var(--oT);width:20%}
+th small{display:block;font-weight:500;font-size:11.5px;opacity:.8}
+td{border-top:1px solid var(--border);padding:8px;vertical-align:top;min-height:54px}
+td+td,th+th{border-right:1px solid var(--border)}
+td.day{font-weight:800;background:#FCFCFD;text-align:center;vertical-align:middle}
+td.day small{display:block;color:var(--muted);font-weight:500;font-size:11.5px}
+tr.today td.day{background:#ECFDF5;color:var(--green)}
+.cell{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-height:34px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:20px;font-size:12.8px;font-weight:700;border:1px solid transparent;white-space:nowrap}
+.m .chip{background:var(--m);color:var(--mT);border-color:#FDE68A}
+.e .chip{background:var(--e);color:var(--eT);border-color:#C7D2FE}
+.o .chip{background:var(--o);color:var(--oT);border-color:#E5E7EB}
+.chip.bad{background:#FEE2E2!important;color:var(--red)!important;border-color:#FCA5A5!important}
+.chip.dbl{box-shadow:0 0 0 2px #F59E0B inset}
+.chip b{cursor:pointer;opacity:.55;font-size:13px}.chip b:hover{opacity:1}
+.add{border:1px dashed #CBD5E1;background:#fff;color:var(--muted);border-radius:20px;padding:3px 10px;cursor:pointer;font-size:12.5px;font-weight:700}
+.add:hover{border-color:var(--green);color:var(--green)}
+.empty{color:#CBD5E1;font-size:12px}
+.picker{position:absolute;z-index:50;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px;min-width:180px}
+.picker div{padding:7px 10px;border-radius:8px;cursor:pointer;font-weight:600;display:flex;justify-content:space-between}
+.picker div:hover{background:#F0FDF4}
+.picker div span{color:var(--muted);font-size:11px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.btn{border:0;border-radius:12px;padding:11px 18px;font-weight:800;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn.g{background:var(--green);color:#fff}.btn.w{background:#fff;color:var(--text);border:1px solid var(--border)}.btn.o{background:#FFF7ED;color:#9A3412;border:1px solid #FDBA74}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.emp{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--border);margin-bottom:6px}
+.emp .n{font-weight:700}.emp .r{color:var(--muted);font-size:11.5px}
+.emp .cnt{display:flex;gap:4px}
+.pill{font-size:11.5px;font-weight:800;border-radius:12px;padding:2px 7px}
+.pill.m{background:var(--m);color:var(--mT)}.pill.e{background:var(--e);color:var(--eT)}.pill.o{background:var(--o);color:var(--oT)}
+.bell{font-size:11px;color:var(--green);font-weight:700}.bell.no{color:#9CA3AF}
+.warn{background:#FEF2F2;border:1px solid #FECACA;color:var(--red);border-radius:12px;padding:9px 12px;font-size:13px;font-weight:600;margin-top:10px;display:none}
+.info{background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:12px;padding:9px 12px;font-size:12.5px;margin-top:10px;line-height:1.7}
+.log{font-size:12.5px;color:var(--muted);line-height:1.9;margin-top:6px}
+/* phone preview */
+.phone{width:270px;height:500px;margin:6px auto 0;background:#111;border-radius:34px;padding:10px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.screen{background:linear-gradient(160deg,#1E3A5F,#0F754C);width:100%;height:100%;border-radius:26px;overflow:hidden;position:relative}
+.clock{color:#fff;text-align:center;margin-top:70px;font-size:46px;font-weight:300;letter-spacing:1px;font-family:Tahoma}
+.date{color:#E5E7EB;text-align:center;font-size:13px}
+.notif{position:absolute;top:-120px;left:8px;right:8px;background:rgba(255,255,255,.96);border-radius:16px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.25);transition:top .5s cubic-bezier(.2,.9,.3,1.2)}
+.notif.show{top:10px}
+.notif .h{display:flex;align-items:center;gap:6px;font-size:11px;color:#6B7280;margin-bottom:3px}
+.notif .h i{width:18px;height:18px;border-radius:5px;background:var(--green);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-style:normal;font-size:11px}
+.notif .t{font-weight:800;font-size:13px}.notif .b{font-size:12px;color:#374151;line-height:1.55;margin-top:2px}
+.prevbtns{display:flex;gap:6px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.prevbtns button{border:1px solid var(--border);background:#fff;border-radius:10px;padding:6px 10px;font-weight:700;font-size:12px;cursor:pointer}
+.my{margin-top:14px}
+.my table td{font-size:13px}
+.toast{position:fixed;top:-80px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 20px;border-radius:12px;font-weight:700;transition:top .4s;z-index:99}
+.toast.show{top:16px}
+</style>
+</head>
+<body>
+<div class="mock-tag">🧪 نموذج للمعاينة فقط — لم يُرفع شيء على النظام. جرّب: اضغط «＋» لإضافة موظف، و«×» للحذف، ثم «اعتماد وإرسال».</div>
+
+<div class="top">
+  <div>
+    <h1>🗓️ تنسيق دوام الموظفين</h1>
+    <div class="sub">الفرع الرئيسي — يُدار من المدير التنفيذي ومدير الفرع فقط</div>
+  </div>
+  <div class="week"><button>‹</button> الأسبوع: السبت 26/12 — الجمعة 1/1 <button>›</button></div>
+  <div class="status">
+    <span class="step on" id="st1">✏️ مسودة</span>
+    <span class="step" id="st2">⏳ بانتظار الاعتماد</span>
+    <span class="step" id="st3">✅ معتمد ومُرسَل</span>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="card">
+    <div class="shifts">
+      <div class="shift-def" style="background:var(--m);color:var(--mT)">☀️ الصباح من <input value="07:00 ص"> إلى <input value="03:00 م"></div>
+      <div class="shift-def" style="background:var(--e);color:var(--eT)">🌙 المساء من <input value="03:00 م"> إلى <input value="11:00 م"></div>
+      <div class="shift-def" style="background:#F9FAFB;color:var(--muted);border:1px dashed var(--border)">⏰ التذكير: قبل الدوام بـ <input value="يوم واحد" style="width:70px"> الساعة <input value="08:00 م" style="width:70px"></div>
+    </div>
+    <table id="grid">
+      <thead><tr><th class="d">اليوم</th><th class="m">☀️ الصباح<small>07:00 ص – 03:00 م</small></th><th class="e">🌙 المساء<small>03:00 م – 11:00 م</small></th><th class="o">🏖️ الإجازة</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="warn" id="warn"></div>
+    <div class="actions">
+      <button class="btn w" onclick="toast('💾 حُفظت المسودة — لم يُرسل شيء للموظفين')">💾 حفظ كمسودة</button>
+      <button class="btn o" id="bSubmit" onclick="submitForApproval()">📤 رفع للاعتماد</button>
+      <button class="btn g" id="bApprove" onclick="approve()">✅ اعتماد وإرسال للموظفين</button>
+      <button class="btn w" onclick="toast('📋 نُسخ جدول الأسبوع الماضي')">📋 نسخ الأسبوع الماضي</button>
+      <button class="btn w" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+    <div class="info">
+      • الجدول لا يصل للموظفين إلا بعد <b>الاعتماد</b> من المدير التنفيذي أو مدير الفرع.<br>
+      • عند الاعتماد يصل كل موظف إشعار بجدوله فقط، وقبل كل دوام بيوم يصله <b>تذكير</b> ينزل من أعلى الشاشة حتى لو النظام مغلق.<br>
+      • أي تعديل بعد الاعتماد يرجع الجدول «مسودة»، وبعد إعادة الاعتماد يصل للموظف المتأثر إشعار «تم تعديل دوامك».
+    </div>
+    <div class="log" id="log">📝 أنشأه: مدير الفرع — اليوم 08:40 ص</div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h3>👥 الموظفون <span style="font-weight:500;color:var(--muted);font-size:12px">(عدد الشفتات هذا الأسبوع)</span></h3>
+      <div id="emps"></div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px">🔔 = الموظف فعّل الإشعارات على جهازه</div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>📱 ما يراه الموظف</h3>
+      <div class="phone"><div class="screen">
+        <div class="notif" id="notif"><div class="h"><i>☕</i> نظام المقهى · الآن</div><div class="t" id="nt"></div><div class="b" id="nb"></div></div>
+        <div class="clock">8:00</div><div class="date">الأحد 27 ديسمبر</div>
+      </div></div>
+      <div class="prevbtns">
+        <button onclick="demo('pub')">إشعار الاعتماد</button>
+        <button onclick="demo('rem')">تذكير قبل يوم</button>
+        <button onclick="demo('chg')">إشعار تعديل</button>
+      </div>
+      <div class="my card" style="box-shadow:none;border:1px solid var(--border);padding:10px">
+        <h3 style="font-size:13.5px">صفحة «دوامي» — مثال: أصيل</h3>
+        <div id="mine" style="font-size:13px;line-height:2"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const EMP=[{n:'إياد',r:'كاشير',bell:true},{n:'عبدالله الحرملي',r:'باريستا',bell:true},{n:'عبدالله الهاشمي',r:'باريستا',bell:true},{n:'أصيل',r:'كاشير',bell:true},{n:'محمد',r:'مطبخ',bell:false},{n:'حامد',r:'باريستا',bell:true}];
+const DAYS=[['السبت','26/12'],['الأحد','27/12'],['الاثنين','28/12'],['الثلاثاء','29/12'],['الأربعاء','30/12'],['الخميس','31/12'],['الجمعة','1/1']];
+// من الصورة المرسلة
+let S=[
+ {m:['إياد','عبدالله الحرملي'],e:['أصيل','عبدالله الهاشمي','حامد','محمد'],o:[]},
+ {m:['أصيل','محمد'],e:['حامد','عبدالله الهاشمي'],o:['عبدالله الحرملي']},
+ {m:['عبدالله الهاشمي','عبدالله الحرملي'],e:['أصيل','حامد'],o:['محمد']},
+ {m:['عبدالله الهاشمي','محمد'],e:['عبدالله الحرملي','أصيل'],o:['حامد']},
+ {m:['عبدالله الحرملي','حامد'],e:['محمد','أصيل'],o:['عبدالله الهاشمي']},
+ {m:['محمد','أصيل'],e:['عبدالله الهاشمي','حامد'],o:[]},
+ {m:[],e:['محمد','عبدالله الحرملي','عبدالله الهاشمي','حامد'],o:['أصيل']}
+];
+let state=1;
+const LBL={m:'☀️ الصباح',e:'🌙 المساء',o:'🏖️ إجازة'};
+function render(){
+  const tb=document.querySelector('#grid tbody');tb.innerHTML='';let warns=[];
+  S.forEach((d,i)=>{
+    const tr=document.createElement('tr');if(i===1)tr.className='today';
+    tr.innerHTML=`<td class="day">${DAYS[i][0]}<small>${DAYS[i][1]}</small></td>`;
+    ['m','e','o'].forEach(k=>{
+      const td=document.createElement('td');td.className=k;const c=document.createElement('div');c.className='cell';
+      d[k].forEach(n=>{
+        const bad=(k==='o'&&(d.m.includes(n)||d.e.includes(n)))||(k!=='o'&&d.o.includes(n));
+        const dbl=k!=='o'&&d.m.includes(n)&&d.e.includes(n);
+        if(bad&&k==='o')warns.push(`${DAYS[i][0]}: «${n}» في إجازة ومسجّل في دوام`);
+        if(dbl&&k==='m')warns.push(`${DAYS[i][0]}: «${n}» عنده شفتين (صباح ومساء)`);
+        const ch=document.createElement('span');ch.className='chip'+(bad?' bad':'')+(dbl?' dbl':'');
+        ch.innerHTML=`${n} <b title="حذف">×</b>`;ch.querySelector('b').onclick=()=>{d[k]=d[k].filter(x=>x!==n);changed();};
+        c.appendChild(ch);
+      });
+      if(!d[k].length&&k!=='o'){const e=document.createElement('span');e.className='empty';e.textContent='— لا أحد —';c.appendChild(e);}
+      const a=document.createElement('button');a.className='add';a.textContent='＋';a.onclick=ev=>pick(ev,i,k);c.appendChild(a);
+      td.appendChild(c);tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  const w=document.getElementById('warn');w.style.display=warns.length?'block':'none';w.innerHTML='⚠️ تنبيهات قبل الاعتماد:<br>• '+warns.join('<br>• ');
+  // employees
+  document.getElementById('emps').innerHTML=EMP.map(e=>{
+    let m=0,ev=0,o=0;S.forEach(d=>{if(d.m.includes(e.n))m++;if(d.e.includes(e.n))ev++;if(d.o.includes(e.n))o++;});
+    return `<div class="emp"><div><div class="n">${e.n}</div><div class="r">${e.r} · <span class="bell ${e.bell?'':'no'}">${e.bell?'🔔 مفعّل':'🔕 لم يفعّل'}</span></div></div><div class="cnt"><span class="pill m">☀️${m}</span><span class="pill e">🌙${ev}</span><span class="pill o">🏖️${o}</span></div></div>`;}).join('');
+  // mine
+  document.getElementById('mine').innerHTML=S.map((d,i)=>{const n='أصيل';let t=[];if(d.m.includes(n))t.push('☀️ صباح 7ص–3م');if(d.e.includes(n))t.push('🌙 مساء 3م–11م');if(d.o.includes(n))t.push('🏖️ إجازة');return `<div style="display:flex;justify-content:space-between;border-bottom:1px dashed #eee"><b>${DAYS[i][0]} ${DAYS[i][1]}</b><span>${t.join(' + ')||'<span style=color:#aaa>—</span>'}</span></div>`}).join('');
+  steps();
+}
+function steps(){['st1','st2','st3'].forEach((id,ix)=>{const el=document.getElementById(id);el.className='step'+(ix+1<state?' on':'')+(ix+1===state?' cur':'');});
+  document.getElementById('bSubmit').disabled=state!==1;document.getElementById('bApprove').disabled=state===3;}
+function changed(){if(state===3){state=1;toast('✏️ تم التعديل — رجع الجدول مسودة ويحتاج إعادة اعتماد');log('✏️ عُدّل بعد الاعتماد — بانتظار إعادة الاعتماد');}render();}
+function pick(ev,i,k){
+  closePick();const p=document.createElement('div');p.className='picker';p.id='pick';
+  const d=S[i];const avail=EMP.filter(e=>!d[k].includes(e.n));
+  if(!avail.length)p.innerHTML='<div style="color:#999">الكل مضاف</div>';
+  avail.forEach(e=>{const it=document.createElement('div');const busy=k==='o'?(d.m.includes(e.n)||d.e.includes(e.n)):d.o.includes(e.n);
+    it.innerHTML=`${e.n} <span>${busy?(k==='o'?'⚠️ عنده دوام':'⚠️ في إجازة'):e.r}</span>`;it.onclick=()=>{d[k].push(e.n);closePick();changed();};p.appendChild(it);});
+  document.body.appendChild(p);const r=ev.target.getBoundingClientRect();p.style.top=(r.bottom+scrollY+4)+'px';p.style.left=Math.max(8,r.left+scrollX-120)+'px';
+  setTimeout(()=>document.addEventListener('click',closePick,{once:true}),0);
+}
+function closePick(){const p=document.getElementById('pick');if(p)p.remove();}
+function submitForApproval(){state=2;steps();log('📤 رفعه مدير الفرع للاعتماد — 08:52 ص');toast('📤 رُفع الجدول للاعتماد');}
+function approve(){
+  if(document.getElementById('warn').style.display==='block'&&!confirm('يوجد تنبيهات في الجدول. هل تريد الاعتماد والإرسال؟'))return;
+  state=3;steps();const on=EMP.filter(e=>e.bell).length;
+  log(`✅ اعتمده المدير التنفيذي — 08:55 ص · أُرسل لـ ${EMP.length} موظفين (${on} على الجوال، والباقي يظهر لهم عند الدخول للنظام)`);
+  toast('✅ اعتُمد الجدول وأُرسل للموظفين');demo('pub');
+}
+function log(t){document.getElementById('log').innerHTML+='<br>'+t;}
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2600);}
+function demo(k){
+  const n=document.getElementById('notif');n.classList.remove('show');
+  const T={pub:['📅 جدول دوامك الجديد','أسبوع 26/12 – 1/1: السبت مساء، الأحد صباح، الاثنين مساء، الثلاثاء مساء، الأربعاء مساء، الخميس صباح، الجمعة إجازة.'],
+           rem:['⏰ تذكير بدوام الغد','غداً الأحد 27/12 — شفت الصباح ☀️ من 7:00 ص إلى 3:00 م. الفرع الرئيسي.'],
+           chg:['✏️ تم تعديل دوامك','الثلاثاء 29/12 تغيّر من المساء إلى الصباح ☀️ (7:00 ص – 3:00 م). اضغط لعرض الجدول.']}[k];
+  document.getElementById('nt').textContent=T[0];document.getElementById('nb').textContent=T[1];
+  setTimeout(()=>n.classList.add('show'),250);
+}
+render();setTimeout(()=>demo('rem'),900);
+</script>
+</body>
+</html>
