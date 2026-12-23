@@ -574,3 +574,245 @@ function ss_order_push_later(PDO $pdo, int $branch, int $orderId, string $custNa
         try { ss_order_push($pdo, $branch, $orderId, $custName, $total, $tableNo, $car); } catch (Throwable $e) { error_log('ss_order_push: ' . $e->getMessage()); }
     });
 }
+
+/* ═════════════ 🔄 تغيير الشفت: طلب ← قبول زميل ← اعتماد المدير ═════════════ */
+
+function ss_swap_ensure(PDO $pdo): void
+{
+    static $done = [];
+    $oid = spl_object_id($pdo);
+    if (isset($done[$oid])) return;
+    $done[$oid] = true;
+    ss_ensure($pdo);
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS staff_swap_requests (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            branch_id INT NOT NULL DEFAULT 1,
+            requester_emp_id INT NOT NULL,
+            requester_user_id INT NOT NULL,
+            requester_name VARCHAR(150) NULL,
+            slots_json TEXT NOT NULL,
+            note VARCHAR(255) NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'open',
+            created_at DATETIME NOT NULL,
+            decided_by_name VARCHAR(150) NULL,
+            decided_at DATETIME NULL,
+            result_json TEXT NULL,
+            KEY k_branch (branch_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS staff_swap_offers (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            request_id INT NOT NULL,
+            emp_id INT NOT NULL,
+            user_id INT NOT NULL,
+            emp_name VARCHAR(150) NULL,
+            slot VARCHAR(20) NOT NULL,
+            created_at DATETIME NOT NULL,
+            chosen TINYINT NOT NULL DEFAULT 0,
+            UNIQUE KEY uq_offer (request_id, emp_id, slot),
+            KEY k_req (request_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    } catch (Throwable $e) { error_log('ss_swap_ensure: ' . $e->getMessage()); }
+}
+
+function ss_slot_key(string $d, string $k): string { return $d . '|' . $k; }
+function ss_slot_parse(string $key): ?array
+{
+    if (!preg_match('/^(\d{4}-\d{2}-\d{2})\|([me])$/', $key, $m)) return null;
+    return ['d' => $m[1], 'k' => $m[2]];
+}
+function ss_slot_label(string $d, string $k): string
+{
+    $idx = (int)round((strtotime($d) - strtotime(ss_week_start($d))) / 86400);
+    return SS_DAYS[$idx] . ' ' . date('j/n', strtotime($d)) . ' ' . ($k === 'm' ? '☀️ صباح' : '🌙 مساء');
+}
+
+/** يوم من الجدول المعتمد: ['sched'=>row, 'idx'=>i, 'day'=>[m,e,o]] */
+function ss_day_of(PDO $pdo, int $branch, string $date): ?array
+{
+    $s = ss_load($pdo, $branch, ss_week_start($date));
+    if (!$s || !$s['approved']) return null;
+    $idx = (int)round((strtotime($date) - strtotime($s['week_start'])) / 86400);
+    return ['sched' => $s, 'idx' => $idx, 'day' => $s['approved'][$idx] ?? ['m' => [], 'e' => [], 'o' => []]];
+}
+
+function ss_emp_branches(array $emp): array
+{
+    return array_values(array_unique(array_filter([(int)($emp['assigned_branch_id'] ?? 0), (int)($emp['branch_id'] ?? 0)])));
+}
+
+/** المربعات التي يقدر الموظف يغطيها من الطلب (ليس عنده دوام في نفس الفترة، والطالب ما زال فيها) */
+function ss_swap_free_slots(PDO $pdo, array $req, int $empId): array
+{
+    $out = [];
+    if ($empId === (int)$req['requester_emp_id']) return $out;
+    foreach (json_decode((string)$req['slots_json'], true) ?: [] as $s) {
+        if ($s['d'] < date('Y-m-d')) continue;
+        $day = ss_day_of($pdo, (int)$req['branch_id'], $s['d']);
+        if (!$day) continue;
+        if (!in_array((int)$req['requester_emp_id'], $day['day'][$s['k']] ?? [], true)) continue; // تغيّر الجدول
+        if (in_array($empId, $day['day'][$s['k']] ?? [], true)) continue;                         // عنده دوام في نفس الفترة
+        $out[] = ['key' => ss_slot_key($s['d'], $s['k']), 'label' => ss_slot_label($s['d'], $s['k']), 'off' => in_array($empId, $day['day']['o'] ?? [], true), 'dbl' => in_array($empId, $day['day'][$s['k'] === 'm' ? 'e' : 'm'] ?? [], true)];
+    }
+    return $out;
+}
+
+/** إنشاء طلب تغيير شفت وإشعار كل زميل غير مداوم في تلك الفترات */
+function ss_swap_create(PDO $pdo, array $emp, int $uid, array $keys, string $note): array
+{
+    ss_swap_ensure($pdo);
+    $eid = (int)$emp['id'];
+    $slots = []; $branch = 0;
+    foreach (array_unique($keys) as $key) {
+        $s = ss_slot_parse((string)$key);
+        if (!$s || $s['d'] < date('Y-m-d')) continue;
+        foreach (ss_emp_branches($emp) as $b) {
+            $day = ss_day_of($pdo, $b, $s['d']);
+            if ($day && in_array($eid, $day['day'][$s['k']] ?? [], true)) {
+                if ($branch && $branch !== $b) return ['ok' => false, 'msg' => 'اختر فترات من نفس الفرع فقط.'];
+                $branch = $b; $slots[] = $s; break;
+            }
+        }
+    }
+    if (!$slots) return ['ok' => false, 'msg' => 'اختر مربعاً واحداً على الأقل من شفتاتك القادمة.'];
+    // منع تكرار نفس الفترة في طلب مفتوح آخر
+    $st = $pdo->prepare("SELECT slots_json FROM staff_swap_requests WHERE requester_emp_id = ? AND status = 'open'");
+    $st->execute([$eid]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $j) foreach (json_decode($j, true) ?: [] as $o) foreach ($slots as $s)
+        if ($o['d'] === $s['d'] && $o['k'] === $s['k']) return ['ok' => false, 'msg' => 'يوجد لك طلب مفتوح يشمل ' . ss_slot_label($s['d'], $s['k']) . '.'];
+    usort($slots, fn($a, $b) => strcmp($a['d'] . $a['k'], $b['d'] . $b['k']));
+    $pdo->prepare('INSERT INTO staff_swap_requests (branch_id, requester_emp_id, requester_user_id, requester_name, slots_json, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$branch, $eid, $uid, $emp['name'], json_encode($slots), mb_substr(trim($note), 0, 250), ss_now()]);
+    $id = (int)$pdo->lastInsertId();
+    $req = ss_swap_get($pdo, $id);
+    $n = 0;
+    foreach (ss_employees($pdo, $branch) as $oid => $o) {
+        if ($oid === $eid) continue;
+        $free = ss_swap_free_slots($pdo, $req, $oid);
+        if (!$free) continue;
+        $body = 'يبحث عن بديل في: ' . implode('، ', array_column($free, 'label')) . ($req['note'] ? ' — «' . $req['note'] . '»' : '') . '. هل تقدر تغطي؟';
+        foreach (ss_users_for_employee($pdo, $oid, $o['name']) as $u)
+            if (ss_notify($pdo, $u, $branch, 'swap', '🔄 ' . $emp['name'] . ' يطلب تغيير شفت', $body, 'my_schedule.php#swaps', 'swapreq:' . $id . ':' . $u)) $n++;
+    }
+    return ['ok' => true, 'id' => $id, 'notified' => $n, 'msg' => '✅ أُرسل طلب تغيير الشفت' . ($n ? ' لـ ' . $n . ' من زملائك غير المداومين في تلك الفترات.' : '. لا يوجد حالياً زميل متاح في تلك الفترات (أو لم يفعّل حسابه).')];
+}
+
+function ss_swap_get(PDO $pdo, int $id): ?array
+{
+    ss_swap_ensure($pdo);
+    $st = $pdo->prepare('SELECT * FROM staff_swap_requests WHERE id = ?');
+    $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    return $r ?: null;
+}
+
+function ss_swap_offers(PDO $pdo, int $reqId): array
+{
+    $st = $pdo->prepare('SELECT * FROM staff_swap_offers WHERE request_id = ? ORDER BY id');
+    $st->execute([$reqId]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** زميل يقبل تغطية فترة أو أكثر */
+function ss_swap_offer(PDO $pdo, int $reqId, array $emp, int $uid, array $keys): array
+{
+    $req = ss_swap_get($pdo, $reqId);
+    if (!$req || $req['status'] !== 'open') return ['ok' => false, 'msg' => 'هذا الطلب لم يعد مفتوحاً.'];
+    $free = array_column(ss_swap_free_slots($pdo, $req, (int)$emp['id']), 'label', 'key');
+    $added = [];
+    foreach (array_unique($keys) as $k) {
+        if (!isset($free[$k])) continue;
+        $ins = $pdo->prepare('INSERT IGNORE INTO staff_swap_offers (request_id, emp_id, user_id, emp_name, slot, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+        $ins->execute([$reqId, (int)$emp['id'], $uid, $emp['name'], $k, ss_now()]);
+        if ($ins->rowCount()) $added[] = $free[$k];
+    }
+    if (!$added) return ['ok' => false, 'msg' => 'اختر فترة واحدة على الأقل متاحة لك (أو سبق أن قبلتها).'];
+    $txt = implode('، ', $added);
+    ss_notify($pdo, (int)$req['requester_user_id'], (int)$req['branch_id'], 'swap', '🤝 ' . $emp['name'] . ' وافق يغطي شفتك', $txt . ' — بانتظار اعتماد المدير.', 'my_schedule.php#swaps', 'swapoffer:' . $reqId . ':' . $emp['id'] . ':' . md5($txt));
+    ss_notify_approvers($pdo, (int)$req['branch_id'], 0, '🔄 تغيير شفت بانتظار اعتمادك',
+        $req['requester_name'] . ' ← ' . $emp['name'] . ': ' . $txt . '.', 'staff_schedule.php?branch=' . $req['branch_id'] . '#swaps', 'swapappr:' . $reqId . ':' . $emp['id'] . ':' . md5($txt));
+    return ['ok' => true, 'msg' => '✅ شكراً! وصل قبولك لـ ' . $req['requester_name'] . ' وللمدير لاعتماده: ' . $txt];
+}
+
+/** اعتماد (أو رفض) المدير: $choice = [slotKey => empId] */
+function ss_swap_decide(PDO $pdo, int $reqId, bool $approve, array $choice, string $who): array
+{
+    $req = ss_swap_get($pdo, $reqId);
+    if (!$req || $req['status'] !== 'open') return ['ok' => false, 'msg' => 'هذا الطلب لم يعد مفتوحاً.'];
+    $branch = (int)$req['branch_id'];
+    $offers = ss_swap_offers($pdo, $reqId);
+    $now = ss_now();
+    if (!$approve) {
+        $pdo->prepare("UPDATE staff_swap_requests SET status = 'rejected', decided_by_name = ?, decided_at = ? WHERE id = ?")->execute([$who, $now, $reqId]);
+        ss_notify($pdo, (int)$req['requester_user_id'], $branch, 'swap', '❌ لم يُعتمد طلب تغيير الشفت', 'رفضه ' . $who . '. دوامك يبقى كما هو.', 'my_schedule.php#swaps', 'swaprej:' . $reqId);
+        foreach (array_unique(array_column($offers, 'user_id')) as $u) ss_notify($pdo, (int)$u, $branch, 'swap', 'ℹ️ لم يُعتمد تغيير الشفت', 'طلب ' . $req['requester_name'] . ' لم يُعتمد — لا تغيير على دوامك.', 'my_schedule.php#swaps', 'swaprej:' . $reqId . ':' . $u);
+        return ['ok' => true, 'msg' => 'تم رفض الطلب وإبلاغ الموظفين.'];
+    }
+    $byEmp = [];
+    foreach ($offers as $o) $byEmp[$o['slot']][(int)$o['emp_id']] = $o;
+    $done = []; $skipped = []; $perUser = [];
+    $emps = ss_employees($pdo, $branch);
+    $rq = (int)$req['requester_emp_id'];
+    $pdo->beginTransaction();
+    try {
+        foreach (json_decode((string)$req['slots_json'], true) ?: [] as $s) {
+            $key = ss_slot_key($s['d'], $s['k']);
+            $lbl = ss_slot_label($s['d'], $s['k']);
+            $cid = (int)($choice[$key] ?? 0);
+            if (!$cid || !isset($byEmp[$key][$cid])) { $skipped[] = $lbl . ' (لم يُختر بديل)'; continue; }
+            if ($s['d'] < date('Y-m-d')) { $skipped[] = $lbl . ' (فات موعده)'; continue; }
+            $ws = ss_week_start($s['d']);
+            $st = $pdo->prepare('SELECT * FROM staff_schedules WHERE branch_id = ? AND week_start = ? FOR UPDATE');
+            $st->execute([$branch, $ws]);
+            $row = $st->fetch(PDO::FETCH_ASSOC);
+            $idx = (int)round((strtotime($s['d']) - strtotime($ws)) / 86400);
+            $ap = $row ? json_decode((string)$row['approved_json'], true) : null;
+            if (!$ap || !in_array($rq, $ap[$idx][$s['k']] ?? [], true)) { $skipped[] = $lbl . ' (تغيّر الجدول)'; continue; }
+            if (in_array($cid, $ap[$idx][$s['k']] ?? [], true)) { $skipped[] = $lbl . ' (البديل أصبح مداوماً)'; continue; }
+            $dr = json_decode((string)$row['data_json'], true) ?: $ap;
+            foreach (['ap', 'dr'] as $v) {
+                $d = &$$v;
+                $d[$idx][$s['k']] = array_values(array_filter($d[$idx][$s['k']] ?? [], fn($x) => (int)$x !== $rq));
+                if (!in_array($cid, $d[$idx][$s['k']], true)) $d[$idx][$s['k']][] = $cid;
+                $d[$idx]['o'] = array_values(array_filter($d[$idx]['o'] ?? [], fn($x) => (int)$x !== $cid)); // البديل لم يعد في إجازة ذلك اليوم
+                unset($d);
+            }
+            $log = json_decode((string)$row['log_json'], true) ?: [];
+            $log[] = [$now, '🔄 تغيير شفت ' . $lbl . ': ' . $req['requester_name'] . ' ← ' . ($emps[$cid]['name'] ?? $byEmp[$key][$cid]['emp_name']) . ' — اعتمده ' . $who];
+            $pdo->prepare('UPDATE staff_schedules SET approved_json = ?, data_json = ?, log_json = ?, updated_at = ? WHERE id = ?')
+                ->execute([json_encode($ap), json_encode($dr), json_encode(array_slice($log, -30), JSON_UNESCAPED_UNICODE), $now, $row['id']]);
+            $pdo->prepare('UPDATE staff_swap_offers SET chosen = 1 WHERE request_id = ? AND emp_id = ? AND slot = ?')->execute([$reqId, $cid, $key]);
+            $done[] = ['slot' => $key, 'label' => $lbl, 'emp' => $cid, 'name' => $emps[$cid]['name'] ?? $byEmp[$key][$cid]['emp_name']];
+            $perUser[(int)$byEmp[$key][$cid]['user_id']][] = $lbl;
+        }
+        if (!$done) { $pdo->rollBack(); return ['ok' => false, 'msg' => 'لم يُعتمد شيء: ' . ($skipped ? implode('، ', $skipped) : 'اختر بديلاً لفترة واحدة على الأقل.')]; }
+        $pdo->prepare("UPDATE staff_swap_requests SET status = 'approved', decided_by_name = ?, decided_at = ?, result_json = ? WHERE id = ?")
+            ->execute([$who, $now, json_encode(['done' => $done, 'skipped' => $skipped], JSON_UNESCAPED_UNICODE), $reqId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('ss_swap_decide: ' . $e->getMessage());
+        return ['ok' => false, 'msg' => 'تعذّر الاعتماد، حاول مرة أخرى.'];
+    }
+    $sum = implode('، ', array_map(fn($x) => $x['label'] . ' ← ' . $x['name'], $done));
+    ss_notify($pdo, (int)$req['requester_user_id'], $branch, 'change', '✅ اعتُمد تغيير شفتك', $sum . ($skipped ? ' · لم يتغير: ' . implode('، ', $skipped) : '') . '.', 'my_schedule.php', 'swapok:' . $reqId);
+    foreach ($perUser as $u => $lbls) ss_notify($pdo, $u, $branch, 'change', '✅ اعتُمدت تغطيتك للشفت', 'أصبح عليك دوام: ' . implode('، ', $lbls) . ' (بدلاً من ' . $req['requester_name'] . ').', 'my_schedule.php', 'swapok:' . $reqId . ':' . $u);
+    foreach (array_unique(array_column($offers, 'user_id')) as $u) if (!isset($perUser[(int)$u]))
+        ss_notify($pdo, (int)$u, $branch, 'swap', 'ℹ️ تم اختيار زميل آخر للتغطية', 'شكراً لقبولك — اعتمد المدير زميلاً آخر لطلب ' . $req['requester_name'] . '.', 'my_schedule.php#swaps', 'swapok:' . $reqId . ':' . $u);
+    return ['ok' => true, 'msg' => '✅ اعتُمد التغيير وعُدّل الجدول: ' . $sum . ($skipped ? ' · لم يتغير: ' . implode('، ', $skipped) : '') . '. أُرسل الإشعار للموظفين.'];
+}
+
+function ss_swap_cancel(PDO $pdo, int $reqId, int $empId): array
+{
+    $req = ss_swap_get($pdo, $reqId);
+    if (!$req || (int)$req['requester_emp_id'] !== $empId || $req['status'] !== 'open') return ['ok' => false, 'msg' => 'لا يمكن إلغاء هذا الطلب.'];
+    $pdo->prepare("UPDATE staff_swap_requests SET status = 'cancelled', decided_at = ? WHERE id = ?")->execute([ss_now(), $reqId]);
+    foreach (array_unique(array_column(ss_swap_offers($pdo, $reqId), 'user_id')) as $u)
+        ss_notify($pdo, (int)$u, (int)$req['branch_id'], 'swap', 'ℹ️ أُلغي طلب تغيير الشفت', $req['requester_name'] . ' ألغى طلبه — لا تغيير على دوامك.', 'my_schedule.php#swaps', 'swapcan:' . $reqId . ':' . $u);
+    return ['ok' => true, 'msg' => 'تم إلغاء الطلب.'];
+}
+
+function ss_swap_status_ar(string $s): string
+{
+    return ['open' => '⏳ مفتوح', 'approved' => '✅ معتمد', 'rejected' => '❌ مرفوض', 'cancelled' => '🚫 ملغى'][$s] ?? $s;
+}

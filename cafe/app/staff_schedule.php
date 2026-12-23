@@ -30,6 +30,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $prev = ss_load($pdo, $branch, date('Y-m-d', strtotime($wk . ' -7 days')));
         echo json_encode(['ok' => (bool)$prev, 'data' => $prev ? ss_clean_data($prev['data'], $employees) : null, 'msg' => $prev ? '' : 'لا يوجد جدول للأسبوع الماضي.'], JSON_UNESCAPED_UNICODE); exit;
     }
+    if ($act === 'swap_approve' || $act === 'swap_reject') {
+        $rq = ss_swap_get($pdo, (int)($in['id'] ?? 0));
+        if (!$rq || (!$isExec && (int)$rq['branch_id'] !== $branch)) { echo json_encode(['ok' => false, 'msg' => 'الطلب غير موجود.'], JSON_UNESCAPED_UNICODE); exit; }
+        $choice = [];
+        foreach ((array)($in['choice'] ?? []) as $k => $v) $choice[(string)$k] = (int)$v;
+        echo json_encode(ss_swap_decide($pdo, (int)$rq['id'], $act === 'swap_approve', $choice, $me . ' (' . $roleAr . ')'), JSON_UNESCAPED_UNICODE); exit;
+    }
     if (!in_array($act, ['save', 'submit', 'approve'], true)) { echo json_encode(['ok' => false]); exit; }
 
     $data = ss_clean_data($in['data'] ?? [], $employees);
@@ -106,6 +113,15 @@ $shifts = $sched['shifts'] ?? ss_default_shifts();
 $remind = (int)($sched['remind_hour'] ?? 20);
 $status = $sched['status'] ?? 'new';
 $hasApproved = !empty($sched['approved_json']);
+
+// 🔄 طلبات تغيير الشفت لهذا الفرع (المفتوحة + آخر 5 منتهية)
+ss_swap_ensure($pdo);
+$swOpen = $pdo->prepare("SELECT * FROM staff_swap_requests WHERE branch_id = ? AND status = 'open' ORDER BY id");
+$swOpen->execute([$branch]);
+$swOpen = $swOpen->fetchAll(PDO::FETCH_ASSOC);
+$swDone = $pdo->prepare("SELECT * FROM staff_swap_requests WHERE branch_id = ? AND status <> 'open' ORDER BY id DESC LIMIT 5");
+$swDone->execute([$branch]);
+$swDone = $swDone->fetchAll(PDO::FETCH_ASSOC);
 
 // من فعّل الإشعارات على جواله
 $bellUsers = [];
@@ -194,6 +210,39 @@ lp_head_end($branchSel . '<div class="ssw"><a href="' . $h($base . $prevW) . '" 
     <div class="sslog" id="ssLog"></div>
   </div>
   <div class="sscol">
+    <div class="card" id="swaps">
+      <h2>🔄 طلبات تغيير الشفت <?php if ($swOpen): ?><span class="pill gold"><?= count($swOpen) ?></span><?php endif; ?></h2>
+      <?php if (!$swOpen): ?><div class="muted" style="font-size:12.5px">لا توجد طلبات مفتوحة. يطلب الموظف التغيير من صفحة «دوامي».</div><?php endif; ?>
+      <?php foreach ($swOpen as $rq): $offers = ss_swap_offers($pdo, (int)$rq['id']); $byS = []; foreach ($offers as $o) $byS[$o['slot']][] = $o; ?>
+        <div class="swr" data-id="<?= (int)$rq['id'] ?>">
+          <b>👤 <?= $h($rq['requester_name']) ?></b> <span class="muted" style="font-size:11.5px"><?= $h(substr($rq['created_at'], 5, 11)) ?></span>
+          <?php if ($rq['note']): ?><div class="muted" style="font-size:12px">«<?= $h($rq['note']) ?>»</div><?php endif; ?>
+          <?php foreach (json_decode($rq['slots_json'], true) ?: [] as $sl): $key = ss_slot_key($sl['d'], $sl['k']); ?>
+            <div class="sws"><div class="swl"><?= $h(ss_slot_label($sl['d'], $sl['k'])) ?></div>
+              <?php if (empty($byS[$key])): ?><span class="muted" style="font-size:12px">⏳ لم يقبل أحد بعد</span>
+              <?php else: foreach ($byS[$key] as $j => $o): ?>
+                <?php $dd = ss_day_of($pdo, (int)$rq['branch_id'], $sl['d']); $oth = $sl['k'] === 'm' ? 'e' : 'm'; $dbl = $dd && in_array((int)$o['emp_id'], $dd['day'][$oth] ?? [], true); ?>
+                <label class="swo"><input type="radio" name="sw<?= (int)$rq['id'] ?>_<?= $h($key) ?>" data-slot="<?= $h($key) ?>" value="<?= (int)$o['emp_id'] ?>"<?= $j === 0 ? ' checked' : '' ?>> 🤝 <?= $h($o['emp_name']) ?><?= $dbl ? ' <span title="عنده الشفت الآخر في نفس اليوم" style="color:#B45309">⚠️ شفتين</span>' : '' ?></label>
+              <?php endforeach; ?>
+                <label class="swo none"><input type="radio" name="sw<?= (int)$rq['id'] ?>_<?= $h($key) ?>" data-slot="<?= $h($key) ?>" value="0"> بدون تغيير</label>
+              <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+          <div style="display:flex;gap:6px;margin-top:8px">
+            <button class="btn green" type="button" onclick="ssSwap(<?= (int)$rq['id'] ?>,1)"<?= $offers ? '' : ' disabled title="بانتظار قبول زميل"' ?>>✅ اعتماد التغيير</button>
+            <button class="btn ghost" type="button" onclick="ssSwap(<?= (int)$rq['id'] ?>,0)">❌ رفض</button>
+          </div>
+        </div>
+      <?php endforeach; ?>
+      <?php if ($swDone): ?>
+        <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">آخر الطلبات المنتهية</summary>
+        <?php foreach ($swDone as $rq): $res = json_decode((string)$rq['result_json'], true) ?: []; ?>
+          <div style="font-size:12px;border-top:1px dashed var(--pos-border);padding:5px 0"><?= ss_swap_status_ar($rq['status']) ?> · <b><?= $h($rq['requester_name']) ?></b>
+            <?php foreach ($res['done'] ?? [] as $d): ?><div>↩️ <?= $h($d['label']) ?> ← <?= $h($d['name']) ?></div><?php endforeach; ?>
+            <?php if ($rq['decided_by_name']): ?><div class="muted"><?= $h($rq['decided_by_name']) ?></div><?php endif; ?></div>
+        <?php endforeach; ?></details>
+      <?php endif; ?>
+    </div>
     <div class="card">
       <h2>👥 الموظفون <span style="font-weight:500;color:#888;font-size:12px">(شفتات هذا الأسبوع)</span></h2>
       <div id="ssEmps"></div>
@@ -207,6 +256,23 @@ lp_head_end($branchSel . '<div class="ssw"><a href="' . $h($base . $prevW) . '" 
   </div>
 </div>
 <div id="ssToast"></div>
+<style>
+.swr{border:1px solid var(--pos-border);border-right:4px solid #1D4ED8;border-radius:10px;padding:9px 11px;margin-bottom:9px;background:#F8FAFF}
+.sws{margin-top:6px}.swl{font-weight:700;font-size:12.5px;color:#1E3A8A}
+.swo{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #C7D2FE;border-radius:20px;padding:3px 10px;margin:3px 0 0 4px;font-size:12.5px;cursor:pointer}
+.swo.none{border-style:dashed;color:#888}
+</style>
+<script>
+function ssSwap(id, ok){
+  var box=document.querySelector('.swr[data-id="'+id+'"]'), ch={};
+  box.querySelectorAll('input[type=radio]:checked').forEach(function(r){ch[r.dataset.slot]=+r.value;});
+  if(!confirm(ok?'اعتماد التغيير؟ سيتعدل الجدول المعتمد ويصل إشعار للموظف والبديل.':'رفض طلب تغيير الشفت؟'))return;
+  fetch('staff_schedule.php?branch='+SS.branch+'&week='+SS.week,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({csrf:SS.csrf,act:ok?'swap_approve':'swap_reject',id:id,choice:ch})}).then(function(r){return r.json();}).then(function(j){
+      alert(j.msg||'تم'); if(j.ok) location.reload();
+  }).catch(function(){alert('تعذّر الاتصال');});
+}
+</script>
 <?php
 $cfg = ['csrf' => $_SESSION['csrf_token'], 'week' => $week, 'branch' => $branch, 'status' => $status, 'hasApproved' => $hasApproved,
         'emps' => $empJs, 'data' => $data, 'days' => $days, 'today' => date('Y-m-d'), 'log' => $sched['log'] ?? []];
