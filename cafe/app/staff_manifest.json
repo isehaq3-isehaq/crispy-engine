@@ -1,0 +1,15 @@
+{
+  "name": "دوامي — نظام المقهى",
+  "short_name": "دوامي",
+  "start_url": "my_schedule.php",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#EFEBE3",
+  "theme_color": "#0F754C",
+  "icons": [
+    { "src": "logo_cup.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "logo_cup.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -282,6 +282,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
             <li class="sidebar-menu-item">
                 <a href="change_password.php"><i class="bi bi-key-fill"></i> <span>كلمة المرور</span></a>
             </li>
+            <li class="sidebar-menu-item">
+                <a href="my_schedule.php"><i class="bi bi-calendar-week"></i> <span>دوامي</span></a>
+            </li>
 
             <?php if ($user_role === 'executive'): ?>
                 <li class="sidebar-menu-item">
@@ -352,6 +355,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                 <li class="sidebar-section-label">👥 الموظفون</li>
                 <li class="sidebar-menu-item">
                     <a href="manage_employees.php"><i class="bi bi-person-vcard-fill"></i> <span>طاقم الموظفين والفرع</span></a>
+                </li>
+                <li class="sidebar-menu-item">
+                    <a href="staff_schedule.php"><i class="bi bi-calendar3"></i> <span>تنسيق دوام الموظفين</span></a>
                 </li>
                 <li class="sidebar-menu-item">
                     <a href="payroll.php"><i class="bi bi-calculator-fill"></i> <span>الرواتب والسلفيات</span></a>
@@ -445,6 +451,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                 <li class="sidebar-section-label">👥 الموظفون</li>
                 <li class="sidebar-menu-item">
                     <a href="manage_employees.php"><i class="bi bi-person-vcard-fill"></i> <span>طاقم الموظفين</span></a>
+                </li>
+                <li class="sidebar-menu-item">
+                    <a href="staff_schedule.php"><i class="bi bi-calendar3"></i> <span>تنسيق دوام الموظفين</span></a>
                 </li>
 
                 <li class="sidebar-section-label">💰 المالية والحسابات</li>
@@ -573,3 +582,4 @@ if (isset($pdo) && !empty($_SESSION['user_id']) && is_file(__DIR__ . '/staff_tab
 })();
 </script>
 <?php endif; ?>
+<?php if (!empty($_SESSION['user_id']) && is_file(__DIR__ . '/staff_notify_widget.php')) include __DIR__ . '/staff_notify_widget.php'; ?>
