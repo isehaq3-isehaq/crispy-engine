@@ -1483,6 +1483,8 @@ if (isset($pdo)) {
         .toggle-btn-label input { display: none; }
         .toggle-btn-label:has(input:checked) { background-color: var(--pos-text); color: white; border-color: var(--pos-text); }
         .toggle-btn-label.pay-type:has(input:checked) { background-color: var(--pos-green); color: white; border-color: var(--pos-green); }
+        #posPayMethodBox.pm-need { animation: pmNeed .9s ease 2; border-radius: 12px; box-shadow: 0 0 0 3px #EF4444; }
+        @keyframes pmNeed { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 
         .cart-items-master-list { border: 1px solid var(--pos-border); border-radius: 10px; padding: 12px; min-height: 200px; max-height: 260px; overflow-y: auto; background: #FFF; margin-bottom: 15px; display: block !important; visibility: visible !important; width: 100%; }
         .cart-row-item { display: grid !important; grid-template-columns: 2fr 1.1fr 1fr auto !important; gap: 6px; align-items: center; border-bottom: 1px solid #F5F5F5; padding: 8px 4px; font-size: 11px; }
@@ -1860,10 +1862,10 @@ if (isset($pdo)) {
                     <input type="hidden" id="recalledOnlineOrderHiddenID" value="0">
 
                     <div class="form-section-title"><i class="bi bi-credit-card-fill"></i> طريقة السداد</div>
-                    <div class="flex-toggle-container">
-                        <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="cash" checked> 💵 نقدي</label>
-                        <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="visa"> 💳 فيزا</label>
-                        <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="bank"> 🏦 تحويل</label>
+                    <div class="flex-toggle-container" id="posPayMethodBox">
+                        <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="cash" autocomplete="off"> 💵 نقدي</label>
+                        <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="visa" autocomplete="off"> 💳 فيزا</label>
+                        <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="bank" autocomplete="off"> 🏦 تحويل</label>
                     </div>
                     <?php
                     // 🏷️ صلاحية خصم الموظف الحالي (يحددها المدير من صفحة الموظفين): يُدخل الموظف النسبة بجانب طريقة السداد حتى الحد الأقصى
@@ -2270,6 +2272,7 @@ function resetPosInterfaceFields() {
     document.getElementById('posHiddenVerifiedCustomerId').value = '0';
     document.getElementById('recalledReservationHiddenID').value = '0';
     document.getElementById('recalledOnlineOrderHiddenID').value = '0'; 
+    document.querySelectorAll('input[name="payment_method_pos"]').forEach(r => { r.checked = false; }); // لا توجد طريقة دفع افتراضية
     document.getElementById('posTableNumber').value = '';
     document.getElementById('carPlateNumber').value = ''; 
     document.getElementById('carModelType').value = ''; 
@@ -3770,6 +3773,13 @@ function executeFinalOrderCloseAndPayment() {
     if (customerInvoiceCartItemsPool.length === 0) { fireSayyarCustomAlert("⚠️ السلة فارغة تماماً!", "error"); return; }
     const btnPay = document.getElementById('btnFinalPayOrder');
     if (btnPay && btnPay.disabled) return;
+    if (!document.querySelector('input[name="payment_method_pos"]:checked')) {
+        // 💳 لا توجد طريقة دفع افتراضية: يجب على الكاشير اختيارها
+        fireSayyarCustomAlert("⚠️ اختر طريقة السداد أولاً (نقدي / فيزا / تحويل)", "error");
+        const pmBox = document.getElementById('posPayMethodBox');
+        if (pmBox) { pmBox.classList.remove('pm-need'); void pmBox.offsetWidth; pmBox.classList.add('pm-need'); pmBox.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => pmBox.classList.remove('pm-need'), 2600); }
+        return;
+    }
     let m = document.getElementById('posPayConfirmModal');
     if (!m) {
         m = document.createElement('div');
@@ -3818,7 +3828,9 @@ function doFinalOrderCloseAndPayment(printReceipt) {
 
         const name = document.getElementById('posCustomerName').value.trim() || 'زائر شاي سيّار';
         const phone = document.getElementById('posCustomerPhone').value.trim();
-        const pMethod = document.querySelector('input[name="payment_method_pos"]:checked').value;
+        const pmChecked = document.querySelector('input[name="payment_method_pos"]:checked');
+        if (!pmChecked) { if (btnPay) { btnPay.disabled = false; btnPay.style.opacity = '1'; btnPay.innerHTML = '<i class="bi bi-printer-fill"></i> إغلاق وتحصيل الفاتورة'; } fireSayyarCustomAlert("⚠️ اختر طريقة السداد أولاً", "error"); return; }
+        const pMethod = pmChecked.value;
         const recalledResID = document.getElementById('recalledReservationHiddenID').value;
         const recalledOnlineID = document.getElementById('recalledOnlineOrderHiddenID').value;
         const walletDeduction = parseFloat(document.getElementById('inpWalletDeductionAmount')?.value) || 0.000;
