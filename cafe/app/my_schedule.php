@@ -27,7 +27,6 @@ lp_head('📅 دوامي', '<link rel="manifest" href="staff_manifest.json"><met
 .wk .r:first-child{border-top:0}.wk .r.today{background:#ECFDF5}.wk .r b{min-width:110px}
 .tg{display:inline-block;border-radius:20px;padding:3px 10px;font-weight:700;font-size:12.5px;margin-inline-start:4px}
 .tg.m{background:#FEF3C7;color:#92400E}.tg.e{background:#E0E7FF;color:#3730A3}.tg.o{background:#F3F4F6;color:#4B5563}
-.pushbox{border:2px dashed #A7F3D0;background:#F0FDF4;border-radius:14px;padding:14px;line-height:1.9}
 .nt{border-right:4px solid #0F754C;background:#fff;border-radius:10px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--pos-border)}
 .nt.reminder{border-right:4px solid #D97706}.nt.change{border-right:4px solid #1D4ED8}
 </style>');
@@ -36,7 +35,11 @@ lp_head_end();
 <div class="grid">
   <div>
     <?php if (!$emp): ?>
+      <?php if (in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)): ?>
+      <div class="card"><div class="alert ok">👔 حسابك إداري وغير مدرج في جدول الدوام. فعّل الإشعارات من الصندوق المجاور ليصلك إشعار عند رفع أي جدول للاعتماد — وجدول الدوام تديره من <a href="staff_schedule.php">«تنسيق دوام الموظفين»</a>.</div></div>
+      <?php else: ?>
       <div class="card"><div class="alert err">حسابك غير مرتبط بموظف في «طاقم الموظفين»، لذلك لا يظهر لك جدول. اطلب من المدير ربط حسابك.</div></div>
+      <?php endif; ?>
     <?php else:
       $eid = (int)$emp['id'];
       foreach ($weeks as $w):
@@ -69,17 +72,7 @@ lp_head_end();
   <div>
     <div class="card">
       <h2>🔔 الإشعارات على هذا الجهاز</h2>
-      <div class="pushbox">
-        <div id="pushState">جاري الفحص...</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-          <button class="btn green" id="btnPushOn" style="display:none">🔔 تفعيل الإشعارات</button>
-          <button class="btn ghost" id="btnPushTest" style="display:none">📨 إرسال إشعار تجريبي</button>
-          <button class="btn ghost" id="btnPushOff" style="display:none">🔕 إيقاف على هذا الجهاز</button>
-        </div>
-        <div id="iosHint" class="muted" style="display:none;margin-top:10px;font-size:12.5px">
-          📱 <b>على الآيفون:</b> افتح هذه الصفحة من Safari ← زر المشاركة <b>⬆️</b> ← «إضافة إلى الشاشة الرئيسية»، ثم افتح «دوامي» من أيقونته واضغط «تفعيل الإشعارات».
-        </div>
-      </div>
+      <?= ss_push_box_html() ?>
       <div class="muted" style="margin-top:8px;font-size:12.5px">بعد التفعيل يصلك جدول دوامك عند اعتماده، وتذكير قبل كل دوام بيوم — ينزل من أعلى الشاشة حتى لو النظام مغلق.</div>
     </div>
     <div class="card">
@@ -92,36 +85,4 @@ lp_head_end();
   </div>
 </div>
 <?php
-lp_foot('<script>window.SSP={csrf:' . json_encode($_SESSION['csrf_token']) . '};</script><script>
-(function(){
-var st=document.getElementById("pushState"),on=document.getElementById("btnPushOn"),off=document.getElementById("btnPushOff"),test=document.getElementById("btnPushTest");
-var ios=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=window.navigator.standalone||window.matchMedia("(display-mode: standalone)").matches;
-function post(d){d.csrf=SSP.csrf;return fetch("staff_notify.php",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(function(r){return r.json();});}
-function b64(k){var s=k.replace(/-/g,"+").replace(/_/g,"/");s+="===".slice((s.length+3)%4);var r=atob(s),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a;}
-function show(t,a,b,c){st.innerHTML=t;on.style.display=a?"":"none";test.style.display=b?"":"none";off.style.display=c?"":"none";}
-function check(){
-  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!window.Notification){
-    if(ios&&!standalone){show("⚠️ لتصلك الإشعارات على الآيفون يجب إضافة الصفحة للشاشة الرئيسية أولاً.");document.getElementById("iosHint").style.display="";}
-    else show("⚠️ هذا المتصفح لا يدعم الإشعارات. استخدم Chrome على أندرويد، أو Safari على الآيفون بعد إضافة الصفحة للشاشة الرئيسية.");return;}
-  if(Notification.permission==="denied"){show("🚫 الإشعارات محظورة لهذا الموقع. افتح إعدادات المتصفح ← الإشعارات ← اسمح لهذا الموقع، ثم حدّث الصفحة.");return;}
-  navigator.serviceWorker.register("staff_sw.js").then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){
-    if(sub&&Notification.permission==="granted"){var j=sub.toJSON();post({a:"subscribe",endpoint:j.endpoint,keys:j.keys});show("✅ الإشعارات <b>مفعّلة</b> على هذا الجهاز.",false,true,true);}
-    else show("🔕 الإشعارات غير مفعّلة على هذا الجهاز.",true);
-  }).catch(function(){show("🔕 الإشعارات غير مفعّلة على هذا الجهاز.",true);});
-}
-on.onclick=function(){
-  on.disabled=true;
-  Notification.requestPermission().then(function(p){
-    if(p!=="granted"){on.disabled=false;check();return;}
-    return Promise.all([navigator.serviceWorker.register("staff_sw.js").then(function(){return navigator.serviceWorker.ready;}),fetch("staff_notify.php?a=key",{credentials:"same-origin"}).then(function(r){return r.json();})])
-    .then(function(x){return x[0].pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(x[1].key)});})
-    .then(function(sub){var j=sub.toJSON();return post({a:"subscribe",endpoint:j.endpoint,keys:j.keys});})
-    .then(function(r){on.disabled=false;if(r&&r.ok){check();post({a:"test"});}else{st.textContent=(r&&r.msg)||"تعذّر التفعيل";}});
-  }).catch(function(e){on.disabled=false;st.textContent="تعذّر التفعيل: "+(e&&e.message?e.message:"");});
-};
-test.onclick=function(){test.disabled=true;post({a:"test"}).then(function(r){test.disabled=false;alert(r.msg||"تم");});};
-off.onclick=function(){navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){if(!sub)return;var ep=sub.endpoint;return sub.unsubscribe().then(function(){return post({a:"unsubscribe",endpoint:ep});});}).then(check);};
-if(ios&&!standalone)document.getElementById("iosHint").style.display="";
-check();
-})();
-</script>');
+lp_foot(ss_push_box_js($_SESSION['csrf_token']));

@@ -437,3 +437,72 @@ function ss_run_reminders(PDO $pdo): int
     }
     return $n;
 }
+
+/* ═════════════ صندوق «تفعيل الإشعارات على هذا الجهاز» (دوامي + صفحة التنسيق للمدراء) ═════════════ */
+function ss_push_box_html(): string
+{
+    return <<<'HTML'
+<div class="pushbox" style="border:2px dashed #A7F3D0;background:#F0FDF4;border-radius:14px;padding:14px;line-height:1.9">
+        <div id="pushState">جاري الفحص...</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button class="btn green" id="btnPushOn" style="display:none">🔔 تفعيل الإشعارات</button>
+          <button class="btn ghost" id="btnPushTest" style="display:none">📨 إرسال إشعار تجريبي</button>
+          <button class="btn ghost" id="btnPushOff" style="display:none">🔕 إيقاف على هذا الجهاز</button>
+        </div>
+        <div id="iosHint" class="muted" style="display:none;margin-top:10px;font-size:12.5px">
+          📱 <b>على الآيفون:</b> افتح هذه الصفحة من Safari ← زر المشاركة <b>⬆️</b> ← «إضافة إلى الشاشة الرئيسية»، ثم افتح «دوامي» من أيقونته واضغط «تفعيل الإشعارات».
+        </div>
+</div>
+HTML;
+}
+
+function ss_push_box_js(string $csrf): string
+{
+    return '<script>window.SSP={csrf:' . json_encode($csrf) . '};</script><script>' . <<<'JS'
+(function(){
+var st=document.getElementById("pushState"),on=document.getElementById("btnPushOn"),off=document.getElementById("btnPushOff"),test=document.getElementById("btnPushTest");
+var ios=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=window.navigator.standalone||window.matchMedia("(display-mode: standalone)").matches;
+function post(d){d.csrf=SSP.csrf;return fetch("staff_notify.php",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)}).then(function(r){return r.json();});}
+function b64(k){var s=k.replace(/-/g,"+").replace(/_/g,"/");s+="===".slice((s.length+3)%4);var r=atob(s),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a;}
+function show(t,a,b,c){st.innerHTML=t;on.style.display=a?"":"none";test.style.display=b?"":"none";off.style.display=c?"":"none";}
+function check(){
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!window.Notification){
+    if(ios&&!standalone){show("⚠️ لتصلك الإشعارات على الآيفون يجب إضافة الصفحة للشاشة الرئيسية أولاً.");document.getElementById("iosHint").style.display="";}
+    else show("⚠️ هذا المتصفح لا يدعم الإشعارات. استخدم Chrome على أندرويد، أو Safari على الآيفون بعد إضافة الصفحة للشاشة الرئيسية.");return;}
+  if(Notification.permission==="denied"){show("🚫 الإشعارات محظورة لهذا الموقع. افتح إعدادات المتصفح ← الإشعارات ← اسمح لهذا الموقع، ثم حدّث الصفحة.");return;}
+  navigator.serviceWorker.register("staff_sw.js").then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){
+    if(sub&&Notification.permission==="granted"){var j=sub.toJSON();post({a:"subscribe",endpoint:j.endpoint,keys:j.keys});show("✅ الإشعارات <b>مفعّلة</b> على هذا الجهاز.",false,true,true);}
+    else show("🔕 الإشعارات غير مفعّلة على هذا الجهاز.",true);
+  }).catch(function(){show("🔕 الإشعارات غير مفعّلة على هذا الجهاز.",true);});
+}
+on.onclick=function(){
+  on.disabled=true;
+  Notification.requestPermission().then(function(p){
+    if(p!=="granted"){on.disabled=false;check();return;}
+    return Promise.all([navigator.serviceWorker.register("staff_sw.js").then(function(){return navigator.serviceWorker.ready;}),fetch("staff_notify.php?a=key",{credentials:"same-origin"}).then(function(r){return r.json();})])
+    .then(function(x){return x[0].pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(x[1].key)});})
+    .then(function(sub){var j=sub.toJSON();return post({a:"subscribe",endpoint:j.endpoint,keys:j.keys});})
+    .then(function(r){on.disabled=false;if(r&&r.ok){check();post({a:"test"});}else{st.textContent=(r&&r.msg)||"تعذّر التفعيل";}});
+  }).catch(function(e){on.disabled=false;st.textContent="تعذّر التفعيل: "+(e&&e.message?e.message:"");});
+};
+test.onclick=function(){test.disabled=true;post({a:"test"}).then(function(r){test.disabled=false;alert(r.msg||"تم");});};
+off.onclick=function(){navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription();}).then(function(sub){if(!sub)return;var ep=sub.endpoint;return sub.unsubscribe().then(function(){return post({a:"unsubscribe",endpoint:ep});});}).then(check);};
+if(ios&&!standalone)document.getElementById("iosHint").style.display="";
+check();
+})();
+
+JS
+    . '</script>';
+}
+
+/** إشعار المدراء المخوّلين بالاعتماد: كل مدير تنفيذي + مدير الفرع نفسه (عدا من رفع الجدول) */
+function ss_notify_approvers(PDO $pdo, int $branch, int $exceptUser, string $title, string $body, string $url, string $dedupBase): int
+{
+    $n = 0;
+    try {
+        $st = $pdo->prepare("SELECT id FROM users WHERE id <> ? AND (role = 'executive' OR (role = 'branch_manager' AND branch_id = ?))");
+        $st->execute([$exceptUser, $branch]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $uid) if (ss_notify($pdo, (int)$uid, $branch, 'approval', $title, $body, $url, $dedupBase . ':' . $uid)) $n++;
+    } catch (Throwable $e) { error_log('ss_notify_approvers: ' . $e->getMessage()); }
+    return $n;
+}

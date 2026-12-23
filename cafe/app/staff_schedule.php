@@ -77,6 +77,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     }
 
     $msg = $act === 'submit' ? '📤 رُفع الجدول للاعتماد.' : '💾 تم الحفظ.';
+    if ($act === 'submit') {
+        $n = ss_notify_approvers($pdo, $branch, (int)$_SESSION['user_id'], '📤 جدول دوام بانتظار اعتمادك',
+            'رفعه ' . $who . ' — فرع ' . ($branches[$branch] ?? '') . '، أسبوع ' . date('j/n', strtotime($wk)) . ' – ' . date('j/n', strtotime($wk . ' +6 days')) . '.',
+            'staff_schedule.php?branch=' . $branch . '&week=' . $wk, 'submit:' . $id . ':' . time());
+        if ($n) $msg .= ' أُرسل إشعار لـ ' . $n . ' من المدراء.';
+    }
     if ($act === 'save' && $status === 'draft') $msg = '💾 حُفظت المسودة — لم يُرسل شيء للموظفين.';
     if ($act === 'approve') {
         $sched = ss_load($pdo, $branch, $wk);
@@ -117,7 +123,7 @@ $base = 'staff_schedule.php?branch=' . $branch . '&week=';
 $hourOpts = '';
 for ($i = 0; $i <= 23; $i++) $hourOpts .= '<option value="' . $i . '"' . ($i === $remind ? ' selected' : '') . '>' . ss_time_ar(sprintf('%02d:00', $i)) . '</option>';
 
-lp_head('🗓️ تنسيق دوام الموظفين', '<style>
+lp_head('🗓️ تنسيق دوام الموظفين', '<link rel="manifest" href="staff_manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="logo_cup.png"><style>
 .ssw{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--pos-border);border-radius:12px;padding:6px 10px;font-weight:700}
 .ssw a{display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center;border:1px solid var(--pos-border);border-radius:8px;text-decoration:none;color:#222;background:#F9FAFB}
 .steps{display:flex;gap:6px;flex-wrap:wrap}.step{padding:6px 12px;border-radius:20px;font-size:12.5px;font-weight:700;background:#F3F4F6;color:#9CA3AF;border:1px solid #E5E7EB}
@@ -193,13 +199,18 @@ lp_head_end($branchSel . '<div class="ssw"><a href="' . $h($base . $prevW) . '" 
       <div id="ssEmps"></div>
       <div class="muted" style="font-size:11.5px">🔔 = فعّل الإشعارات على جواله · 🔕 = لم يفعّل بعد (يصله الإشعار داخل النظام عند الدخول) · ⚠️ = بدون حساب دخول</div>
     </div>
+    <div class="card">
+      <h2>🔔 إشعاراتي على هذا الجهاز</h2>
+      <?= ss_push_box_html() ?>
+      <div class="muted" style="margin-top:8px;font-size:12px">يصلك إشعار عند رفع جدول للاعتماد أو اعتماده، وكذلك دوامك إن كنت مدرجاً في الجدول.</div>
+    </div>
   </div>
 </div>
 <div id="ssToast"></div>
 <?php
 $cfg = ['csrf' => $_SESSION['csrf_token'], 'week' => $week, 'branch' => $branch, 'status' => $status, 'hasApproved' => $hasApproved,
         'emps' => $empJs, 'data' => $data, 'days' => $days, 'today' => date('Y-m-d'), 'log' => $sched['log'] ?? []];
-lp_foot('<script>window.SS=' . json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script><script>
+lp_foot(ss_push_box_js($_SESSION['csrf_token']) . '<script>window.SS=' . json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . ';</script><script>
 (function(){
 var S=SS.data, EMP={}, dirty=false; SS.emps.forEach(function(e){EMP[e.id]=e;});
 function esc(s){return String(s==null?"":s).replace(/[&<>"\']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[c];});}
