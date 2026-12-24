@@ -2769,6 +2769,18 @@ function buildHoldJobs(p) {
 }
 function buildHoldJobsInner(p) {
     const t = new Date().toLocaleString('ar-OM', { hour12: true });
+    if (p.kind === 'paid') { // 🧾 فاتورة دُفعت من الجوال ← تُطبع على طابعة الكاشير مع QR الفاتورة الإلكترونية
+        const oid = String(p.order);
+        if (p.einv) { window.SAYYAR_EINV = window.SAYYAR_EINV || {}; window.SAYYAR_EINV[oid] = p.einv; }
+        if (p.inv_url) { window.SAYYAR_INVOICE_URLS = window.SAYYAR_INVOICE_URLS || {}; window.SAYYAR_INVOICE_URLS[oid] = p.inv_url; }
+        if (p.sdisc) { window.SAYYAR_STAFF_DISC_BY_ORDER = window.SAYYAR_STAFF_DISC_BY_ORDER || {}; window.SAYYAR_STAFF_DISC_BY_ORDER[oid] = p.sdisc; }
+        const pj = [{ target: 'cashier', title: 'فاتورة الكاشير', blocks: buildCashierReceiptBlocks(oid, p.cname || '', p.phone || '', p.info || '---', p.items || [], p.gross || '0', p.wallet || '0.000', p.net || p.gross || '0', t, p.pay || null) }];
+        const un = sayyarUnsentItems(p.items || []);
+        const pk = un.filter(i => (i.prep_station || 'kitchen') === 'kitchen'), pw = un.filter(i => i.prep_station === 'waiter');
+        if (pk.length) pj.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ', oid, p.cname || '', p.info || '', pk, t) });
+        if (pw.length) pj.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل', oid, p.cname || '', p.info || '', pw, t) });
+        return pj;
+    }
     if (p.kind === 'receipt') { // فاتورة طلب محجوز طُلبت طباعتها من الجوال ← طابعة الكاشير
         return [{ target: 'cashier', title: 'فاتورة الكاشير', blocks: buildCashierReceiptBlocks(p.order, p.cname || '', p.phone || '', p.info || '---', p.items || [], p.gross || '0', p.wallet || '0.000', p.net || p.gross || '0', t, null) }];
     }
@@ -2984,8 +2996,10 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
         if (st.print_qr) b.push({ t: 'qrs', size: 130, items: [{ text: window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php'), label: 'اطلب أونلاين\nOrder Online' }] });
     } else if (einv) {
         // 🧾 QR الفاتورة الإلكترونية حسب مواصفات جهاز الضرائب (TLV Base64)
-        b.push({ t: 'qrs', size: (einv.qr.length > 320 ? 300 : 230), items: [{ text: einv.qr, label: 'الفاتورة الإلكترونية - جهاز الضرائب\nOman e-Invoice' }] });
-        if (st.print_qr) b.push({ t: 'qrs', size: 130, items: [{ text: window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php'), label: 'اطلب أونلاين\nOrder Online' }] });
+        // بجانب QR «اطلب أونلاين» وبنفس الحجم
+        const eItems = [{ text: einv.qr, label: 'الفاتورة الإلكترونية\nE-Invoice' }];
+        if (st.print_qr) eItems.push({ text: window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php'), label: 'اطلب أونلاين\nOrder Online' });
+        b.push({ t: 'qrs', size: (einv.qr.length > 320 ? 190 : 150), items: eItems });
     } else if (invUrl || st.print_qr) {
         const onlineUrl = window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php');
         const qrItems = [];
@@ -3060,6 +3074,16 @@ function executeSilentThermalRoutingPrint(orderId, cName, cPhone, carInfo, gross
     if (window.SAYYAR_SKIP_CASHIER_RECEIPT && !(st && (st.method === 'local_bridge' || st.method === 'rawbt'))) return;
     // 🧾 «تأكيد بدون طباعة الفاتورة»: لا تُطبع فاتورة الكاشير، ويُطبع بون المطبخ/النادل ويُفتح الدرج للنقدي
     const skipCashier = !!window.SAYYAR_SKIP_CASHIER_RECEIPT;
+    // 📱 الدفع من الجوال (بدون طابعة مربوطة): الفاتورة تُرسل لطابعة الكاشير مع QR الفاتورة الإلكترونية
+    if (SAYYAR_IS_MOBILE && !(st && (st.method === 'local_bridge' || st.method === 'rawbt'))) {
+        if (skipCashier) return;
+        const oid = String(orderId);
+        sayyarQueueTickets({ kind: 'paid', order: oid, cname: cName, phone: cPhone, info: carInfo, gross: grossAmt, wallet: walletDed, net: netAmt, pay: paymentMethod, items: cartItems,
+            einv: (window.SAYYAR_EINV || {})[oid] || null, inv_url: (window.SAYYAR_INVOICE_URLS || {})[oid] || null, sdisc: (window.SAYYAR_STAFF_DISC_BY_ORDER || {})[oid] || null,
+            staff: (typeof POS_STAFF_NAME === 'string' ? POS_STAFF_NAME : '') })
+            .then(r => fireSayyarCustomAlert(r && r.status === 'success' ? '🖨️ أُرسلت الفاتورة لطابعة الكاشير.' : '⚠️ تعذر إرسال الفاتورة للطباعة.', r && r.status === 'success' ? 'success' : 'error'));
+        return;
+    }
     if (st && (st.method === 'local_bridge' || st.method === 'rawbt')) {
         const jobs = skipCashier ? [] : [{ target: 'cashier', title: 'فاتورة الكاشير', openDrawer: shouldOpenDrawer,
                         blocks: buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, grossAmt, walletDed, netAmt, liveTimeStr, paymentMethod) }];
@@ -3257,13 +3281,13 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
             <script>
                 new QRCode(document.getElementById("qrOrderReceipt"), {
                     text: ${JSON.stringify(((window.SAYYAR_EINV || {})[String(orderId)] || {}).qr || (window.SAYYAR_INVOICE_URLS || {})[String(orderId)] || ('SAYYAR-ORDER-#' + orderId + '-' + CURRENT_BRANCH_NAME_STR + '-' + parseFloat(netAmt).toFixed(3) + 'OMR'))},
-                    width: ${sayyarEinv(orderId) ? (sayyarEinv(orderId).qr.length > 320 ? 150 : 120) : 72},
-                    height: ${sayyarEinv(orderId) ? (sayyarEinv(orderId).qr.length > 320 ? 150 : 120) : 72}
+                    width: ${sayyarEinv(orderId) ? 110 : 72},
+                    height: ${sayyarEinv(orderId) ? 110 : 72}
                 });
                 new QRCode(document.getElementById("qrOnlineMenu"), {
                     text: "${onlineOrderPageUrl}",
-                    width: 72,
-                    height: 72
+                    width: ${sayyarEinv(orderId) ? 110 : 72},
+                    height: ${sayyarEinv(orderId) ? 110 : 72}
                 });
 
                 window.onload = function() {
