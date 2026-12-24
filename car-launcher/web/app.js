@@ -321,6 +321,18 @@
     wifiRefresh(); setInterval(wifiRefresh, 5000);
   } else { $('wifiChip').hidden = true; $('obdChip').hidden = false; }
 
+  /* ---------- البلوتوث: اسم الهاتف المتصل ---------- */
+  function btRefresh() {
+    const st = jparse(Android.btPhone(), {}), chip = $('btChip');
+    chip.classList.toggle('on', !!st.connected);
+    chip.classList.toggle('wait', !st.connected && st.enabled !== false);
+    $('btName').textContent = st.connected ? st.name : 'غير متصل';
+  }
+  if (NATIVE && window.Android && Android.btPhone) {
+    $('btChip').onclick = () => Android.openPhoneApp();
+    btRefresh(); setInterval(btRefresh, 4000);
+  } else $('btChip').hidden = true;
+
   /* ---------- OBD ---------- */
   const log = m => { const el = $('obdLog'); el.textContent = (el.textContent === 'غير متصل' ? '' : el.textContent + '\n') + m; el.scrollTop = 1e9; };
   OBD.onLog = log;

@@ -135,6 +135,8 @@ class JsBridge(private val act: MainActivity) {
         Econ.key = key; Econ.idx = idx; Econ.carMpg = null
         DriveService.prefs(act).edit().putString("econ_key2", key).putInt("econ_idx2", idx).apply()
     }
+    @JavascriptInterface fun btPhone(): String = BtHelper.phone(act)
+    @JavascriptInterface fun openPhoneApp() { act.runOnUiThread { try { BtHelper.openPhoneApp(act) } catch (_: Exception) {} } }
     @JavascriptInterface fun wifiStatus(): String = WifiCtl.status(act)
     @JavascriptInterface fun wifiEnable(on: Boolean): Boolean = WifiCtl.setEnabled(act, on)
     @JavascriptInterface fun wifiScan(): Boolean = WifiCtl.scan(act)

@@ -21,7 +21,7 @@ object FytCan {
     private const val CALLBACK = "com.syu.ipc.IModuleCallback"
 
     /** الوحدة ← نطاق الأكواد التي نستمع لها */
-    private val MODULES = linkedMapOf(7 to 0..1500, 8 to 0..100, 14 to 0..300, 0 to 0..200)
+    private val MODULES = linkedMapOf(7 to 0..1500, 8 to 0..100, 14 to 0..300, 0 to 0..200, 2 to 0..200)
 
     data class Value(val text: String, val at: Long, val changes: Int)
 
@@ -130,6 +130,11 @@ object FytCan {
             }
         }
         return o.put("values", arr).toString()
+    }
+
+    /** قيم وحدة معيّنة (مثلاً 2 = بلوتوث الشاشة) */
+    fun module(m: Int): Map<Int, String> = synchronized(values) {
+        values.filterKeys { it.startsWith("$m:") }.mapKeys { it.key.substringAfter(':').toIntOrNull() ?: -1 }.mapValues { it.value.text }
     }
 
     fun count(): Int = synchronized(values) { values.size }

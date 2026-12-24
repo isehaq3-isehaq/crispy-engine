@@ -473,3 +473,8 @@ body.super .press-box .pb-lbl{color:#ffae2a}
 .gl-big{font:italic 900 34px system-ui,sans-serif;color:var(--ac);margin:0 6px}
 #gearBox{cursor:pointer;touch-action:none}
 #gearBox{cursor:default}
+.bt-chip{cursor:pointer;max-width:170px}
+.bt-chip #btName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}
+.bt-ic{font-weight:900;font-size:14px;color:var(--tx3)}
+.bt-chip.on .bt-ic{color:#3b9bff}
+.chip.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}

@@ -140,4 +140,47 @@ object BtHelper {
             if (ad.getRemoteDevice(address).createBond()) Car.log("جاري الاقتران…")
         } catch (e: Exception) { Car.log("تعذّر الاقتران: ${e.message}") }
     }
+
+    /** الهاتف المتصل بالشاشة: من بلوتوث أندرويد أولاً، ثم من وحدة بلوتوث FYT (2) */
+    fun phone(ctx: Context): String {
+        val o = JSONObject().put("connected", false).put("name", "")
+        val obd = DriveService.prefs(ctx).getString("obd", "") ?: ""
+        try {
+            val ad = adapter(ctx)
+            o.put("enabled", ad?.isEnabled == true)
+            ad?.bondedDevices?.forEach { d ->
+                if (d.address == obd) return@forEach
+                val cls = try { d.bluetoothClass?.majorDeviceClass } catch (_: Exception) { null }
+                if (cls != null && cls != android.bluetooth.BluetoothClass.Device.Major.PHONE && cls != android.bluetooth.BluetoothClass.Device.Major.UNCATEGORIZED) return@forEach
+                val on = try { d.javaClass.getMethod("isConnected").invoke(d) as Boolean } catch (_: Exception) { false }
+                if (on && !o.getBoolean("connected")) o.put("connected", true).put("name", d.name ?: d.address).put("src", "android")
+            }
+        } catch (_: Exception) {}
+        if (!o.getBoolean("connected")) {
+            // شاشات FYT: البلوتوث في وحدة مستقلة؛ نأخذ أطول نص يشبه اسم جهاز
+            val m = FytCan.module(2)
+            if (m.isNotEmpty()) {
+                o.put("fyt", JSONObject(m.mapKeys { it.key.toString() }.mapValues { it.value.take(60) }))
+                val st = FytCan.module(2)[BT_STATE_CODE]?.trim()?.toIntOrNull()
+                val nm = m.entries.filter { it.key != BT_STATE_CODE && it.value.startsWith("s:") }
+                    .map { it.value.removePrefix("s:").replace(Regex("[\\u0000-\\u001f]|\\^@"), "").trim() }
+                    .firstOrNull { it.length in 2..40 && !Regex("^[0-9A-Fa-f:]{12,17}$").matches(it) && !it.startsWith("V") }
+                if (st != null && st >= BT_CONNECTED_MIN && nm != null) o.put("connected", true).put("name", nm).put("src", "fyt")
+            }
+        }
+        return o.toString()
+    }
+    // تُضبط بعد الاكتشاف عن بعد (cmd can 2:)
+    @Volatile var BT_STATE_CODE = -1
+    @Volatile var BT_CONNECTED_MIN = 1
+
+    /** تطبيق البلوتوث الخاص بالشاشة، وإلا إعدادات البلوتوث */
+    fun openPhoneApp(ctx: Context) {
+        val pm = ctx.packageManager
+        for (pkg in listOf("com.syu.bt", "com.tw.bt", "com.fyt.bt", "com.android.bluetooth.bt", "com.ts.bt", "com.microntek.bluetooth")) {
+            val i = pm.getLaunchIntentForPackage(pkg) ?: continue
+            ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
+        }
+        ctx.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 }
