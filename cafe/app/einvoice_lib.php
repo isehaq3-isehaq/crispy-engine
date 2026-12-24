@@ -76,7 +76,7 @@ function einv_settings(PDO $pdo): array
     $s['seller_eff'] = trim($s['seller']); $s['vatin_eff'] = trim($s['vatin']);
     if ($s['seller_eff'] === '' || $s['vatin_eff'] === '') {
         $bs = [];
-        try { $bs = $pdo->query('SELECT * FROM branch_settings ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: []; } catch (Throwable $e) {}
+        try { $bs = $pdo->query('SELECT * FROM branch_settings LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: []; } catch (Throwable $e) {}
         if ($s['seller_eff'] === '') $s['seller_eff'] = trim((string)($bs['company_name_ar'] ?? '')) ?: (defined('CAFE_COMPANY') ? (string)CAFE_COMPANY : '');
         if ($s['vatin_eff'] === '') $s['vatin_eff'] = strtoupper(preg_replace('/\s+/', '', (string)($bs['tax_number'] ?? ($bs['vat_number'] ?? ''))));
     }
