@@ -2971,7 +2971,7 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
     if (sdInfo && sdInfo.amt > 0) b.push({ t: 'kv', k: 'خصم موظف (' + sdInfo.pct + '%)', v: '-' + parseFloat(sdInfo.amt).toFixed(3), money: true, size: 21 });
     if (parseFloat(walletDed) > 0) b.push({ t: 'kv', k: 'خصم المحفظة', v: '-' + parseFloat(walletDed).toFixed(3), money: true, size: 21 });
     b.push({ t: 'kv', k: 'الصافي / Total', v: parseFloat(netAmt).toFixed(3), money: true, size: 30, weight: 800 });
-    if (einv) {
+    if (einv && +einv.rate > 0) {
         b.push({ t: 'line', dashed: true });
         b.push({ t: 'kv', k: 'الإجمالي قبل الضريبة', v: einv.net, money: true, size: 19 });
         b.push({ t: 'kv', k: 'ضريبة القيمة المضافة ' + (+einv.rate) + '%', v: einv.vat, money: true, size: 19 });
@@ -3233,7 +3233,7 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
                 <div class="row" style="font-weight:800; border-top:2px solid #000; padding-top:6px; margin-top:4px; font-size:15px;">
                     <span>صافي المبلغ / Total:</span><span>${parseFloat(netAmt).toFixed(3)}${RIAL_RECEIPT_HTML}</span>
                 </div>
-                ${sayyarEinv(orderId) ? ('<div class="row"><span>الإجمالي قبل الضريبة / Excl. VAT:</span><span>' + sayyarEinv(orderId).net + RIAL_RECEIPT_HTML + '</span></div>'
+                ${(sayyarEinv(orderId) && +sayyarEinv(orderId).rate > 0) ? ('<div class="row"><span>الإجمالي قبل الضريبة / Excl. VAT:</span><span>' + sayyarEinv(orderId).net + RIAL_RECEIPT_HTML + '</span></div>'
                   + '<div class="row"><span>ضريبة القيمة المضافة / VAT ' + (+sayyarEinv(orderId).rate) + '%:</span><span>' + sayyarEinv(orderId).vat + RIAL_RECEIPT_HTML + '</span></div>'
                   + '<div class="row" style="font-weight:800"><span>الإجمالي شامل الضريبة / Incl. VAT:</span><span>' + sayyarEinv(orderId).total + RIAL_RECEIPT_HTML + '</span></div>') : ''}
             </div>

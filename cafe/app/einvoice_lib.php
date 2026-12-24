@@ -66,11 +66,20 @@ function einv_settings(PDO $pdo): array
     static $cache = [];
     $oid = spl_object_id($pdo);
     if (isset($cache[$oid])) return $cache[$oid];
-    $s = ['enabled' => '0', 'seller' => '', 'vatin' => '', 'rate' => '5', 'incl' => '1', 'prefix' => 'INV-', 'start' => '1'];
+    // افتراضياً: QR مفعّل لكل فاتورة، والضريبة 0% حتى يحدد المدير التنفيذي نسبة
+    $s = ['enabled' => '1', 'seller' => '', 'vatin' => '', 'rate' => '0', 'incl' => '1', 'prefix' => 'INV-', 'start' => '1'];
     try {
         $st = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'einv\\_%'");
         foreach ($st->fetchAll(PDO::FETCH_KEY_PAIR) as $k => $v) $s[substr($k, 5)] = (string)$v;
     } catch (Throwable $e) {}
+    // الاسم والرقم الضريبي: إن لم يُدخلا في الإعدادات يؤخذان من بيانات المنشأة في النظام
+    $s['seller_eff'] = trim($s['seller']); $s['vatin_eff'] = trim($s['vatin']);
+    if ($s['seller_eff'] === '' || $s['vatin_eff'] === '') {
+        $bs = [];
+        try { $bs = $pdo->query('SELECT * FROM branch_settings ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: []; } catch (Throwable $e) {}
+        if ($s['seller_eff'] === '') $s['seller_eff'] = trim((string)($bs['company_name_ar'] ?? '')) ?: (defined('CAFE_COMPANY') ? (string)CAFE_COMPANY : '');
+        if ($s['vatin_eff'] === '') $s['vatin_eff'] = strtoupper(preg_replace('/\s+/', '', (string)($bs['tax_number'] ?? ($bs['vat_number'] ?? ''))));
+    }
     return $cache[$oid] = $s;
 }
 
@@ -85,7 +94,7 @@ function einv_vatin_valid(string $v): bool { return (bool)preg_match('/^OM\d{10}
 function einv_ready(PDO $pdo): bool
 {
     $s = einv_settings($pdo);
-    return $s['enabled'] === '1' && trim($s['seller']) !== '' && einv_vatin_valid($s['vatin']);
+    return $s['enabled'] === '1' && $s['seller_eff'] !== '';
 }
 
 /* ───────────── قاعدة البيانات ───────────── */
@@ -124,6 +133,13 @@ function einv_ensure(PDO $pdo): void
             last_hash CHAR(64) NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $pdo->exec('INSERT IGNORE INTO einv_counter (id, last_seq) VALUES (1, 0)');
+        // ترحيل لمرة واحدة: QR مفعّل لكل فاتورة والضريبة 0% (يبقى تعديل المدير بعدها كما هو)
+        $mig = $pdo->query("SELECT setting_value FROM system_settings WHERE setting_key = 'einv_defaults_v2'")->fetchColumn();
+        if ($mig === false) {
+            einv_save_setting($pdo, 'enabled', '1');
+            einv_save_setting($pdo, 'rate', '0');
+            einv_save_setting($pdo, 'defaults_v2', date('Y-m-d H:i:s'));
+        }
     } catch (Throwable $e) { error_log('einv_ensure: ' . $e->getMessage()); }
 }
 
@@ -161,7 +177,7 @@ function einv_issue(PDO $pdo, int $orderId): ?array
     $number = $s['prefix'] . str_pad((string)$seq, 6, '0', STR_PAD_LEFT);
 
     $ts = strtotime((string)$o['created_at']) ?: time();
-    $f = ['number' => $number, 'seller' => trim($s['seller']), 'vatin' => $s['vatin'], 'date' => date('Y-m-d', $ts), 'time' => date('H:i:s', $ts),
+    $f = ['number' => $number, 'seller' => $s['seller_eff'], 'vatin' => $s['vatin_eff'], 'date' => date('Y-m-d', $ts), 'time' => date('H:i:s', $ts),
           'total' => einv_money($total), 'vat' => einv_money($vat)];
     $q = einv_build_qr($f);
 

@@ -71,9 +71,11 @@ small{color:#777}.err{text-align:center;color:#9b1c1c;font-weight:700;padding:30
   <?php endif; ?>
   <div class="kv tot"><span>الصافي</span><span><?= $money($inv['total_amount']) ?> ر.ع</span></div>
   <?php if (!empty($inv['einv_number'])): ?>
+    <?php if ((float)$inv['einv_vat_rate'] > 0): ?>
     <div class="kv" style="margin-top:8px"><span>الإجمالي قبل الضريبة</span><span><?= $money((float)$inv['einv_total'] - (float)$inv['einv_vat']) ?></span></div>
     <div class="kv"><span>ضريبة القيمة المضافة <?= $h(rtrim(rtrim(number_format((float)$inv['einv_vat_rate'], 2, '.', ''), '0'), '.')) ?>%</span><span><?= $money($inv['einv_vat']) ?></span></div>
     <div class="kv"><span><b>الإجمالي شامل الضريبة</b></span><b><?= $money($inv['einv_total']) ?></b></div>
+    <?php endif; ?>
     <div style="text-align:center;margin-top:14px;border-top:1px dashed #ddd;padding-top:12px">
       <div id="einvQr" style="display:inline-block"></div>
       <div class="c" style="font-size:12px">الفاتورة الإلكترونية — جهاز الضرائب<br><span dir="ltr" style="font-family:monospace;font-size:10.5px"><?= $h($inv['einv_uuid']) ?></span></div>

@@ -20,8 +20,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $prefix = strtoupper(preg_replace('/[^A-Za-z0-9\-]/', '', (string)($_POST['prefix'] ?? 'INV-')));
         $enabled = !empty($_POST['enabled']) ? '1' : '0';
         $err = [];
-        if ($enabled === '1' && $seller === '') $err[] = 'اكتب الاسم القانوني للبائع كما هو مسجل في جهاز الضرائب.';
-        if ($enabled === '1' && !einv_vatin_valid($vatin)) $err[] = 'الرقم الضريبي (VATIN) يجب أن يكون بالصيغة OM متبوعاً بـ 10 أرقام، مثل OM1234567891.';
+        if ($vatin !== '' && !einv_vatin_valid($vatin)) $err[] = 'الرقم الضريبي (VATIN) يجب أن يكون بالصيغة OM متبوعاً بـ 10 أرقام، مثل OM1234567891 (أو اتركه فارغاً).';
         if ($rate < 0 || $rate > 100) $err[] = 'نسبة الضريبة غير صحيحة.';
         if (strlen($prefix) > 12) $err[] = 'بادئة الترقيم طويلة (12 حرفاً كحد أقصى).';
         if (strlen($seller) > 200) $err[] = 'الاسم طويل جداً.';
@@ -33,7 +32,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             einv_save_setting($pdo, 'rate', rtrim(rtrim(number_format($rate, 2, '.', ''), '0'), '.'));
             einv_save_setting($pdo, 'incl', ($_POST['incl'] ?? '1') === '0' ? '0' : '1');
             einv_save_setting($pdo, 'prefix', $prefix !== '' ? $prefix : 'INV-');
-            $_SESSION['einv_flash'] = ['ok', $enabled === '1' ? '✅ تم الحفظ — كل فاتورة جديدة تُحفظ برقم تسلسلي وضريبة وQR جهاز الضرائب.' : '💾 تم الحفظ (الفوترة الإلكترونية متوقفة).'];
+            $_SESSION['einv_flash'] = ['ok', $enabled === '1' ? '✅ تم الحفظ — كل فاتورة جديدة تُحفظ برقم تسلسلي وQR جهاز الضرائب' . ($rate > 0 ? ' وضريبة ' . $rate . '%.' : ' (الضريبة 0%).') : '💾 تم الحفظ (الفوترة الإلكترونية متوقفة).'];
         }
     }
     header('Location: einvoice.php'); exit;
@@ -103,14 +102,16 @@ lp_head_end('<a class="btn ghost" href="invoices.php"><i class="bi bi-receipt"><
   <div>
     <div class="card">
       <h2>⚙️ إعدادات الفوترة الإلكترونية</h2>
-      <div class="st <?= $ready ? 'on' : 'off' ?>"><?= $ready ? '🟢 مفعّلة — كل فاتورة جديدة تصدر بـ QR جهاز الضرائب' : '🟡 غير مفعّلة — الفواتير تُحفظ وتُطبع كالمعتاد بدون QR الضريبي' ?></div>
+      <div class="st <?= $ready ? 'on' : 'off' ?>"><?= $ready ? '🟢 مفعّلة — كل فاتورة جديدة تصدر بـ QR جهاز الضرائب · الضريبة ' . $h($s['rate']) . '%' : '🟡 غير مفعّلة — الفواتير تُحفظ وتُطبع كالمعتاد بدون QR الضريبي' ?></div>
+      <?php if ($s['seller'] === '' || $s['vatin'] === ''): ?><div class="muted" style="font-size:12px;margin-bottom:6px">ℹ️ يُستخدم حالياً في QR: <b><?= $h($s['seller_eff'] ?: '—') ?></b> · <span dir="ltr"><?= $h($s['vatin_eff'] ?: '—') ?></span> (من بيانات المنشأة). أدخل البيانات الرسمية أدناه عند التسجيل في الضريبة.</div><?php endif; ?>
+      <?php if ($s['vatin_eff'] !== '' && !einv_vatin_valid($s['vatin_eff'])): ?><div class="muted" style="font-size:12px;margin-bottom:6px;color:#B45309">⚠️ الرقم الضريبي الحالي ليس بالصيغة الرسمية (OM + 10 أرقام).</div><?php endif; ?>
       <form method="post" class="ef">
         <input type="hidden" name="csrf" value="<?= $h($_SESSION['csrf_token']) ?>">
         <label><input type="checkbox" name="enabled" value="1" style="width:auto"<?= $s['enabled'] === '1' ? ' checked' : '' ?>> تفعيل إصدار الفاتورة الإلكترونية مع كل عملية بيع</label>
         <label>الاسم القانوني للبائع (كما في التسجيل الضريبي)</label>
-        <input name="seller" value="<?= $h($s['seller']) ?>" maxlength="200" placeholder="مثال: شركة شاي سيار للتجارة">
+        <input name="seller" value="<?= $h($s['seller']) ?>" maxlength="200" placeholder="<?= $h($s['seller_eff'] ?: 'مثال: شركة شاي سيار للتجارة') ?> (فارغ = اسم المنشأة في النظام)">
         <div class="row2">
-          <div><label>الرقم الضريبي VATIN</label><input name="vatin" value="<?= $h($s['vatin']) ?>" maxlength="12" placeholder="OM1234567891" dir="ltr"></div>
+          <div><label>الرقم الضريبي VATIN</label><input name="vatin" value="<?= $h($s['vatin']) ?>" maxlength="12" placeholder="<?= $h($s['vatin_eff'] ?: 'OM1234567891') ?>" dir="ltr"></div>
           <div><label>نسبة ضريبة القيمة المضافة %</label><input name="rate" type="number" step="0.01" min="0" max="100" value="<?= $h($s['rate']) ?>" dir="ltr"></div>
         </div>
         <div class="row2">
@@ -119,7 +120,7 @@ lp_head_end('<a class="btn ghost" href="invoices.php"><i class="bi bi-receipt"><
         </div>
         <button class="btn green" style="margin-top:12px">💾 حفظ</button>
       </form>
-      <div class="muted" style="font-size:12px;margin-top:10px">⚠️ اختر «غير شاملة» فقط إذا كان الكاشير يحصّل الضريبة فوق سعر المنيو، وإلا سيظهر في الفاتورة إجمالي أكبر من المبلغ المحصّل.</div>
+      <div class="muted" style="font-size:12px;margin-top:10px">💡 النسبة 0% = لا تُضاف ولا تُستخرج ضريبة، ويبقى QR في كل فاتورة. عند التسجيل في الضريبة غيّرها إلى 5%.<br>⚠️ اختر «غير شاملة» فقط إذا كان الكاشير يحصّل الضريبة فوق سعر المنيو، وإلا سيظهر في الفاتورة إجمالي أكبر من المبلغ المحصّل.</div>
     </div>
     <div class="card">
       <h2>📋 ما الذي يطبّقه النظام</h2>
