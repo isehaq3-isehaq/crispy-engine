@@ -399,6 +399,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                 <li class="sidebar-menu-item">
                     <a href="financial_closing.php"><i class="bi bi-clipboard-data"></i> <span>متابعة الاغلاق المالي</span></a>
                 </li>
+                <li class="sidebar-menu-item">
+                    <a href="einvoice.php"><i class="bi bi-qr-code"></i> <span>QR الفاتورة (إظهار/إخفاء)</span></a>
+                </li>
 
                 <li class="sidebar-section-label">🍳 المطبخ والإنتاج</li>
                 <li class="sidebar-menu-item">

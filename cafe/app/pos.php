@@ -741,7 +741,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // 🧾 إصدار الفاتورة الإلكترونية: رقم تسلسلي + ضريبة + QR جهاز الضرائب (داخل نفس المعاملة)
                 if (function_exists('einv_issue')) {
-                    try { $einv = einv_issue($pdo, (int)$last_id); } catch (\Throwable $e) { $einv = null; error_log('einv_issue #' . $last_id . ': ' . $e->getMessage()); }
+                    try { $einv = einv_issue($pdo, (int)$last_id); if ($einv) $einv['show_qr'] = (einv_settings($pdo)['show_qr'] ?? '1') !== '0'; } catch (\Throwable $e) { $einv = null; error_log('einv_issue #' . $last_id . ': ' . $e->getMessage()); }
                 }
 
                 $pdo->commit();
@@ -2979,7 +2979,10 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
     }
     b.push({ t: 'line' });
     const invUrl = (window.SAYYAR_INVOICE_URLS || {})[String(orderId)];
-    if (einv) {
+    if (einv && einv.show_qr === false) {
+        // المدير أخفى QR من الفاتورة المطبوعة (يبقى محفوظاً في السجل)
+        if (st.print_qr) b.push({ t: 'qrs', size: 130, items: [{ text: window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php'), label: 'اطلب أونلاين\nOrder Online' }] });
+    } else if (einv) {
         // 🧾 QR الفاتورة الإلكترونية حسب مواصفات جهاز الضرائب (TLV Base64)
         b.push({ t: 'qrs', size: (einv.qr.length > 320 ? 300 : 230), items: [{ text: einv.qr, label: 'الفاتورة الإلكترونية - جهاز الضرائب\nOman e-Invoice' }] });
         if (st.print_qr) b.push({ t: 'qrs', size: 130, items: [{ text: window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php'), label: 'اطلب أونلاين\nOrder Online' }] });
@@ -3239,7 +3242,7 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
             </div>
 
             <div class="qrs-container">
-                <div class="qr-item">
+                <div class="qr-item" ${(sayyarEinv(orderId) && sayyarEinv(orderId).show_qr === false) ? 'style="display:none"' : ''}>
                     <div id="qrOrderReceipt"></div>
                     <span>${sayyarEinv(orderId) ? 'الفاتورة الإلكترونية<br>Oman e-Invoice' : 'تحقق الفاتورة<br>Verify Invoice'}</span>
                 </div>

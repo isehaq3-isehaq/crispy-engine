@@ -1,7 +1,9 @@
 <?php
 // 🧾 الفوترة الإلكترونية (فوترة — جهاز الضرائب): الإعدادات + سجل الفواتير الإلكترونية + التحقق من سلامتها + التصدير
 if (session_status() === PHP_SESSION_NONE) session_start();
-if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'executive') { header('Location: login.php'); exit; }
+$EINV_ROLE = (string)($_SESSION['role'] ?? '');
+if (empty($_SESSION['user_id']) || !in_array($EINV_ROLE, ['executive', 'branch_manager'], true)) { header('Location: login.php'); exit; }
+$EINV_EXEC = $EINV_ROLE === 'executive';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/einvoice_lib.php';
 require_once __DIR__ . '/loyalty_layout.php';
@@ -13,6 +15,13 @@ $flash = $_SESSION['einv_flash'] ?? null; unset($_SESSION['einv_flash']);
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     if (!hash_equals($_SESSION['csrf_token'], (string)($_POST['csrf'] ?? ''))) {
         $_SESSION['einv_flash'] = ['err', 'انتهت الجلسة، حدّث الصفحة.'];
+    } elseif (($_POST['act'] ?? '') === 'show_qr') {
+        // إظهار/إخفاء QR في الفاتورة المطبوعة — للمدير التنفيذي ومدير الفرع
+        $on = !empty($_POST['show_qr']) ? '1' : '0';
+        einv_save_setting($pdo, 'show_qr', $on);
+        $_SESSION['einv_flash'] = ['ok', $on === '1' ? '✅ QR يظهر الآن في كل فاتورة مطبوعة.' : '🙈 تم إخفاء QR من الفاتورة المطبوعة (الفواتير ما زالت تُحفظ برمز QR في السجل).'];
+    } elseif (!$EINV_EXEC) {
+        $_SESSION['einv_flash'] = ['err', 'هذا الإعداد للمدير التنفيذي فقط.'];
     } else {
         $vatin = strtoupper(preg_replace('/\s+/', '', (string)($_POST['vatin'] ?? '')));
         $seller = trim(preg_replace('/\s+/u', ' ', (string)($_POST['seller'] ?? '')));
@@ -98,6 +107,20 @@ table.ei{width:100%;border-collapse:collapse;font-size:13px}table.ei th,table.ei
 lp_head_end('<a class="btn ghost" href="invoices.php"><i class="bi bi-receipt"></i> الفواتير</a>');
 ?>
 <?php if ($flash): ?><div class="alert <?= $flash[0] === 'ok' ? 'ok' : 'err' ?>"><?= $h($flash[1]) ?></div><?php endif; ?>
+<?php $qrOn = ($s['show_qr'] ?? '1') !== '0'; ?>
+<div class="card" style="margin-bottom:14px">
+  <form method="post" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0">
+    <input type="hidden" name="csrf" value="<?= $h($_SESSION['csrf_token']) ?>"><input type="hidden" name="act" value="show_qr">
+    <div style="flex:1;min-width:220px">
+      <h2 style="margin:0 0 4px;border:0;padding:0">🔳 إظهار QR في الفاتورة المطبوعة</h2>
+      <div class="muted" style="font-size:12.5px">حالياً: <b style="color:<?= $qrOn ? '#0F754C' : '#B45309' ?>"><?= $qrOn ? 'ظاهر في كل فاتورة' : 'مخفي' ?></b> — كل فاتورة تُحفظ برمز QR في السجل في الحالتين، حتى لو لم يُفعَّل النظام الضريبي (الضريبة 0%).</div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer">
+      <input type="checkbox" name="show_qr" value="1" <?= $qrOn ? 'checked' : '' ?> onchange="this.form.submit()" style="width:22px;height:22px"> إظهار QR
+    </label>
+  </form>
+</div>
+<?php if ($EINV_EXEC): ?>
 <div class="grid">
   <div>
     <div class="card">
@@ -182,6 +205,7 @@ lp_head_end('<a class="btn ghost" href="invoices.php"><i class="bi bi-receipt"><
     </div>
   </div>
 </div>
+<?php endif; ?>
 <div id="qrModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:999;align-items:center;justify-content:center" onclick="if(event.target===this)this.style.display='none'">
   <div style="background:#fff;border-radius:16px;padding:18px;text-align:center;max-width:340px;width:92vw">
     <b id="qrN"></b><div id="qrBox" style="display:flex;justify-content:center;margin:12px 0"></div>

@@ -67,7 +67,7 @@ function einv_settings(PDO $pdo): array
     $oid = spl_object_id($pdo);
     if (isset($cache[$oid])) return $cache[$oid];
     // افتراضياً: QR مفعّل لكل فاتورة، والضريبة 0% حتى يحدد المدير التنفيذي نسبة
-    $s = ['enabled' => '1', 'seller' => '', 'vatin' => '', 'rate' => '0', 'incl' => '1', 'prefix' => 'INV-', 'start' => '1'];
+    $s = ['enabled' => '1', 'seller' => '', 'vatin' => '', 'rate' => '0', 'incl' => '1', 'prefix' => 'INV-', 'start' => '1', 'show_qr' => '1'];
     try {
         $st = $pdo->query("SELECT setting_key, setting_value FROM system_settings WHERE setting_key LIKE 'einv\\_%'");
         foreach ($st->fetchAll(PDO::FETCH_KEY_PAIR) as $k => $v) $s[substr($k, 5)] = (string)$v;
