@@ -496,6 +496,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $staff_disc_req = (($_POST['staff_discount'] ?? '0') === '1');
             if (is_file(__DIR__ . '/staff_discount_lib.php')) { require_once __DIR__ . '/staff_discount_lib.php'; sd_ensure($pdo); }
             elseif ($staff_disc_req) { echo json_encode(['status' => 'error', 'message' => 'خصم الموظف غير متاح حالياً.']); exit; }
+            // 🧾 الفوترة الإلكترونية (فوترة): تجهيز الأعمدة قبل فتح المعاملة
+            if (is_file(__DIR__ . '/einvoice_lib.php')) { require_once __DIR__ . '/einvoice_lib.php'; einv_ensure($pdo); }
+            $einv = null;
             try {
                 $pdo->beginTransaction();
 
@@ -736,6 +739,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     try { $pdo->prepare("UPDATE online_orders SET completed_at = NOW(), accepted_at = COALESCE(accepted_at, NOW()) WHERE id = ?")->execute([$online_order_id]); } catch (\Throwable $e) {}
                 }
 
+                // 🧾 إصدار الفاتورة الإلكترونية: رقم تسلسلي + ضريبة + QR جهاز الضرائب (داخل نفس المعاملة)
+                if (function_exists('einv_issue')) {
+                    try { $einv = einv_issue($pdo, (int)$last_id); } catch (\Throwable $e) { $einv = null; error_log('einv_issue #' . $last_id . ': ' . $e->getMessage()); }
+                }
+
                 $pdo->commit();
                 // بطاقة الولاء: طابع تلقائي إن كان للزبون بطاقة (لا يؤثر على البيع أبداً، والتحديث يصل لجواله بعد الرد)
                 $loyalty_msg = null;
@@ -748,6 +756,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'status' => 'success', 
                     'inserted_id' => $last_id, 
                     'invoice_url' => invoice_rel_url((int)$last_id), 
+                    'einv' => $einv,
                     'open_drawer' => ($pay_method === 'cash' && $final_net_amount > 0.0005),
                     'message' => 'تم تحصيل الفاتورة وتصفير الشاشة بنجاح!' . ($final_gift_deduction > 0 ? ' 🎁 خُصم من بطاقة الهدية: ' . number_format($final_gift_deduction, 3) : '') . ($loyalty_msg ? ' ☕ بطاقة الولاء: ' . $loyalty_msg : ''),
                     'loyalty' => $loyalty_msg,
@@ -2913,6 +2922,7 @@ function getLocalPrinterSettings() { return (window.SayyarPrint ? SayyarPrint.ge
 const RIAL_RECEIPT_HTML = '<img src="Ro/RO.svg" alt="" style="height:0.95em; width:auto; vertical-align:-0.12em; margin:0 3px;">';
 
 const PAYMENT_METHOD_LABELS = { cash: 'نقدي', visa: 'فيزا / بطاقة', bank: 'تحويل بنكي' };
+function sayyarEinv(id) { return (window.SAYYAR_EINV || {})[String(id)] || null; }
 
 function sayyarItemAddonsList(item) {
     let out = [];
@@ -2933,10 +2943,15 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
     b.push({ t: 'text', text: 'فاتورة ضريبية / Tax Invoice', size: 20, align: 'center' });
     b.push({ t: 'line' });
     if (GLOBAL_CR_NUMBER_STR) b.push({ t: 'kv', k: 'السجل التجاري C.R', v: GLOBAL_CR_NUMBER_STR, size: 19 });
-    if (GLOBAL_VAT_NUMBER_STR) b.push({ t: 'kv', k: 'الرقم الضريبي VAT', v: GLOBAL_VAT_NUMBER_STR, size: 19 });
+    const einv = (window.SAYYAR_EINV || {})[String(orderId)];
+    const vatNo = einv ? einv.vatin : GLOBAL_VAT_NUMBER_STR;
+    if (vatNo) b.push({ t: 'kv', k: 'الرقم الضريبي VAT', v: vatNo, size: 19 });
     if (CURRENT_BRANCH_PHONE_STR) b.push({ t: 'kv', k: 'الهاتف', v: CURRENT_BRANCH_PHONE_STR, size: 19 });
     b.push({ t: 'line', dashed: true });
-    b.push({ t: 'kv', k: 'رقم الفاتورة', v: '#' + orderId, size: 26, weight: 800 });
+    if (einv) {
+        b.push({ t: 'kv', k: 'رقم الفاتورة', v: einv.number, size: 26, weight: 800 });
+        b.push({ t: 'kv', k: 'رقم الطلب', v: '#' + orderId, size: 19 });
+    } else b.push({ t: 'kv', k: 'رقم الفاتورة', v: '#' + orderId, size: 26, weight: 800 });
     b.push({ t: 'kv', k: 'التاريخ', v: liveTimeStr, size: 19 });
     if (cName) b.push({ t: 'kv', k: 'العميل', v: cName, size: 20 });
     if (cPhone) b.push({ t: 'kv', k: 'الهاتف', v: cPhone, size: 20 });
@@ -2956,9 +2971,19 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
     if (sdInfo && sdInfo.amt > 0) b.push({ t: 'kv', k: 'خصم موظف (' + sdInfo.pct + '%)', v: '-' + parseFloat(sdInfo.amt).toFixed(3), money: true, size: 21 });
     if (parseFloat(walletDed) > 0) b.push({ t: 'kv', k: 'خصم المحفظة', v: '-' + parseFloat(walletDed).toFixed(3), money: true, size: 21 });
     b.push({ t: 'kv', k: 'الصافي / Total', v: parseFloat(netAmt).toFixed(3), money: true, size: 30, weight: 800 });
+    if (einv) {
+        b.push({ t: 'line', dashed: true });
+        b.push({ t: 'kv', k: 'الإجمالي قبل الضريبة', v: einv.net, money: true, size: 19 });
+        b.push({ t: 'kv', k: 'ضريبة القيمة المضافة ' + (+einv.rate) + '%', v: einv.vat, money: true, size: 19 });
+        b.push({ t: 'kv', k: 'الإجمالي شامل الضريبة', v: einv.total, money: true, size: 21, weight: 800 });
+    }
     b.push({ t: 'line' });
     const invUrl = (window.SAYYAR_INVOICE_URLS || {})[String(orderId)];
-    if (invUrl || st.print_qr) {
+    if (einv) {
+        // 🧾 QR الفاتورة الإلكترونية حسب مواصفات جهاز الضرائب (TLV Base64)
+        b.push({ t: 'qrs', size: (einv.qr.length > 320 ? 300 : 230), items: [{ text: einv.qr, label: 'الفاتورة الإلكترونية - جهاز الضرائب\nOman e-Invoice' }] });
+        if (st.print_qr) b.push({ t: 'qrs', size: 130, items: [{ text: window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php'), label: 'اطلب أونلاين\nOrder Online' }] });
+    } else if (invUrl || st.print_qr) {
         const onlineUrl = window.location.origin + window.location.pathname.replace('pos.php', 'online_order.php');
         const qrItems = [];
         // 🧾 رابط الفاتورة الإلكترونية يُطبع دائماً في كل فاتورة مدفوعة
@@ -3185,11 +3210,12 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
 
             <div class="meta-box">
                 رقم السجل التجاري / C.R. No: ${GLOBAL_CR_NUMBER_STR}<br>
-                الرقم الضريبي / VAT No: ${GLOBAL_VAT_NUMBER_STR}<br>
+                الرقم الضريبي / VAT No: ${sayyarEinv(orderId) ? sayyarEinv(orderId).vatin : GLOBAL_VAT_NUMBER_STR}<br>
                 هاتف الفرع / Phone: ${CURRENT_BRANCH_PHONE_STR}<br>
                 ${CURRENT_BRANCH_EMAIL_STR ? ('البريد الإلكتروني / Email: ' + CURRENT_BRANCH_EMAIL_STR + '<br>') : ''}
                 --------------------------------------------------<br>
-                <span style="font-size:14px;"><strong>رقم الفاتورة / Invoice #: ${escapeHtml(orderId)}</strong></span><br>
+                <span style="font-size:14px;"><strong>رقم الفاتورة / Invoice #: ${escapeHtml(sayyarEinv(orderId) ? sayyarEinv(orderId).number : orderId)}</strong></span><br>
+                ${sayyarEinv(orderId) ? ('رقم الطلب / Order: #' + escapeHtml(orderId) + '<br>') : ''}
                 العميل / Customer: ${escapeHtml(cName)}<br>
                 الهاتف / Phone: ${escapeHtml(cPhone)}<br>
                 المركبة / Vehicle: ${escapeHtml(carInfo)}<br>
@@ -3207,12 +3233,15 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
                 <div class="row" style="font-weight:800; border-top:2px solid #000; padding-top:6px; margin-top:4px; font-size:15px;">
                     <span>صافي المبلغ / Total:</span><span>${parseFloat(netAmt).toFixed(3)}${RIAL_RECEIPT_HTML}</span>
                 </div>
+                ${sayyarEinv(orderId) ? ('<div class="row"><span>الإجمالي قبل الضريبة / Excl. VAT:</span><span>' + sayyarEinv(orderId).net + RIAL_RECEIPT_HTML + '</span></div>'
+                  + '<div class="row"><span>ضريبة القيمة المضافة / VAT ' + (+sayyarEinv(orderId).rate) + '%:</span><span>' + sayyarEinv(orderId).vat + RIAL_RECEIPT_HTML + '</span></div>'
+                  + '<div class="row" style="font-weight:800"><span>الإجمالي شامل الضريبة / Incl. VAT:</span><span>' + sayyarEinv(orderId).total + RIAL_RECEIPT_HTML + '</span></div>') : ''}
             </div>
 
             <div class="qrs-container">
                 <div class="qr-item">
                     <div id="qrOrderReceipt"></div>
-                    <span>تحقق الفاتورة<br>Verify Invoice</span>
+                    <span>${sayyarEinv(orderId) ? 'الفاتورة الإلكترونية<br>Oman e-Invoice' : 'تحقق الفاتورة<br>Verify Invoice'}</span>
                 </div>
                 <div class="qr-item">
                     <div id="qrOnlineMenu"></div>
@@ -3224,9 +3253,9 @@ function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, wa
 
             <script>
                 new QRCode(document.getElementById("qrOrderReceipt"), {
-                    text: ${JSON.stringify((window.SAYYAR_INVOICE_URLS || {})[String(orderId)] || ('SAYYAR-ORDER-#' + orderId + '-' + CURRENT_BRANCH_NAME_STR + '-' + parseFloat(netAmt).toFixed(3) + 'OMR'))},
-                    width: 72,
-                    height: 72
+                    text: ${JSON.stringify(((window.SAYYAR_EINV || {})[String(orderId)] || {}).qr || (window.SAYYAR_INVOICE_URLS || {})[String(orderId)] || ('SAYYAR-ORDER-#' + orderId + '-' + CURRENT_BRANCH_NAME_STR + '-' + parseFloat(netAmt).toFixed(3) + 'OMR'))},
+                    width: ${sayyarEinv(orderId) ? (sayyarEinv(orderId).qr.length > 320 ? 150 : 120) : 72},
+                    height: ${sayyarEinv(orderId) ? (sayyarEinv(orderId).qr.length > 320 ? 150 : 120) : 72}
                 });
                 new QRCode(document.getElementById("qrOnlineMenu"), {
                     text: "${onlineOrderPageUrl}",
@@ -3879,6 +3908,7 @@ function doFinalOrderCloseAndPayment(printReceipt) {
                 if (data.staff_disc_remaining !== null && data.staff_disc_remaining !== undefined) STAFF_DISC.remaining = parseInt(data.staff_disc_remaining, 10) || 0;
                 try { refreshStaffDiscountButton(); } catch (e) {}
                 if (data.invoice_url && data.inserted_id) { window.SAYYAR_INVOICE_URLS = window.SAYYAR_INVOICE_URLS || {}; window.SAYYAR_INVOICE_URLS[String(data.inserted_id)] = new URL(data.invoice_url, window.location.href).href; }
+                if (data.einv && data.inserted_id) { window.SAYYAR_EINV = window.SAYYAR_EINV || {}; window.SAYYAR_EINV[String(data.inserted_id)] = data.einv; }
                 window.SAYYAR_SKIP_CASHIER_RECEIPT = (printReceipt === false);
                 try { executeSilentThermalRoutingPrint(
                     String(data.inserted_id || Math.floor(Math.random() * 1000)),

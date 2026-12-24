@@ -46,7 +46,12 @@ small{color:#777}.err{text-align:center;color:#9b1c1c;font-weight:700;padding:30
   <?php if (($inv['void_status'] ?? '') === 'voided'): ?><div class="ok" style="background:#fde8e8;color:#9b1c1c">✕ فاتورة ملغاة<?= !empty($inv['void_at']) ? ' بتاريخ <span dir="ltr">' . $h(date('Y-m-d H:i', strtotime((string)$inv['void_at']))) . '</span>' : '' ?></div>
   <?php elseif (($inv['void_status'] ?? '') === 'reversal'): ?><div class="ok" style="background:#FFF7ED;color:#9A3412">↩️ سند إلغاء للفاتورة #<?= (int)$inv['void_of'] ?></div>
   <?php else: ?><div class="ok">✓ فاتورة صادرة من نظام المقهى</div><?php endif; ?>
+  <?php if (!empty($inv['einv_number'])): ?>
+  <div class="kv"><span>رقم الفاتورة</span><b dir="ltr"><?= $h($inv['einv_number']) ?></b></div>
+  <div class="kv"><span>رقم الطلب</span><span>#<?= (int)$inv['id'] ?></span></div>
+  <?php else: ?>
   <div class="kv"><span>رقم الفاتورة</span><b>#<?= (int)$inv['id'] ?></b></div>
+  <?php endif; ?>
   <div class="kv"><span>التاريخ</span><span dir="ltr"><?= $h(date('Y-m-d H:i', strtotime((string)$inv['created_at']))) ?></span></div>
   <?php if (trim((string)$inv['customer_name']) !== ''): ?><div class="kv"><span>الزبون</span><span><?= $h($inv['customer_name']) ?></span></div><?php endif; ?>
   <div class="kv"><span>طريقة الدفع</span><span><?= $h($pm[$inv['payment_method']] ?? $inv['payment_method']) ?></span></div>
@@ -65,6 +70,18 @@ small{color:#777}.err{text-align:center;color:#9b1c1c;font-weight:700;padding:30
     <?php if ((float)($inv['gift_deduction'] ?? 0) > 0): ?><div class="kv"><span>بطاقة هدية</span><span>-<?= $money($inv['gift_deduction']) ?></span></div><?php endif; ?>
   <?php endif; ?>
   <div class="kv tot"><span>الصافي</span><span><?= $money($inv['total_amount']) ?> ر.ع</span></div>
+  <?php if (!empty($inv['einv_number'])): ?>
+    <div class="kv" style="margin-top:8px"><span>الإجمالي قبل الضريبة</span><span><?= $money((float)$inv['einv_total'] - (float)$inv['einv_vat']) ?></span></div>
+    <div class="kv"><span>ضريبة القيمة المضافة <?= $h(rtrim(rtrim(number_format((float)$inv['einv_vat_rate'], 2, '.', ''), '0'), '.')) ?>%</span><span><?= $money($inv['einv_vat']) ?></span></div>
+    <div class="kv"><span><b>الإجمالي شامل الضريبة</b></span><b><?= $money($inv['einv_total']) ?></b></div>
+    <div style="text-align:center;margin-top:14px;border-top:1px dashed #ddd;padding-top:12px">
+      <div id="einvQr" style="display:inline-block"></div>
+      <div class="c" style="font-size:12px">الفاتورة الإلكترونية — جهاز الضرائب<br><span dir="ltr" style="font-family:monospace;font-size:10.5px"><?= $h($inv['einv_uuid']) ?></span></div>
+      <div class="c" style="font-size:12px"><?= $h($inv['einv_seller']) ?> · <span dir="ltr"><?= $h($inv['einv_vatin']) ?></span></div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>new QRCode(document.getElementById("einvQr"),{text:<?= json_encode((string)$inv['einv_qr']) ?>,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});</script>
+  <?php endif; ?>
   <p class="c" style="margin-top:14px">شكراً لزيارتكم ☕</p>
 <?php endif; ?>
 </div></body></html>

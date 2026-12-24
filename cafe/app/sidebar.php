@@ -360,6 +360,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                     <a href="staff_schedule.php"><i class="bi bi-calendar3"></i> <span>تنسيق دوام الموظفين</span></a>
                 </li>
                 <li class="sidebar-menu-item">
+                    <a href="einvoice.php"><i class="bi bi-qr-code"></i> <span>الفوترة الإلكترونية (فوترة)</span></a>
+                </li>
+                <li class="sidebar-menu-item">
                     <a href="payroll.php"><i class="bi bi-calculator-fill"></i> <span>الرواتب والسلفيات</span></a>
                 </li>
 
