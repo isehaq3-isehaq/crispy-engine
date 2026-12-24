@@ -301,7 +301,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'variant_name' => $label,
                     'price'        => max(0, round(floatval($vr['price'] ?? 0), 3)),
                     'qty'          => (object)$qty_map,
-                ];
+                ] + (!empty($vr['mix']) ? ['mix' => 1] : []);
             }
         }
         $variants_json_str = json_encode($variants_clean, JSON_UNESCAPED_UNICODE);
@@ -1071,7 +1071,7 @@ function pmRefreshVariantQty() {
         }).join('');
     });
 }
-function addNewVariantRow(invId = "", label = "", price = "", qtyMap = null) {
+function addNewVariantRow(invId = "", label = "", price = "", qtyMap = null, isMix = false) {
     const container = document.getElementById('variantsDynamicPoolContainer');
     const selectTemplateHtml = document.getElementById('hiddenInventoryItemsSelectOptionsTemplate').innerHTML;
     const index = variantRowGlobalCounter++;
@@ -1086,9 +1086,13 @@ function addNewVariantRow(invId = "", label = "", price = "", qtyMap = null) {
             <button type="button" style="background:none; border:none; color:var(--pm-red); font-size:18px; cursor:pointer;" onclick="this.closest('.variant-row-wrapper').remove()">&times;</button>
         </div>
         <input type="hidden" name="variants[${index}][inventory_id]" class="variant-hidden-id-cls" value="${invId}">
-        <div class="variant-qty-zone" style="display:flex; flex-wrap:wrap; gap:12px; padding-right:4px;"></div>`;
+        <div class="variant-qty-zone" style="display:flex; flex-wrap:wrap; gap:12px; padding-right:4px;"></div>
+        <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; margin-top:6px; color:#6D28D9; cursor:pointer;" title="مثل سمبوسة مشكّلة: الكاشير أو الزبون يحدد القطع من أصناف هذا المنتج الأخرى (جبن×2 + بيض×3)، وتُخصم من مخزون كل صنف. بدون تحديد تبقى مشكّلة عادية">
+            <input type="checkbox" name="variants[${index}][mix]" value="1" class="variant-mix-cls"> 🧩 تشكيلة يختارها الزبون (من الأصناف الأخرى، بعدد قطع هذا الصنف)
+        </label>`;
     container.appendChild(w);
     w.querySelector('.variant-label-cls').value = label || '';
+    if (isMix) w.querySelector('.variant-mix-cls').checked = true;
     if (price !== '' && parseFloat(price) > 0) w.querySelector('input[name$="[price]"]').value = parseFloat(price).toFixed(3);
     const select = w.querySelector('select');
     pmAttachQuickAdd(select, 'addon');
@@ -1248,7 +1252,7 @@ async function populateProductToFormForEdit(prodObj) {
     document.getElementById('variantsDynamicPoolContainer').innerHTML = '';
     let variants = []; try { if(prodObj.variants_json) variants = JSON.parse(prodObj.variants_json); } catch(e){}
     if(Array.isArray(variants)) {
-        variants.forEach(vr => addNewVariantRow(vr.inventory_id, vr.variant_name || '', vr.price || '', vr.qty || {}));
+        variants.forEach(vr => addNewVariantRow(vr.inventory_id, vr.variant_name || '', vr.price || '', vr.qty || {}, !!vr.mix));
     }
 
     document.getElementById('addonsDynamicPoolContainer').innerHTML = '';

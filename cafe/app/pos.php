@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/variant_mix_lib.php';
 // pos.php
 // شاشة نقاط البيع الذكية (POS) - محصن أمنياً ومعمارياً (CSRF/XSS/BOLA/Race Condition Protected)
 
@@ -88,7 +89,7 @@ if (!function_exists('apply_inventory_delta_for_product')) {
 if (!function_exists('pos_deduct_sale_stock')) {
     function pos_deduct_sale_stock($pdo, $branch_id, array $items, $invoice_id, $user_id) {
         try {
-            $need = []; $addCache = []; $varCache = []; $stA = null;
+            $need = []; $addCache = []; $varCache = []; $varRaw = []; $stA = null;
             $stR = $pdo->prepare("SELECT inventory_item_id, required_qty FROM product_recipes WHERE menu_product_id = ? AND vessel_inventory_id = ?");
             foreach ($items as $it) {
                 $stR->execute([intval($it['product_id'] ?? 0), intval($it['vessel_inventory_id'] ?? 0)]);
@@ -111,6 +112,7 @@ if (!function_exists('pos_deduct_sale_stock')) {
                             if (is_array($da) && !empty($da['addon_name']) && intval($da['inventory_id'] ?? 0) > 0 && floatval($da['stock_qty'] ?? 0) > 0)
                                 $addCache[$pid][$da['addon_name']] = [intval($da['inventory_id']), floatval($da['stock_qty'])];
                         }
+                        $varRaw[$pid] = json_decode((string)($prow['variants_json'] ?? ''), true);
                         foreach ((array)json_decode((string)($prow['variants_json'] ?? ''), true) as $dv) {
                             if (is_array($dv) && !empty($dv['variant_name']) && intval($dv['inventory_id'] ?? 0) > 0)
                                 $varCache[$pid][$dv['variant_name']] = [intval($dv['inventory_id']), (array)($dv['qty'] ?? [])];
@@ -121,7 +123,12 @@ if (!function_exists('pos_deduct_sale_stock')) {
                         [$iid, $per] = $addCache[$pid][$an];
                         $need[$iid] = ($need[$iid] ?? 0) + $per * max(0, intval($aq)) * intval($it['quantity'] ?? 1);
                     }
-                    if ($selVar !== '' && isset($varCache[$pid][$selVar])) {
+                    $vmMix = ($selVar !== '' && !empty($it['variant_mix']) && is_array($it['variant_mix'])) ? vmix_clean($varRaw[$pid] ?? [], $selVar, intval($it['vessel_inventory_id'] ?? 0), $it['variant_mix']) : [];
+                    if ($vmMix) {
+                        // 🧩 تشكيلة يختارها الزبون: تُخصم القطع من مخزون كل صنف (جبن/بيض...) بدل مخزون المشكّلة
+                        foreach (vmix_need($varRaw[$pid] ?? [], $selVar, intval($it['vessel_inventory_id'] ?? 0), $vmMix['mix']) as $iid => $per)
+                            $need[$iid] = ($need[$iid] ?? 0) + $per * intval($it['quantity'] ?? 1);
+                    } elseif ($selVar !== '' && isset($varCache[$pid][$selVar])) {
                         [$iid, $qmap] = $varCache[$pid][$selVar];
                         $vk = (string)intval($it['vessel_inventory_id'] ?? 0);
                         $per = floatval($qmap[$vk] ?? ($qmap['0'] ?? 0));
@@ -525,7 +532,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                     $dbProd = null;
                     $reqVarN = trim((string)($ci['variant_name'] ?? ''));
-                    if ($reqVarN !== '' && !isset($productsMapByName[$pName]) && mb_substr($pName, -mb_strlen(' — ' . $reqVarN)) === ' — ' . $reqVarN) $pName = mb_substr($pName, 0, mb_strlen($pName) - mb_strlen(' — ' . $reqVarN));
+                    if ($reqVarN !== '' && !isset($productsMapByName[$pName]) && ($vmCut = mb_strrpos($pName, ' — ' . $reqVarN)) !== false) $pName = mb_substr($pName, 0, $vmCut);
                     if ($pId > 0 && isset($productsMapById[$pId])) {
                         $dbProd = $productsMapById[$pId];
                     } elseif (isset($productsMapByName[$pName])) {
@@ -557,6 +564,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 if (is_array($dv) && ($dv['variant_name'] ?? '') === $reqVar) { $varName = $reqVar; $varPrice = max(0, floatval($dv['price'] ?? 0)); break; }
                             }
                         }
+                        $vmRes = ($varName !== '') ? vmix_clean(json_decode((string)($dbProd['variants_json'] ?? ''), true), $varName, $vId, $ci['variant_mix'] ?? null) : []; // 🧩 تشكيلة يختارها الزبون
                         $unitPrice += $varPrice;
 
                         $cleanAddons = [];
@@ -588,8 +596,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         $verified_cart_items[] = [
                             'product_id' => $dbProd['id'],
-                            'product_name' => $dbProd['name_ar'] . ($varName !== '' ? ' — ' . $varName : ''),
+                            'product_name' => $dbProd['name_ar'] . ($varName !== '' ? ' — ' . $varName . ($vmRes['label'] ?? '') : ''),
                             'variant_name' => $varName,
+                            'variant_mix' => $vmRes['mix'] ?? null,
                             'price' => $finalItemPrice,
                             'quantity' => $qty,
                             'vessel_inventory_id' => $vId,
@@ -1931,6 +1940,7 @@ if (isset($pdo)) {
             <div class="section-label">اختر الصنف</div>
 
             <div class="options-grid vessels" id="uniModalVariantsGrid"></div>
+            <div id="uniMixPanel" style="display:none;margin-top:10px;padding:10px;border-radius:12px;background:#FAF5FF;border:1px dashed #C4B5FD"></div>
 
         </div>
 
@@ -2108,6 +2118,50 @@ let uniActiveVesselId = null;
 let uniActiveVesselName = "";
 let uniActiveVesselPrice = 0;
 let uniActiveVariants = []; let uniActiveVariantName = ""; let uniActiveVariantPrice = 0; // 🧩 الصنف المختار
+// 🧩 «تشكيلة يختارها الزبون» (مثل سمبوسة مشكّلة): تحديد القطع من أصناف المنتج الأخرى — اختياري، وبدونه تبقى مشكّلة عادية
+let uniMixVar = null; let uniMix = {};
+function uniMixComps() { return (uniActiveVariants || []).filter(v => v && v.variant_name && !v.mix); }
+function uniMixN() {
+    if (!uniMixVar) return 0;
+    const q = uniMixVar.qty || {}; const k = String(parseInt(uniActiveVesselId || 0, 10) || 0);
+    const raw = (q[k] !== undefined && q[k] !== '') ? q[k] : (q['0'] || 0);
+    return Math.round(parseFloat(raw) || 0);
+}
+function uniMixSum() { let s = 0; for (const k in uniMix) s += uniMix[k] || 0; return s; }
+function uniMixRender() {
+    const el = document.getElementById('uniMixPanel'); if (!el) return;
+    const n = uniMixN(), comps = uniMixComps();
+    if (!uniMixVar || n <= 0 || !comps.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    if (uniMixSum() > n) uniMix = {};
+    const s = uniMixSum();
+    el.style.display = 'block';
+    el.innerHTML = '<div style="font-weight:800;font-size:13px;margin-bottom:6px;color:#6D28D9">🧩 اختيار الزبون — حدّد ' + n + ' قطع <span style="font-weight:600;color:#777;font-size:11.5px">(اختياري: بدون تحديد = ' + escapeHtml(uniMixVar.variant_name) + ' عادية)</span></div>'
+        + comps.map((c, i) => '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border:1px solid #E9D5FF;border-radius:8px;margin-bottom:5px;background:#fff">'
+            + '<span style="font-weight:700;font-size:13px">' + escapeHtml(c.variant_name) + '</span>'
+            + '<span style="display:flex;align-items:center;gap:10px"><button type="button" onclick="uniMixStep(' + i + ',-1)" style="width:30px;height:30px;border-radius:8px;border:1px solid #DDD;background:#fff;font-size:18px;font-weight:800;cursor:pointer;color:#B82929">&minus;</button>'
+            + '<b style="min-width:18px;text-align:center;font-size:15px">' + (uniMix[c.variant_name] || 0) + '</b>'
+            + '<button type="button" onclick="uniMixStep(' + i + ',1)" style="width:30px;height:30px;border-radius:8px;border:1px solid #DDD;background:#fff;font-size:18px;font-weight:800;cursor:pointer;color:#0F754C">&plus;</button></span></div>').join('')
+        + '<div id="uniMixSumLine" style="font-size:12.5px;font-weight:800;margin-top:4px;color:' + (s === 0 ? '#777' : (s === n ? '#0F754C' : '#B45309')) + '">المختار: ' + s + ' / ' + n + (s > 0 && s < n ? ' — أكمل ' + (n - s) : (s === n ? ' ✓' : '')) + '</div>';
+}
+function uniMixStep(i, d) {
+    const c = uniMixComps()[i]; if (!c) return;
+    const n = uniMixN(), cur = uniMix[c.variant_name] || 0;
+    if (d < 0 && cur <= 0) return;
+    if (d > 0 && uniMixSum() >= n) { const l = document.getElementById('uniMixSumLine'); if (l) { l.style.color = '#DC2626'; } return; }
+    uniMix[c.variant_name] = cur + d; if (uniMix[c.variant_name] <= 0) delete uniMix[c.variant_name];
+    uniMixRender();
+}
+/** null = بدون تشكيلة، false = تشكيلة ناقصة، أو {mix, label} */
+function uniMixState() {
+    if (!uniMixVar) return null;
+    const n = uniMixN(), s = uniMixSum();
+    if (n <= 0 || s === 0) return null;
+    if (s !== n) return false;
+    const mix = {}, parts = [];
+    uniMixComps().forEach(c => { const k = c.variant_name; if (uniMix[k] > 0) { mix[k] = uniMix[k]; parts.push(k + '×' + uniMix[k]); } });
+    return { mix: mix, label: ' (' + parts.join('، ') + ')' };
+}
+
 
 let uniSelectedAddonsWithQty = {};
 let uniCurrentQty = 1;
@@ -2621,7 +2675,7 @@ function recallOnlineOrderToCashierCartFromAttr(btnEl) {
                 customerInvoiceCartItemsPool.push({
                     product_id: parseInt(ci.product_id || 0),
                     product_name: ci.product_name, price: parsedPrice, quantity: parsedQty,
-                    vessel_inventory_id: ci.vessel_inventory_id || 0, vessel_name: ci.vessel_name || "بدون وعاء", variant_name: ci.variant_name || '',
+                    vessel_inventory_id: ci.vessel_inventory_id || 0, vessel_name: ci.vessel_name || "بدون وعاء", variant_name: ci.variant_name || '', variant_mix: ci.variant_mix || null,
                     selected_addons_with_qty: ci.selected_addons_with_qty || (ci.selected_addons ? ci.selected_addons.reduce((o, key) => ({...o, [key]: 1}), {}) : {}),
                     reward_points_per_unit: ci.reward_points_per_unit || 0
                 });
@@ -3559,7 +3613,7 @@ function handleProductClickSelectionFromAttr(btnEl) {
         let variants = []; try { if (prodObj.variants_json) variants = JSON.parse(prodObj.variants_json); } catch(e){}
         if (!Array.isArray(variants)) variants = [];
         let hasVariants = variants.length > 0;
-        uniActiveVariants = variants; uniActiveVariantName = ""; uniActiveVariantPrice = 0;
+        uniActiveVariants = variants; uniActiveVariantName = ""; uniActiveVariantPrice = 0; uniMixVar = null; uniMix = {}; uniMixRender();
         let hasVessels = Array.isArray(vessels) && vessels.length > 0;
         let hasAddons = Array.isArray(addons) && addons.length > 0;
         let activeBasePrice = parseFloat(prodObj.computed_final_price);
@@ -3616,6 +3670,7 @@ function handleProductClickSelectionFromAttr(btnEl) {
 function selectUniVariant(i) {
     const vr = uniActiveVariants[i]; if (!vr) return;
     uniActiveVariantName = vr.variant_name || ''; uniActiveVariantPrice = parseFloat(vr.price || 0);
+    uniMixVar = vr.mix ? vr : null; uniMix = {}; uniMixRender();
     document.querySelectorAll('#uniModalVariantsGrid .opt-btn').forEach(el => el.classList.remove('selected'));
     document.getElementById('variant_btn_' + i).classList.add('selected');
     document.getElementById('uniModalVariantsSection').style.outline = '';
@@ -3644,7 +3699,7 @@ function uniFlashAddonsLimit(rowEl) {
 }
 
 function selectUniVessel(id, name, price) {
-    uniActiveVesselId = id; uniActiveVesselName = name; uniActiveVesselPrice = parseFloat(price);
+    uniActiveVesselId = id; uniActiveVesselName = name; uniActiveVesselPrice = parseFloat(price); uniMixRender();
     document.querySelectorAll('#uniModalVesselsGrid .opt-btn').forEach(el => el.classList.remove('selected'));
     document.getElementById('vessel_btn_' + id).classList.add('selected'); updateUniModalTotal();
 }
@@ -3678,6 +3733,7 @@ function submitUnifiedModal() {
         sec.style.outline = '2px solid #DC2626'; sec.style.borderRadius = '10px'; sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
     }
+    if (uniMixState() === false) { const mp = document.getElementById('uniMixPanel'); if (mp) { mp.style.borderColor = '#DC2626'; mp.scrollIntoView({ behavior: 'smooth', block: 'center' }); } const l = document.getElementById('uniMixSumLine'); if (l) l.style.color = '#DC2626'; return; }
     let cleanAddonsObj = {}; let addonSum = 0;
     for (let key in uniSelectedAddonsWithQty) {
         if (uniSelectedAddonsWithQty[key].qty > 0) { cleanAddonsObj[uniSelectedAddonsWithQty[key].name] = uniSelectedAddonsWithQty[key].qty; addonSum += uniSelectedAddonsWithQty[key].price * uniSelectedAddonsWithQty[key].qty; }
@@ -3690,8 +3746,9 @@ function finalizePushToCart(vId, vName, finalPrice, addonsWithQtyObj, qty, point
     notes = String(notes || '').trim().slice(0, 120);
     // 🛡️ المطابقة باستخدام الـ Product ID الخاص بالمنشأة
     const varName = uniActiveVariantName || '';
-    const lineName = uniActiveProduct.name_ar + (varName ? ' — ' + varName : '');
-    const existingItem = customerInvoiceCartItemsPool.find(item => item.product_id === uniActiveProduct.id && (item.variant_name || '') === varName && item.vessel_inventory_id == vId && JSON.stringify(item.selected_addons_with_qty) === JSON.stringify(addonsWithQtyObj) && (item.notes || '') === notes);
+    const mixSt = uniMixState() || null; uniMixVar = null; uniMix = {};
+    const lineName = uniActiveProduct.name_ar + (varName ? ' — ' + varName + (mixSt ? mixSt.label : '') : '');
+    const existingItem = customerInvoiceCartItemsPool.find(item => item.product_id === uniActiveProduct.id && (item.variant_name || '') === varName && JSON.stringify(item.variant_mix || null) === JSON.stringify(mixSt ? mixSt.mix : null) && item.vessel_inventory_id == vId && JSON.stringify(item.selected_addons_with_qty) === JSON.stringify(addonsWithQtyObj) && (item.notes || '') === notes);
     if (existingItem) { 
         existingItem.quantity += qty; 
     } else { 
@@ -3699,6 +3756,7 @@ function finalizePushToCart(vId, vName, finalPrice, addonsWithQtyObj, qty, point
             product_id: uniActiveProduct.id,
             product_name: lineName, 
             variant_name: varName,
+            variant_mix: mixSt ? mixSt.mix : null,
             price: finalPrice, 
             quantity: qty, 
             vessel_inventory_id: vId, 
@@ -4064,7 +4122,7 @@ function recallOrderToCashierFromAttr(btnEl) {
                     customerInvoiceCartItemsPool.push({
                         product_id: parseInt(ci.product_id || 0),
                         product_name: ci.product_name, price: parsedPrice, quantity: parsedQty,
-                        vessel_inventory_id: ci.vessel_inventory_id || 0, vessel_name: ci.vessel_name || "بدون وعاء", variant_name: ci.variant_name || '',
+                        vessel_inventory_id: ci.vessel_inventory_id || 0, vessel_name: ci.vessel_name || "بدون وعاء", variant_name: ci.variant_name || '', variant_mix: ci.variant_mix || null,
                         selected_addons_with_qty: ci.selected_addons_with_qty || (ci.selected_addons ? ci.selected_addons.reduce((o, key) => ({...o, [key]: 1}), {}) : {}),
                         reward_points_per_unit: ci.reward_points_per_unit || 0,
                         notes: ci.notes || '',
