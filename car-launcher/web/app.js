@@ -1012,7 +1012,7 @@
     } catch (e) { mapMsg(); alert('تعذر حساب المسار: ' + e.message + '\n(يحتاج إنترنت)'); }
   }
   function stopNav(arrived) {
-    if (arrived) say('وصلت إلى وجهتك');
+    if (arrived) say('وصلت إلى وجهتك', 'arrived');
     nav = null; gmV = -1;
     if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
     if (destMk) { map.removeLayer(destMk); destMk = null; }
@@ -1042,7 +1042,7 @@
     if (!nav.said[key + 'b'] && d <= now) { nav.said[key + 'b'] = 1; nav.said[key + 'a'] = 1; say(text); }
     // الخروج عن المسار: إعادة الحساب
     if (distToRoute(p) > 60) offCount++; else offCount = 0;
-    if (offCount >= 4 && Date.now() - lastReroute > 20000) { lastReroute = Date.now(); offCount = 0; say('جاري إعادة حساب المسار'); startNav(nav.dest, true); }
+    if (offCount >= 4 && Date.now() - lastReroute > 20000) { lastReroute = Date.now(); offCount = 0; say('جاري إعادة حساب المسار', 'reroute'); startNav(nav.dest, true); }
   }
  // إرشادات خرائط جوجل (من إشعار الملاحة) تظهر هنا عندما لا تعمل ملاحة اللانشر
   let gmV = -1, gmIcon = -1, gmOn = false;
@@ -1124,8 +1124,17 @@
   ];
   let activeCar = [];
   const lastSaid = {}, wasOn = {};
-  function say(text) {
+  // مقاطع صوتية مسجّلة بصوت طبيعي (ElevenLabs) في web/sounds — تُستخدم بدل النطق الآلي
+  const CLIPS = ['door_fl', 'door_fr', 'door_rl', 'door_rr', 'trunk', 'hood', 'belt_d', 'belt_p', 'handbrake', 'speed', 'fuel', 'heat', 'arrived', 'reroute'];
+  let clipAudio = null;
+  function playClip(id) {
+    if (!CLIPS.includes(id)) return false;
+    if (NATIVE && Android.playClip) { try { return Android.playClip(id); } catch (e) { return false; } }
+    try { clipAudio = new Audio('sounds/' + id + '.mp3'); clipAudio.play().catch(() => {}); return true; } catch (e) { return false; }
+  }
+  function say(text, clip) {
     if (!S.voice) return;
+    if (clip && playClip(clip)) return;
     if (NATIVE && Android.speak) { Android.speak(text); return; }
     try { const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-SA'; speechSynthesis.speak(u); } catch (e) { beep(); }
   }
@@ -1134,7 +1143,7 @@
   function alertIf(id, on, text, every) {
     if (!on) { wasOn[id] = false; return; }
     const now = Date.now();
-    if (!wasOn[id] || (every && now - (lastSaid[id] || 0) > every)) { if (enabled(id)) say(text); lastSaid[id] = now; }
+    if (!wasOn[id] || (every && now - (lastSaid[id] || 0) > every)) { if (enabled(id)) say(text, id); lastSaid[id] = now; }
     wasOn[id] = true;
   }
   let fuelWarned = false;
@@ -1154,7 +1163,7 @@
     alertIf('speed', over, 'تجاوزت السرعة المحددة، ' + S.limit + ' كيلومتر في الساعة', 30000);
     // الوقود
     const pct = fuelPct(), range = live.canRange != null ? live.canRange : pct / 100 * S.tank / (S.cons / 100);
-    if (range <= S.lowRange && !fuelWarned) { fuelWarned = true; if (enabled('fuel')) say('الوقود منخفض، المسافة المتبقية ' + Math.round(range) + ' كيلومتر'); }
+    if (range <= S.lowRange && !fuelWarned) { fuelWarned = true; if (enabled('fuel')) say('الوقود منخفض، المسافة المتبقية ' + Math.round(range) + ' كيلومتر', 'fuel'); }
     if (range > S.lowRange + 15) fuelWarned = false;
     // الحرارة
     alertIf('heat', live.coolant != null && live.coolant >= 110, 'تحذير، حرارة المحرك مرتفعة', 60000);
@@ -1177,7 +1186,7 @@
       $('ttsState').textContent = !t.ready ? 'جاري تجهيز محرك النطق…' : t.arabic ? '✔ النطق العربي جاهز (' + (t.engine || '') + ')' : '⚠ محرك النطق لا يدعم العربية — ثبّت «Google Text-to-Speech» واختر العربية من إعدادات النطق';
     } else $('ttsState').textContent = 'speechSynthesis' in window ? 'النطق من المتصفح' : 'المتصفح لا يدعم النطق';
   }
-  $('btnVoiceTest').onclick = () => { const o = S.voice; S.voice = true; say('مرحباً، باب الراكب الأمامي مفتوح'); S.voice = o; setTimeout(renderAlertList, 1500); };
+  $('btnVoiceTest').onclick = () => { const o = S.voice; S.voice = true; say('باب الراكب الأمامي مفتوح', 'door_fr'); S.voice = o; setTimeout(renderAlertList, 1500); };
   if ($('btnTtsSet')) $('btnTtsSet').onclick = () => Android.openTtsSettings && Android.openTtsSettings();
   document.querySelector('.tab[data-tab="alerts"]').addEventListener('click', renderAlertList);
 

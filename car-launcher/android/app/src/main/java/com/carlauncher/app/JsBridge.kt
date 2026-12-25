@@ -149,6 +149,7 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun exitApp() { act.runOnUiThread { act.exitApp() } }
 
     /** التنبيهات الصوتية */
+    @JavascriptInterface fun playClip(name: String): Boolean = Speaker.play(act, name)
     @JavascriptInterface fun speak(text: String) { Speaker.init(act); Speaker.say(text) }
     @JavascriptInterface fun ttsStatus(): String { Speaker.init(act); return Speaker.status() }
     @JavascriptInterface fun openTtsSettings() = open("com.android.settings.TTS_SETTINGS")
