@@ -1217,6 +1217,10 @@ if (isset($_SESSION['success_flash'])) { $pay_ok_msg = (string)$_SESSION['succes
         .modal-card { background: white; width: 100%; max-width: 460px; border-radius: 16px; padding: 20px; text-align: right; max-height: 90vh; overflow-y: auto; }
 
         .unified-modal-card { width: 95%; max-width: 440px; background: #FAF9F5; border-radius: 20px; position: relative; padding: 22px 18px; border: 2px solid var(--primary-red); }
+        /* 📱 نافذة اختيار المنتج: لا تتجاوز طول الشاشة وتتحرك لأعلى وأسفل، وزر «إضافة للسلة» ظاهر دائماً أسفلها */
+        .unified-modal-card { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+        #unifiedProductModal { padding: 12px; }
+        #unifiedProductModal .btn-add-order { position: sticky; bottom: 0; z-index: 3; box-shadow: 0 -10px 18px #FAF9F5; }
         .unified-modal-close { position: absolute; top: 12px; left: 16px; background: none; border: none; font-size: 26px; cursor: pointer; color: #666; font-weight: bold; }
         .unified-modal-title { font-size: 18px; font-weight: 800; text-align: center; margin-bottom: 18px; color: var(--primary-red); }
         
