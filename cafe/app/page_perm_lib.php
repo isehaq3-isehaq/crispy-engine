@@ -14,7 +14,9 @@ const CAFE_PAGE_PERMS = [
     'executive_reports'         => ['التقارير الشاملة', 'executive_reports.php', 'bi-graph-up-arrow', 'مالية'],
     'financial_audit_dashboard' => ['لوحة التدقيق المالي', 'financial_audit_dashboard.php', 'bi-shield-check', 'مالية'],
     'purchases'                 => ['المشتريات والتوريد', 'purchases.php', 'bi-receipt-cutoff', 'مخازن'],
+    'inventory_items'           => ['بطاقات الأصناف', 'inventory_items.php', 'bi-card-list', 'مخازن'],
     'main_inventory'            => ['أرصدة المخازن', 'main_inventory.php', 'bi-box-seam', 'مخازن'],
+    'stock_count'               => ['الجرد (عدّ الأصناف)', 'stock_count.php', 'bi-clipboard-check', 'مخازن'],
     'stock_issue'               => ['أذونات الصرف والجرد وحركات المخزون', 'stock_issue.php', 'bi-arrow-left-right', 'مخازن'],
     'recipe_management'         => ['تأسيس المكونات والوصفات', 'recipe_management.php', 'bi-journal-plus', 'مخازن'],
     'kitchen_production'        => ['واجهة إعداد المنتجات', 'kitchen_production.php', 'bi-egg-fried', 'مخازن'],
@@ -28,12 +30,14 @@ const CAFE_PAGE_PERMS = [
 const CAFE_ACTION_PERMS = [
     'purchases_edit'   => ['تعديل فواتير المشتريات المحفوظة', 'purchases'],
     'purchases_delete' => ['حذف فواتير المشتريات المحفوظة', 'purchases'],
+    'stock_count_post' => ['اعتماد الجرد وتسوية أرصدة المخزون', 'stock_count'],
 ];
 
 // الأدوار التي تملك كل صفحة أصلاً (لإخفاء الرابط المكرر في القائمة الجانبية)
 const CAFE_PAGE_NATIVE_ROLES = [
     'accounts' => ['branch_manager'], 'expenses' => ['branch_manager'], 'financial_closing' => ['branch_manager'],
     'invoices' => ['branch_manager'], 'main_inventory' => ['branch_manager'], 'stock_issue' => ['branch_manager'],
+    'inventory_items' => ['branch_manager'], 'stock_count' => ['branch_manager'],
     'recipe_management' => ['branch_manager'], 'kitchen_production' => ['branch_manager', 'kitchen_staff'],
     'product_management' => ['branch_manager'], 'customers' => ['branch_manager'], 'offers' => ['branch_manager'],
     'staff_schedule' => ['branch_manager'],

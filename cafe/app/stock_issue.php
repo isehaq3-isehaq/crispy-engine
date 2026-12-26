@@ -26,6 +26,8 @@ include_once __DIR__ . '/inventory_lib.php';
 $user_role = $_SESSION['role'] ?? 'branch_manager';
 $actual_branch_id = intval($_SESSION['branch_id'] ?? 1);
 $allowed_tabs = ['transfer', 'out', 'count', 'log'];
+// 📋 الجرد انتقل لصفحة مستقلة (مسودة ثم اعتماد، مع تقرير الفروقات)
+if (($_GET['tab'] ?? '') === 'count' && $_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: stock_count.php'); exit; }
 $stores = inv_store_types();
 $movement_types = inv_movement_types();
 $out_reasons = inv_out_reasons();
@@ -372,7 +374,7 @@ foreach ($inventory_items as $it) { $store_counts[$it['inventory_type']] = ($sto
 $tabs_meta = [
     'transfer' => ['label' => 'إذن صرف وتحويل', 'icon' => 'bi-arrow-left-right', 'hint' => 'من المخزن الرئيسي إلى طاولة النادل / المطبخ / الثلاجة'],
     'out'      => ['label' => 'صرف استهلاك وهالك', 'icon' => 'bi-trash3', 'hint' => 'تالف، منتهي، ضيافة، وجبات موظفين'],
-    'count'    => ['label' => 'الجرد الفعلي والتسوية', 'icon' => 'bi-clipboard-check', 'hint' => 'مطابقة الرصيد الفعلي مع النظام'],
+    'count'    => ['label' => 'الجرد وتسوية المخزون', 'icon' => 'bi-clipboard-check', 'hint' => 'مطابقة الرصيد الفعلي مع النظام', 'href' => 'stock_count.php'],
     'log'      => ['label' => 'سجل الحركات وكرت الصنف', 'icon' => 'bi-journal-text', 'hint' => 'كل أذونات الصرف والتسويات'],
 ];
 ?>

@@ -309,12 +309,12 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                     <a href="recipe_management.php"><i class="bi bi-journal-plus"></i> <span>تأسيس المكونات والوصفات</span></a>
                 </li>
 
-                <li class="sidebar-section-label">📦 المخزون والمشتريات</li>
+                <li class="sidebar-section-label">📦 المخزون</li>
                 <li class="sidebar-menu-item">
-                    <a href="main_inventory.php"><i class="bi bi-box-seam"></i> <span>أرصدة المخازن</span></a>
+                    <a href="inventory_items.php"><i class="bi bi-card-list"></i> <span>بطاقات الأصناف</span></a>
                 </li>
                 <li class="sidebar-menu-item">
-                    <a href="purchases.php"><i class="bi bi-receipt-cutoff"></i> <span>المشتريات والتوريد (AI)</span></a>
+                    <a href="main_inventory.php"><i class="bi bi-box-seam"></i> <span>أرصدة المخازن</span></a>
                 </li>
                 <li class="sidebar-menu-item">
                     <a href="stock_issue.php?tab=transfer"><i class="bi bi-arrow-left-right"></i> <span>أذونات الصرف والتحويل</span></a>
@@ -323,10 +323,15 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                     <a href="stock_issue.php?tab=out"><i class="bi bi-trash3"></i> <span>الهالك وصرف الاستهلاك</span></a>
                 </li>
                 <li class="sidebar-menu-item">
-                    <a href="stock_issue.php?tab=count"><i class="bi bi-clipboard-check"></i> <span>الجرد الفعلي والتسوية</span></a>
+                    <a href="stock_count.php"><i class="bi bi-clipboard-check"></i> <span>الجرد وتسوية المخزون</span></a>
                 </li>
                 <li class="sidebar-menu-item">
                     <a href="stock_issue.php?tab=log"><i class="bi bi-journal-text"></i> <span>سجل حركات المخزون</span></a>
+                </li>
+
+                <li class="sidebar-section-label">🧾 المشتريات</li>
+                <li class="sidebar-menu-item">
+                    <a href="purchases.php"><i class="bi bi-receipt-cutoff"></i> <span>المشتريات والتوريد (AI)</span></a>
                 </li>
 
                 <li class="sidebar-section-label">🛍️ المنتجات والعملاء</li>
@@ -416,6 +421,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
 
                 <li class="sidebar-section-label">📦 المخزون</li>
                 <li class="sidebar-menu-item">
+                    <a href="inventory_items.php"><i class="bi bi-card-list"></i> <span>بطاقات الأصناف</span></a>
+                </li>
+                <li class="sidebar-menu-item">
                     <a href="main_inventory.php"><i class="bi bi-box-seam"></i> <span>أرصدة المخازن</span></a>
                 </li>
                 <li class="sidebar-menu-item">
@@ -425,7 +433,7 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                     <a href="stock_issue.php?tab=out"><i class="bi bi-trash3"></i> <span>الهالك وصرف الاستهلاك</span></a>
                 </li>
                 <li class="sidebar-menu-item">
-                    <a href="stock_issue.php?tab=count"><i class="bi bi-clipboard-check"></i> <span>الجرد الفعلي والتسوية</span></a>
+                    <a href="stock_count.php"><i class="bi bi-clipboard-check"></i> <span>الجرد وتسوية المخزون</span></a>
                 </li>
                 <li class="sidebar-menu-item">
                     <a href="stock_issue.php?tab=log"><i class="bi bi-journal-text"></i> <span>سجل حركات المخزون</span></a>

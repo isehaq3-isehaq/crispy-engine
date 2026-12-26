@@ -186,20 +186,29 @@ if (!function_exists('pe_ensure')) {
                 $cq = $ln['qty'] * $ln['factor'];
                 $itemId = null;
                 if ($cq > 0) {
-                    // تصحيح وحدة الصنف إذا صار رصيده صفراً بعد العكس (مثل: جرام ← كيلو)
-                    $u = $pdo->prepare("SELECT id, quantity, unit FROM inventory WHERE branch_id = ? AND item_name = ? AND inventory_type = 'main_hub' LIMIT 1 FOR UPDATE");
-                    $u->execute([$branch, $ln['name']]);
-                    if (($ex = $u->fetch(PDO::FETCH_ASSOC)) && abs((float)$ex['quantity']) < 0.0005 && $ex['unit'] !== $ln['unit']) {
-                        $pdo->prepare("UPDATE inventory SET unit = ? WHERE id = ?")->execute([$ln['unit'], $ex['id']]);
+                    // 🗂️ صنف المخزن الموحّد (اسم مورد مرتبط ← صنف) مع تحويل المعامل لوحدته.
+                    // إن اختلفت الوحدة بلا تحويل معروف والصنف بلا رصيد بعد العكس، تُعدَّل وحدة الصنف (مثل: جرام ← كيلو).
+                    $catT = $ln['item_type'] === 'consumable' ? 'food' : 'packaging';
+                    if (function_exists('invm_purchase_target')) {
+                        try { $tgt = invm_purchase_target($pdo, $ln['name'], '', $ln['unit'], $ln['factor'], $catT); }
+                        catch (\RuntimeException $ue) {
+                            $rm = invm_resolve($pdo, $ln['name']);
+                            if (!$rm) throw $ue;
+                            invm_update($pdo, (int)$rm['item']['id'], ['base_unit' => $ln['unit']] + $rm['item'], $who);
+                            $tgt = invm_purchase_target($pdo, $ln['name'], '', $ln['unit'], $ln['factor'], $catT);
+                        }
+                        $ln['stock_name'] = $tgt['name']; $ln['unit'] = $tgt['unit']; $ln['factor'] = $tgt['factor']; $cq = $ln['qty'] * $ln['factor'];
+                    } else {
+                        $ln['stock_name'] = $ln['name'];
                     }
                     $mainCat = $ln['item_type'] === 'consumable' ? 'food' : 'packaging';
                     $subCat = $ln['item_type'] === 'consumable' ? 'dry' : '';
                     $uc = $ln['price'] > 0 ? $ln['price'] / $cq : 0;
-                    $recv = inv_receive_stock($pdo, $branch, $ln['name'], 'main_hub', $cq, $ln['unit'], $uc, $mainCat, $subCat);
+                    $recv = inv_receive_stock($pdo, $branch, $ln['stock_name'], 'main_hub', $cq, $ln['unit'], $uc, $mainCat, $subCat);
                     $itemId = $recv['id'];
                     inv_log_movement($pdo, [
                         'branch_id' => $branch, 'voucher_no' => $newVoucher, 'movement_type' => 'purchase',
-                        'item_id' => $recv['id'], 'item_name' => $ln['name'], 'from_store' => null, 'to_store' => 'main_hub',
+                        'item_id' => $recv['id'], 'item_name' => $ln['stock_name'], 'from_store' => null, 'to_store' => 'main_hub',
                         'qty' => $cq, 'unit' => $ln['unit'], 'unit_cost' => $uc, 'balance_after' => $recv['balance'],
                         'note' => $noteTag, 'created_by' => $who,
                     ]);

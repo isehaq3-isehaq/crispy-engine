@@ -9,7 +9,8 @@ if (!function_exists('inv_store_types')) {
         return [
             'main_hub'         => ['label' => 'المخزن الرئيسي',          'short' => 'الرئيسي',  'icon' => 'bi-box-seam',      'emoji' => '📦', 'color' => '#4B5563'],
             'packaging_store'  => ['label' => 'مخزن الأوعية والتغليف',     'short' => 'الأوعية',     'icon' => 'bi-cup-straw',     'emoji' => '🥤', 'color' => '#7C3AED'],
-            'kitchen_fluid'    => ['label' => 'المطبخ وطاولة النادل (التحضير)', 'short' => 'المطبخ/طاولة النادل', 'icon' => 'bi-cup-hot',    'emoji' => '☕', 'color' => '#B82929'],
+            'kitchen_fluid'    => ['label' => 'المطبخ (التحضير)',          'short' => 'المطبخ',   'icon' => 'bi-fire',          'emoji' => '🍳', 'color' => '#B82929'],
+            'waiter_station'   => ['label' => 'طاولة النادل',              'short' => 'النادل',   'icon' => 'bi-cup-hot',       'emoji' => '☕', 'color' => '#0E7490'],
             'pre_made_chilled' => ['label' => 'الثلاجة والخلطات الوسيطة', 'short' => 'الثلاجة',  'icon' => 'bi-snow',          'emoji' => '🥟', 'color' => '#D97706'],
             'ready_unbaked'    => ['label' => 'الجاهز للبيع (العرض)',     'short' => 'الجاهز للبيع', 'icon' => 'bi-shop',     'emoji' => '🛍️', 'color' => '#0F754C'],
         ];
@@ -128,7 +129,21 @@ if (!function_exists('inv_receive_stock')) {
         }
         $pdo->prepare("INSERT INTO inventory (branch_id, item_name, inventory_type, main_category, sub_category, quantity, unit, min_limit, avg_unit_cost) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)")
             ->execute([$branch_id, $item_name, $store, $main_category, $sub_category, $qty, $unit, max(0, $unit_cost)]);
-        return ['id' => intval($pdo->lastInsertId()), 'balance' => $qty];
+        $new_id = intval($pdo->lastInsertId());
+        // 🗂️ ربط السطر الجديد ببطاقة الصنف الموحّدة بنفس الاسم (إن وُجدت)
+        try { $pdo->prepare("UPDATE inventory i JOIN inv_items m ON m.name_ar = i.item_name SET i.master_id = m.id WHERE i.id = ?")->execute([$new_id]); } catch (\Throwable $e) {}
+        return ['id' => $new_id, 'balance' => $qty];
+    }
+}
+
+if (!function_exists('invm_redirect')) {
+    /** سطر مخزون حُذف بالدمج في بطاقات الأصناف: يعيد [السطر الجديد، معامل التحويل] */
+    function invm_redirect($pdo, int $id): array {
+        try {
+            $s = $pdo->prepare("SELECT new_id, factor FROM inv_merge_map WHERE old_id = ?"); $s->execute([$id]);
+            if ($r = $s->fetch(PDO::FETCH_ASSOC)) return [(int)$r['new_id'], (float)$r['factor']];
+        } catch (\Throwable $e) {}
+        return [$id, 1.0];
     }
 }
 

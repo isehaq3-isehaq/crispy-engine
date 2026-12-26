@@ -144,6 +144,10 @@ if (!function_exists('pos_deduct_sale_stock')) {
                 if ($q <= 0) continue;
                 $stL->execute([$iid, $branch_id]);
                 $row = $stL->fetch(PDO::FETCH_ASSOC);
+                if (!$row && function_exists('invm_redirect')) { // صنف دُمج في بطاقة موحّدة
+                    [$nid, $nf] = invm_redirect($pdo, (int)$iid);
+                    if ($nid !== (int)$iid) { $iid = $nid; $q *= $nf; $stL->execute([$iid, $branch_id]); $row = $stL->fetch(PDO::FETCH_ASSOC); }
+                }
                 if (!$row) continue;
                 $stU->execute([$q, $iid, $branch_id]);
                 if (function_exists('inv_log_movement')) {

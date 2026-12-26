@@ -27,6 +27,7 @@ include_once __DIR__ . '/inventory_lib.php';
 include_once __DIR__ . '/purchase_edit_lib.php';
 include_once __DIR__ . '/purchase_unit_lib.php';
 include_once __DIR__ . '/purchase_ai_lib.php';
+include_once __DIR__ . '/inv_master_lib.php';
 $PE_CAN = cafe_action_allowed('purchases_edit');
 $PD_CAN = cafe_action_allowed('purchases_delete');
 $PE_IS_EXEC = (($_SESSION['role'] ?? '') === 'executive');
@@ -118,7 +119,7 @@ if (isset($pdo)) {
             $pdo->exec("ALTER TABLE ai_inventory_memory ADD COLUMN mapped_purchase_unit VARCHAR(30) NOT NULL DEFAULT 'قطعة' AFTER raw_item_name");
         }
 
-        pe_ensure($pdo);
+        pe_ensure($pdo); try { invm_ensure($pdo); } catch (\Throwable $e) { error_log('invm_ensure: ' . $e->getMessage()); }
     } catch (\PDOException $e) {
         error_log("Purchases DB Init Error: " . $e->getMessage());
         $error_message = 'خطأ في تأسيس الجداول الحسابية، يرجى مراجعة سجلات النظام.';
@@ -215,6 +216,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
                 // ضرب الكمية الموردة (بوحدة الشراء: كرتون/لتر/إلخ) في معامل التحويل
                 // لتصبح كمية الصرف الدقيقة بوحدة المخزون (جرام/حبة/ملي)
                 // مثال: 2 كرتون × معامل 3000 (12 علبة × 250 جرام) = 6000 جرام
+                // 🗂️ صنف المخزن الموحّد الذي يدخل فيه البند (مهما كان اسم المورد)
+                $main_cat_t = ($item_type === 'consumable') ? 'food' : 'packaging';
+                $tgt = invm_purchase_target($pdo, $raw_name, (string)($_POST['stock_item'][$index] ?? ''), (string)$unit, $factor, $main_cat_t);
+                $unit = $tgt['unit']; $factor = $tgt['factor'];
                 $consumption_qty = $qty * $factor;
 
                 // أ. حفظ تفاصيل البند وجزيئات الصرف
@@ -228,11 +233,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
                     $main_cat = ($item_type === 'consumable') ? 'food' : 'packaging';
                     $sub_cat  = ($item_type === 'consumable') ? 'dry' : '';
                     $line_unit_cost = ($price > 0) ? $price / $consumption_qty : 0;
-                    $recv = inv_receive_stock($pdo, $receive_branch_id, $raw_name, 'main_hub', $consumption_qty, $unit, $line_unit_cost, $main_cat, $sub_cat);
+                    $recv = inv_receive_stock($pdo, $receive_branch_id, $tgt['name'], 'main_hub', $consumption_qty, $unit, $line_unit_cost, $main_cat, $sub_cat);
                     try { $pdo->prepare("UPDATE purchase_items SET inv_item_id = ? WHERE id = ?")->execute([$recv['id'], $purchase_item_row_id]); } catch (\Exception $e) {}
                     inv_log_movement($pdo, [
                         'branch_id' => $receive_branch_id, 'voucher_no' => $purchase_voucher, 'movement_type' => 'purchase',
-                        'item_id' => $recv['id'], 'item_name' => $raw_name, 'from_store' => null, 'to_store' => 'main_hub',
+                        'item_id' => $recv['id'], 'item_name' => $tgt['name'], 'from_store' => null, 'to_store' => 'main_hub',
                         'qty' => $consumption_qty, 'unit' => $unit, 'unit_cost' => $line_unit_cost, 'balance_after' => $recv['balance'],
                         'note' => mb_substr('فاتورة ' . $supplier_name . ' #' . $purchase_id, 0, 250), 'created_by' => intval($_SESSION['user_id']),
                     ]);
@@ -241,6 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
                 // ج. تحديث ذاكرة النظام الذكية لتذكر هذه المMapping تلقائياً في المرات القادمة للسرعة
                 $stmtMem = $pdo->prepare("INSERT INTO ai_inventory_memory (raw_item_name, mapped_purchase_unit, mapped_unit, conversion_factor, mapped_type) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE mapped_purchase_unit = ?, mapped_unit = ?, conversion_factor = ?, mapped_type = ?");
                 $stmtMem->execute([$raw_name, $purchase_unit, $unit, $factor, $item_type, $purchase_unit, $unit, $factor, $item_type]);
+                if ($raw_name !== $tgt['name']) invm_add_alias($pdo, $tgt['id'], $raw_name, $purchase_unit, $factor, $supplier_name);
             }
 
             // اعتماد الترحيل نهائياً في قاعدة البيانات
@@ -253,7 +259,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
         } catch (\Exception $e) {
             if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
             error_log("Purchase Posting Error: " . $e->getMessage());
-            $error_message = 'حدث خطأ مالي تشغيلي أثناء ترحيل الفاتورة، لم يتم اعتماد أي بيانات.';
+            $error_message = ($e instanceof RuntimeException) ? ('لم تُرحَّل الفاتورة: ' . $e->getMessage()) : 'حدث خطأ مالي تشغيلي أثناء ترحيل الفاتورة، لم يتم اعتماد أي بيانات.';
         }
     }
 }
@@ -606,6 +612,7 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                             <thead>
                                 <tr>
                                     <th>اسم البند المستخرج</th>
+                                    <th style="width:200px;">يدخل في صنف المخزن</th>
                                     <th style="width:100px;">الكمية (فاتورة)</th>
                                     <th style="width:130px;">وحدة الشراء</th>
                                     <th style="width:160px;">نوع الصنف مخزنياً</th>
@@ -627,11 +634,20 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                                     }
                                     // 📏 الاقتراح: ذاكرة المدير لهذا الصنف، وإلا الحجم المكتوب في اسم الصنف (500 جرام، 1 كيلو، 2*425 جرام، 17 لتر...)
                                     $sug = pu_suggest($pdo ?? null, $raw_name, $receive_branch_id, $mem);
+                                    $gs = isset($pdo) ? invm_purchase_guess($pdo, $raw_name) : ['name' => $raw_name, 'source' => 'new', 'item' => null, 'alias' => null];
+                                    if ($gs['alias'] && $gs['alias']['purchase_unit'] !== '') { $sug['purchase_unit'] = $gs['alias']['purchase_unit']; $sug['factor'] = $gs['alias']['factor']; $sug['unit'] = $gs['item']['base_unit']; $sug['source'] = 'memory'; }
+                                    if ($gs['item'] && $sug['unit'] !== $gs['item']['base_unit'] && ($kf = invm_unit_factor($sug['unit'], $gs['item']['base_unit'])) !== null) { $sug['factor'] *= $kf; $sug['unit'] = $gs['item']['base_unit']; }
                                     $saved_purchase_unit = $sug['purchase_unit']; $saved_unit = $sug['unit']; $saved_factor = rtrim(rtrim(number_format($sug['factor'], 3, '.', ''), '0'), '.'); $saved_type = $sug['type'];
                                 ?>
                                     <tr>
                                         <td>
                                             <input type="text" name="items[<?php echo $index; ?>][raw_name]" class="table-input" value="<?php echo htmlspecialchars($raw_name); ?>" readonly style="background:#F9F9F9; font-weight:bold; color:var(--text-dark);">
+                                        </td>
+                                        <td>
+                                            <input type="text" name="stock_item[<?php echo $index; ?>]" class="table-input pu-stock" list="invmItems" value="<?php echo htmlspecialchars($gs['name']); ?>" autocomplete="off" oninput="puStock(this)" required>
+                                            <div class="pu-hint pu-stock-hint" data-src="<?php echo $gs['source']; ?>"><?php
+                                                echo $gs['source'] === 'alias' ? '🔗 مرتبط من فاتورة سابقة' : ($gs['source'] === 'name' ? '🔗 صنف موجود' : ($gs['source'] === 'suggest' ? '💡 مقترح: تأكد أنه نفس الصنف' : '✨ صنف جديد سيُنشأ'));
+                                            ?></div>
                                         </td>
                                         <td>
                                             <input type="number" step="0.001" name="items[<?php echo $index; ?>][qty]" class="table-input" value="<?php echo htmlspecialchars($item['qty'] ?? '1'); ?>" required oninput="puPreview(this)">
@@ -677,6 +693,8 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                     </div>
 
                     <div style="margin-top:20px; text-align:left;">
+                        <datalist id="invmItems"><?php if (isset($pdo)) foreach ($pdo->query("SELECT name_ar FROM inv_items WHERE is_active = 1 ORDER BY name_ar")->fetchAll(PDO::FETCH_COLUMN) as $n): ?><option value="<?php echo htmlspecialchars($n); ?>"><?php endforeach; ?></datalist>
+                        <script>const INVM_UNITS = <?php echo isset($pdo) ? json_encode($pdo->query("SELECT name_ar, base_unit FROM inv_items WHERE is_active = 1")->fetchAll(PDO::FETCH_KEY_PAIR), JSON_UNESCAPED_UNICODE) : '{}'; ?>;</script>
                         <button type="submit" name="save_final_invoice" class="btn-submit" style="background-color:var(--success-green);">
                             <span>ترحيل الفاتورة وتغذية المستودع والذاكرة</span>
                             <i class="bi bi-check2-all"></i>
@@ -822,6 +840,10 @@ function puPreview(el){ const tr=el.closest('tr'); if(!tr) return;
   if (Math.abs(f-1)<0.0005 && ((pu==='كيلو'&&u==='جرام')||(pu==='لتر'&&u==='ملي'))) { bad=true; txt+='<br>⚠️ الكيلو = 1000 جرام واللتر = 1000 ملي: اكتب المعامل 1000 أو غيّر وحدة الصرف'; }
   box.innerHTML=txt; box.classList.toggle('pu-bad', bad); }
 document.addEventListener('DOMContentLoaded', ()=>document.querySelectorAll('.pu-factor').forEach(puPreview));
+function puStock(inp){ const tr=inp.closest('tr'); const h=tr.querySelector('.pu-stock-hint'); const u=INVM_UNITS[inp.value.trim()];
+  if (u) { const sel=tr.querySelector('select[name^="unit["]'); if (sel) { if (![...sel.options].some(o=>o.value===u)) sel.add(new Option(u,u)); const old=sel.value; if (old!==u) { const f=tr.querySelector('.pu-factor'); const m={"كيلو":{"جرام":1000},"جرام":{"كيلو":0.001},"لتر":{"ملي":1000},"ملي":{"لتر":0.001}}; if (f && m[old] && m[old][u]) f.value = +(parseFloat(f.value||1)*m[old][u]).toFixed(4); sel.value=u; } }
+    h.textContent='🔗 صنف موجود (الوحدة: '+u+')'; puPreview(inp); }
+  else h.textContent = inp.value.trim() ? '✨ صنف جديد سيُنشأ بهذا الاسم' : ''; }
 function paRereadGo(f){ return confirm('إعادة قراءة الفاتورة بالذكاء الاصطناعي؟ ستُعبّأ البنود في النموذج للمراجعة، ولن يُحفظ شيء حتى تضغط «حفظ التعديل».'); }
 function pdConfirm(f){ if (f.dataset.paid==='1') { alert('لا يمكن حذف هذه الفاتورة: سُجّلت عليها دفعات سداد. يمكنك تعديلها بدلاً من ذلك.'); return false; }
   return confirm('🗑️ حذف الفاتورة '+f.dataset.label+' ؟\n\nستُخصم كمياتها من المخزن وتُصحَّح تكلفة الأصناف، ولا يمكن التراجع.'); }

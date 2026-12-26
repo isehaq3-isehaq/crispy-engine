@@ -961,7 +961,7 @@ async function refreshInventoryDropdownTemplate(branchId) {
         items.forEach(function(it) {
             const safeName = String(it.item_name).replace(/</g, "&lt;").replace(/>/g, "&gt;");
             const safeUnit = String(it.unit).replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            const stName = ({main_hub:'المخزن الرئيسي', kitchen_fluid:'المطبخ/طاولة النادل', pre_made_chilled:'الثلاجة', ready_unbaked:'الجاهز للبيع'})[it.inventory_type] || '';
+            const stName = ({main_hub:'المخزن الرئيسي', packaging_store:'الأوعية', kitchen_fluid:'المطبخ', waiter_station:'طاولة النادل', pre_made_chilled:'الثلاجة', ready_unbaked:'الجاهز للبيع'})[it.inventory_type] || '';
             optionsHtml += `<option value="${it.id}">📦 ${safeName} (الوحدة: ${safeUnit}${stName ? ' · ' + stName : ''})</option>`;
         });
 
