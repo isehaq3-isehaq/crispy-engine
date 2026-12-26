@@ -98,6 +98,16 @@ if (!function_exists('invm_ensure')) {
         if (!in_array('master_id', $cols, true)) {
             $pdo->exec("ALTER TABLE inventory ADD COLUMN master_id INT NULL DEFAULT NULL, ADD KEY idx_master (master_id)");
         }
+        // توحيد ترتيب النصوص (Collation) مع جدول المخزون حتى تعمل المقارنات بالاسم
+        try {
+            $coll = $pdo->query("SHOW TABLE STATUS LIKE 'inventory'")->fetch(PDO::FETCH_ASSOC)['Collation'] ?? '';
+            if ($coll !== '' && preg_match('/^utf8mb4_[a-z0-9_]+$/', $coll)) {
+                foreach (['inv_items', 'inv_item_units', 'inv_item_aliases', 'inv_merge_map', 'inv_counts', 'inv_count_lines'] as $t) {
+                    $c = $pdo->query("SHOW TABLE STATUS LIKE '$t'")->fetch(PDO::FETCH_ASSOC)['Collation'] ?? '';
+                    if ($c !== '' && $c !== $coll) $pdo->exec("ALTER TABLE `$t` CONVERT TO CHARACTER SET utf8mb4 COLLATE $coll");
+                }
+            }
+        } catch (\Throwable $e) { error_log('invm collation: ' . $e->getMessage()); }
         invm_sync($pdo);
         invm_consolidate($pdo);
     }
@@ -344,11 +354,14 @@ if (!function_exists('invm_ensure')) {
             $pdo->prepare("UPDATE inventory_movements SET item_id = ? WHERE item_id = ?")->execute([$to, $from]);
         }
         try {
-            $st = $pdo->query("SELECT id, vessels_json, addons_json, variants_json FROM system_products");
-            $up = $pdo->prepare("UPDATE system_products SET vessels_json = ?, addons_json = ?, variants_json = ? WHERE id = ?");
+            static $pcols = null;
+            if ($pcols === null) $pcols = array_values(array_intersect(['vessels_json', 'addons_json', 'variants_json'], array_column($pdo->query("SHOW COLUMNS FROM system_products")->fetchAll(PDO::FETCH_ASSOC), 'Field')));
+            if (!$pcols) return;
+            $st = $pdo->query("SELECT id, " . implode(', ', $pcols) . " FROM system_products");
+            $up = $pdo->prepare("UPDATE system_products SET " . implode(' = ?, ', $pcols) . " = ? WHERE id = ?");
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
                 $chg = false;
-                $ves = json_decode((string)$p['vessels_json'], true); $add = json_decode((string)$p['addons_json'], true); $var = json_decode((string)$p['variants_json'], true);
+                $ves = json_decode((string)($p['vessels_json'] ?? ''), true); $add = json_decode((string)($p['addons_json'] ?? ''), true); $var = json_decode((string)($p['variants_json'] ?? ''), true);
                 if (is_array($ves)) foreach ($ves as &$v) { if (is_array($v) && (int)($v['inventory_id'] ?? 0) === $from && !$same) { $v['inventory_id'] = $to; $chg = true; } } unset($v);
                 if (is_array($add)) foreach ($add as &$a) {
                     if (is_array($a) && (int)($a['inventory_id'] ?? 0) === $from) { $a['inventory_id'] = $to; if (isset($a['stock_qty'])) $a['stock_qty'] = round((float)$a['stock_qty'] * $f, 4); $chg = true; }
@@ -363,7 +376,12 @@ if (!function_exists('invm_ensure')) {
                         $v['qty'][(string)$to] = $v['qty'][(string)$from]; unset($v['qty'][(string)$from]); $chg = true;
                     }
                 } unset($v);
-                if ($chg) $up->execute([json_encode($ves, JSON_UNESCAPED_UNICODE), json_encode($add, JSON_UNESCAPED_UNICODE), json_encode($var, JSON_UNESCAPED_UNICODE), $p['id']]);
+                if ($chg) {
+                    $vals = ['vessels_json' => $ves, 'addons_json' => $add, 'variants_json' => $var]; $args = [];
+                    foreach ($pcols as $pc) $args[] = $vals[$pc] === null && ($p[$pc] ?? null) === null ? null : json_encode($vals[$pc], JSON_UNESCAPED_UNICODE);
+                    $args[] = $p['id'];
+                    $up->execute($args);
+                }
             }
         } catch (\Throwable $e) { error_log('invm_rewrite_refs products: ' . $e->getMessage()); }
     }
