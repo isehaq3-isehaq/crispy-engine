@@ -48,7 +48,6 @@ if (!function_exists('pe_ensure')) {
         $s = $pdo->prepare("SELECT * FROM purchases WHERE id = ?"); $s->execute([$id]);
         $h = $s->fetch(PDO::FETCH_ASSOC);
         if (!$h) return null;
-        unset($h['invoice_image']);
         $s = $pdo->prepare("SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY id"); $s->execute([$id]);
         $h['items'] = $s->fetchAll(PDO::FETCH_ASSOC);
         $h['paid'] = pe_paid_amount($pdo, $id);

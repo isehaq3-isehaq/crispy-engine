@@ -26,6 +26,7 @@ if (file_exists('db.php')) {
 include_once __DIR__ . '/inventory_lib.php';
 include_once __DIR__ . '/purchase_edit_lib.php';
 include_once __DIR__ . '/purchase_unit_lib.php';
+include_once __DIR__ . '/purchase_ai_lib.php';
 $PE_CAN = cafe_action_allowed('purchases_edit');
 $PD_CAN = cafe_action_allowed('purchases_delete');
 $PE_IS_EXEC = (($_SESSION['role'] ?? '') === 'executive');
@@ -133,110 +134,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Phase 1: استقبال الصورة وإرسالها لـ Google AI Studio بالمسار الأحدث والمستقر
+$ai_img_token = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['analyze_invoice'])) {
-
-    if (empty(GEMINI_API_KEY)) {
-        $error_message = 'مفتاح خدمة الذكاء الاصطناعي غير مُهيأ على السيرفر. يرجى مراجعة مسؤول النظام.';
-    } elseif (isset($_FILES['invoice_img']) && $_FILES['invoice_img']['error'] === 0) {
-
-        // 🛡️ حدود وتحقق فعلي من الملف المرفوع (وليس فقط الاعتماد على النوع المُرسل من المتصفح)
-        $max_file_size = 8 * 1024 * 1024; // 8 ميجابايت كحد أقصى
-        $tmp_path = $_FILES['invoice_img']['tmp_name'];
-        $allowed_mimes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
-
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $real_mime = finfo_file($finfo, $tmp_path);
-        finfo_close($finfo);
-
-        if ($_FILES['invoice_img']['size'] > $max_file_size) {
-            $error_message = 'حجم الصورة كبير جداً، الحد الأقصى المسموح به 8 ميجابايت.';
-        } elseif (!in_array($real_mime, $allowed_mimes, true)) {
-            $error_message = 'صيغة الملف غير مدعومة، يرجى رفع صورة فاتورة بصيغة JPG أو PNG أو WEBP فقط.';
-        } else {
-            $img_data = base64_encode(file_get_contents($tmp_path));
-
-            // بناء أمر التوجيه الهيكلي الصارم لـ Gemini لبث البيانات كـ JSON صافي ومحمي
-            $prompt = "قم بتحليل فاتورة المشتريات العربية المرفقة واستخرج البيانات بدقة بصيغة JSON فقط بدون أي نصوص أو علامات ماركداون خارج الجيسون وبدون إضافة وسم الخصائص المرجعية. الهيكل المطلوب كالتالي:
-            {
-              \"supplier\": \"اسم المورد المكتوب الفعلي\",
-              \"date\": \"تاريخ الفاتورة بصيغة YYYY-MM-DD (إذا لم تجده ضع تاريخ اليوم)\",
-              \"total\": \"الإجمالي النهائي كرقّم مجرد\",
-              \"items\": [
-                 { \"name\": \"اسم المنتج المستخرج الفعلي\", \"qty\": \"الكمية كرقّم\", \"price\": \"السعر الإجمالي للمنتج\" }
-              ]
-            }
-            مهم: اكتب اسم المنتج كاملاً كما هو مطبوع في الفاتورة، بما فيه الوزن أو الحجم أو عدد العبوات (مثل 500 جرام، 1 كيلو، 2*425 جرام، 17 لتر، 300 مل) ولا تحذفه.";
-
-            $payload = [
-                "contents" => [
-                    [
-                        "parts" => [
-                            ["text" => $prompt],
-                            [
-                                "inlineData" => [
-                                    "mimeType" => $real_mime,
-                                    "data" => $img_data
-                                ]
-                            ]
-                        ]
-                    ]
-                ]
-            ];
-
-            // المسمى المستقر سحابياً لـ Gemini 2.5 Flash للتحليل وحفظ الفاتورة سحابياً
-            $api_url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . GEMINI_API_KEY;
-
-            $ch = curl_init($api_url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Content-Type: application/json'
-            ]);
-
-            // 🛡️ التحقق من شهادة SSL مُفعّل الآن (لا تُعطّل هذين السطرين أبداً في بيئة الإنتاج)
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-
-            $response = curl_exec($ch);
-            $curl_error = curl_error($ch);
-            $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($response === false) {
-                error_log("Gemini cURL Error: " . $curl_error);
-                $error_message = 'تعذر الاتصال بخدمة الذكاء الاصطناعي، يرجى المحاولة لاحقاً.';
-            } elseif ($http_code === 200) {
-                $res_arr = json_decode($response, true);
-                $raw_json = $res_arr['candidates'][0]['content']['parts'][0]['text'] ?? '';
-
-                $clean_json = trim($raw_json);
-                if (preg_match('/^```json(.*)```$/ss', $clean_json, $matches)) {
-                    $clean_json = trim($matches[1]);
-                } elseif (preg_match('/^```(.*)```$/ss', $clean_json, $matches)) {
-                    $clean_json = trim($matches[1]);
-                }
-
-                $parsed = json_decode($clean_json, true);
-                if (!$parsed) {
-                    $parsed = json_decode(trim($raw_json), true);
-                }
-
-                // 🛡️ التحقق من اكتمال بنية البيانات المُستخرجة قبل الاعتماد عليها بالواجهة
-                if (!$parsed || !isset($parsed['items']) || !is_array($parsed['items']) || empty($parsed['items'])) {
-                    $error_message = 'نجح الاتصال بالذكاء الاصطناعي لكنه فشل في استخراج بنود فاتورة صالحة. حاول برفع صورة أوضح.';
-                } else {
-                    $ai_result = $parsed;
-                    $success_message = 'تمت قراءة الفاتورة بنجاح! راجع بنود الحسابات بالأسفل واعتمدها للمخزن 🎯';
-                }
-            } else {
-                error_log("Gemini API HTTP Error: " . $http_code . " - " . $response);
-                $error_message = 'فشل السيرفر في فحص الفاتورة عبر خدمة الذكاء الاصطناعي، يرجى المحاولة مجدداً.';
-            }
-        }
+    [$up_mime, $up_err] = pa_check_upload($_FILES['invoice_img'] ?? []);
+    if ($up_err) {
+        $error_message = $up_err;
     } else {
-        $error_message = 'الرجاء اختيار صورة فاتورة واضحة لرفعها وفحصها.';
+        $ai_img_token = (string)pa_store_temp($_FILES['invoice_img']['tmp_name'], $up_mime); // تُحفظ الصورة لإعادة القراءة ولإرفاقها بالفاتورة
+        $rd = pa_read_invoice($_FILES['invoice_img']['tmp_name'], $up_mime);
+        if ($rd['ok']) { $ai_result = $rd['data']; $success_message = 'تمت قراءة الفاتورة بنجاح! راجع بنود الحسابات بالأسفل واعتمدها للمخزن 🎯'; }
+        else { $error_message = $rd['msg']; }
+    }
+}
+
+// 🔄 إعادة قراءة نفس الصورة قبل الترحيل
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['reanalyze_invoice'])) {
+    $ai_img_token = (string)($_POST['ai_img_token'] ?? '');
+    $tp = pa_temp_path($ai_img_token);
+    if (!$tp) { $ai_img_token = ''; $error_message = 'انتهت صلاحية صورة الفاتورة المؤقتة، ارفع الصورة من جديد.'; }
+    else {
+        $rd = pa_read_invoice($tp);
+        if ($rd['ok']) { $ai_result = $rd['data']; $success_message = '🔄 تمت إعادة قراءة الفاتورة. راجع البنود ثم اعتمدها.'; }
+        else { $error_message = $rd['msg']; }
     }
 }
 
@@ -326,6 +245,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
 
             // اعتماد الترحيل نهائياً في قاعدة البيانات
             $pdo->commit();
+            $tp = pa_temp_path((string)($_POST['ai_img_token'] ?? ''));
+            if ($tp && ($rel = pa_attach($tp, (int)$purchase_id, true))) {
+                try { $pdo->prepare("UPDATE purchases SET invoice_image = ? WHERE id = ?")->execute([$rel, $purchase_id]); } catch (\Exception $e) {}
+            }
             $success_message = 'تم ترحيل الفاتورة وتوريد الكميات للمخزن الرئيسي للفرع المختار (سند ' . $purchase_voucher . ') وتحديث تكلفة الأصناف والذاكرة الذكية! 🚀📊';
         } catch (\Exception $e) {
             if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
@@ -380,6 +303,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_purchase_invoi
     }
 }
 
+// 🔄 إعادة قراءة فاتورة محفوظة (من صورتها المحفوظة أو صورة جديدة) لتعبئة نموذج التعديل — لا يُحفظ شيء حتى تضغط «حفظ التعديل»
+$pe_ai = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pe_reread']) && isset($pdo)) {
+    $rr_id = intval($_POST['pe_id'] ?? 0);
+    $rr_cur = $rr_id > 0 ? pe_load($pdo, $rr_id) : null;
+    $_GET['edit'] = (string)$rr_id;
+    if (!$PE_CAN) { $error_message = '🔐 إعادة قراءة الفاتورة متاحة لمن يملك صلاحية تعديل فواتير المشتريات.'; }
+    elseif (!$rr_cur) { $error_message = 'الفاتورة غير موجودة.'; }
+    elseif (!$PE_IS_EXEC && intval($rr_cur['branch_id'] ?? 1) !== $my_branch_id) { $error_message = 'لا يمكنك تعديل فاتورة تخص فرعاً آخر.'; }
+    else {
+        $rr_path = null; $rr_mime = '';
+        if (!empty($_FILES['pe_new_img']['name'])) {
+            [$rr_mime, $up_err] = pa_check_upload($_FILES['pe_new_img']);
+            if ($up_err) { $error_message = $up_err; }
+            else {
+                // الصورة الجديدة تُرفق بالفاتورة (لا تغيّر أي مبلغ أو كمية)
+                $rel = pa_attach($_FILES['pe_new_img']['tmp_name'], $rr_id, false);
+                if ($rel) { try { $pdo->prepare("UPDATE purchases SET invoice_image = ? WHERE id = ?")->execute([$rel, $rr_id]); } catch (\Exception $e) {} }
+                $rr_path = $_FILES['pe_new_img']['tmp_name'];
+            }
+        } else {
+            $rr_path = pa_invoice_path($rr_cur['invoice_image'] ?? '');
+            if (!$rr_path) $error_message = 'لا توجد صورة محفوظة لهذه الفاتورة، اختر صورة لقراءتها.';
+        }
+        if ($rr_path && !$error_message) {
+            $rd = pa_read_invoice($rr_path, $rr_mime);
+            if (!$rd['ok']) { $error_message = $rd['msg']; }
+            else {
+                $d = $rd['data']; $rows = [];
+                foreach ($d['items'] as $it) {
+                    $nm = trim((string)($it['name'] ?? '')); if ($nm === '') continue;
+                    $mst = $pdo->prepare("SELECT * FROM ai_inventory_memory WHERE raw_item_name = ? LIMIT 1"); $mst->execute([$nm]);
+                    $sg = pu_suggest($pdo, $nm, intval($rr_cur['branch_id'] ?? 1), $mst->fetch() ?: null);
+                    $q = (float)($it['qty'] ?? 1);
+                    $rows[] = ['item_name' => $nm, 'purchased_qty' => $q, 'purchase_unit' => $sg['purchase_unit'], 'item_type' => $sg['type'],
+                               'unit' => $sg['unit'], 'consumption_qty' => $q * $sg['factor'], 'price' => (float)($it['price'] ?? 0), '_src' => $sg['source'], '_label' => $sg['label']];
+                }
+                $pe_ai = ['supplier' => trim((string)($d['supplier'] ?? '')), 'date' => (string)($d['date'] ?? ''), 'total' => (float)($d['total'] ?? 0), 'items' => $rows];
+                $success_message = '🔄 تمت إعادة قراءة الفاتورة وتعبئة النموذج. راجع البنود ثم اضغط «حفظ التعديل وتصحيح المخزون» — لم يُحفظ شيء بعد.';
+            }
+        }
+    }
+}
+
+// 📷 عرض صورة الفاتورة المحفوظة (من المجلد الخاص)
+if (isset($_GET['img']) && isset($pdo)) {
+    $im_id = intval($_GET['img']);
+    $st = $pdo->prepare("SELECT branch_id, invoice_image FROM purchases WHERE id = ?"); $st->execute([$im_id]);
+    $im = $st->fetch(PDO::FETCH_ASSOC);
+    $im_path = $im ? pa_invoice_path($im['invoice_image'] ?? '') : null;
+    if (!$im_path || (!$PE_IS_EXEC && intval($im['branch_id'] ?? 1) !== $my_branch_id)) { http_response_code(404); exit('لا توجد صورة'); }
+    $fi = finfo_open(FILEINFO_MIME_TYPE); $mm = finfo_file($fi, $im_path); finfo_close($fi);
+    header('Content-Type: ' . $mm); header('Content-Length: ' . filesize($im_path)); header('Cache-Control: private, max-age=300'); header('X-Content-Type-Options: nosniff');
+    readfile($im_path); exit;
+}
+
 // 🧾 قائمة الفواتير المحفوظة + الفاتورة المفتوحة للتعديل
 $pe_list = []; $pe_edit = null; $pe_history = [];
 $pe_q = trim((string)($_GET['pq'] ?? ''));
@@ -388,7 +367,7 @@ if (isset($pdo)) {
         $w = []; $pr = [];
         if (!$PE_IS_EXEC) { $w[] = 'p.branch_id = ?'; $pr[] = $my_branch_id; }
         if ($pe_q !== '') { $w[] = '(p.supplier_name LIKE ? OR p.id = ?)'; $pr[] = '%' . $pe_q . '%'; $pr[] = intval($pe_q); }
-        $sql = "SELECT p.id, p.supplier_name, p.invoice_date, p.total_amount, p.payment_method, p.branch_id, p.edited_at,
+        $sql = "SELECT p.id, p.supplier_name, p.invoice_date, p.total_amount, p.payment_method, p.branch_id, p.edited_at, p.invoice_image,
                        (SELECT COALESCE(SUM(pp.amount_paid),0) FROM purchase_payments pp WHERE pp.purchase_id = p.id) AS paid,
                        (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) AS n_items
                 FROM purchases p" . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . " ORDER BY p.id DESC LIMIT 40";
@@ -478,6 +457,11 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
         table { width: 100%; border-collapse: collapse; text-align: right; font-size: 13px; min-width: 950px; }
         th { background-color: #F1ECE4; color: var(--text-dark); padding: 14px 12px; font-weight: 700; border-bottom: 2px solid var(--border-color); }
         td { padding: 12px; border-bottom: 1px solid #EDF2F7; vertical-align: middle; }
+        .pa-reread-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #F5F3FF; border: 1px dashed #A78BFA; border-radius: 10px; padding: 8px 10px; margin: 0 0 14px; font-size: 12px; font-weight: bold; color: #5B21B6; }
+        .pa-reread-btn { background: #7C3AED; color: #fff; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: bold; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 5px; }
+        .pa-new-img { background: #fff; color: #5B21B6; border: 1px solid #C4B5FD; }
+        .pa-img-link { color: #5B21B6; text-decoration: none; padding: 6px 4px; }
+        .pa-ai-banner { background: #EDE9FE; color: #5B21B6; border-radius: 8px; padding: 10px; font-size: 12px; font-weight: bold; margin-bottom: 12px; }
         .pu-hint { font-size: 10.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
         .pu-auto { color: #0F754C; font-weight: bold; }
         .pu-prev b { color: var(--text-dark); }
@@ -573,6 +557,13 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                 <h2 class="section-title" style="color:var(--success-green);"><i class="bi bi-cpu"></i> مراجعة مخرجات الذكاء الاصطناعي واعتماد السداد والمخزن</h2>
                 <form method="POST" action="purchases.php">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                    <input type="hidden" name="ai_img_token" value="<?php echo htmlspecialchars($ai_img_token); ?>">
+                    <?php if ($ai_img_token !== ''): ?>
+                    <div class="pa-reread-bar">
+                        <span>القراءة غير دقيقة؟</span>
+                        <button type="submit" name="reanalyze_invoice" formnovalidate class="pa-reread-btn" onclick="return confirm('إعادة قراءة نفس الصورة؟ ستُستبدل البنود الظاهرة بقراءة جديدة.')"><i class="bi bi-arrow-repeat"></i> إعادة قراءة الفاتورة</button>
+                    </div>
+                    <?php endif; ?>
                     <div class="form-grid">
                         <div class="form-group">
                             <label>اسم المورد (الفواتير)</label>
@@ -695,10 +686,31 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
             </div>
         <?php endif; ?>
 
-        <?php if ($pe_edit): $pe_paid = (float)$pe_edit['paid']; ?>
+        <?php if ($pe_edit): $pe_paid = (float)$pe_edit['paid'];
+            if ($pe_ai) { // تعبئة من إعادة القراءة (غير محفوظة)
+                if ($pe_ai['supplier'] !== '') $pe_edit['supplier_name'] = $pe_ai['supplier'];
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $pe_ai['date'])) $pe_edit['invoice_date'] = $pe_ai['date'];
+                if ($pe_ai['total'] > 0) $pe_edit['original_total'] = $pe_ai['total'];
+                if ($pe_ai['items']) $pe_edit['items'] = $pe_ai['items'];
+                $pe_edit['invoice_image'] = $pe_edit['invoice_image'] ?? '';
+            }
+            $pe_has_img = (bool)pa_invoice_path($pe_edit['invoice_image'] ?? ''); ?>
             <div class="section-card pe-edit-card" id="peForm">
                 <h2 class="section-title" style="color:var(--primary-orange, #D97706);"><i class="bi bi-pencil-square"></i> تعديل فاتورة المشتريات #<?php echo (int)$pe_edit['id']; ?></h2>
                 <p class="pe-note">عند الحفظ يُعكس أثر البنود القديمة على المخزون وتكلفة الأصناف، ثم تُطبَّق البنود الجديدة، ويُحفظ التعديل باسمك في سجل الفاتورة.</p>
+                <form method="POST" action="purchases.php#peForm" enctype="multipart/form-data" class="pa-reread-bar" onsubmit="return paRereadGo(this)">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                    <input type="hidden" name="pe_id" value="<?php echo (int)$pe_edit['id']; ?>">
+                    <input type="hidden" name="pe_reread" value="1">
+                    <?php if ($pe_has_img): ?>
+                        <a href="purchases.php?img=<?php echo (int)$pe_edit['id']; ?>" target="_blank" class="pa-img-link"><i class="bi bi-image"></i> صورة الفاتورة</a>
+                        <button type="submit" class="pa-reread-btn"><i class="bi bi-arrow-repeat"></i> إعادة قراءة الفاتورة</button>
+                    <?php endif; ?>
+                    <label class="pa-reread-btn pa-new-img"><i class="bi bi-camera"></i> <?php echo $pe_has_img ? 'قراءة صورة جديدة' : 'قراءة الفاتورة من صورة'; ?>
+                        <input type="file" name="pe_new_img" accept="image/*" style="display:none" onchange="if(this.files.length && paRereadGo(this.form)) this.form.submit()">
+                    </label>
+                </form>
+                <?php if ($pe_ai): ?><div class="pa-ai-banner">🔄 البنود أدناه من إعادة القراءة ولم تُحفظ بعد. راجعها ثم اضغط «حفظ التعديل وتصحيح المخزون»، أو «إلغاء» للرجوع.</div><?php endif; ?>
                 <form method="POST" action="purchases.php" onsubmit="return peConfirm(this)">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
                     <input type="hidden" name="pe_id" value="<?php echo (int)$pe_edit['id']; ?>">
@@ -740,7 +752,8 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                                     <td><select class="table-input" name="pe_items[<?php echo $i; ?>][purchase_unit]"><?php $opts = $pe_pu; if (!in_array($it['purchase_unit'], $opts, true)) $opts[] = $it['purchase_unit']; foreach ($opts as $o): ?><option <?php echo $o === $it['purchase_unit'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($o); ?></option><?php endforeach; ?></select></td>
                                     <td><select class="table-input" name="pe_items[<?php echo $i; ?>][item_type]"><option value="consumable" <?php echo $it['item_type'] !== 'reusable' ? 'selected' : ''; ?>>مواد مستهلكة</option><option value="reusable" <?php echo $it['item_type'] === 'reusable' ? 'selected' : ''; ?>>أصول تشغيلية</option></select></td>
                                     <td><select class="table-input" name="pe_items[<?php echo $i; ?>][unit]"><?php $opts = $pe_units; if (!in_array($it['unit'], $opts, true)) $opts[] = $it['unit']; foreach ($opts as $o): ?><option <?php echo $o === $it['unit'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($o); ?></option><?php endforeach; ?></select></td>
-                                    <td><input type="number" step="0.001" min="0.001" class="table-input" name="pe_items[<?php echo $i; ?>][factor]" value="<?php echo rtrim(rtrim(number_format($fac, 3, '.', ''), '0'), '.'); ?>" required></td>
+                                    <td><input type="number" step="0.001" min="0.001" class="table-input" name="pe_items[<?php echo $i; ?>][factor]" value="<?php echo rtrim(rtrim(number_format($fac, 3, '.', ''), '0'), '.'); ?>" required>
+                                        <?php if (($it['_src'] ?? '') === 'name'): ?><div class="pu-hint pu-auto">📏 <?php echo htmlspecialchars($it['_label']); ?></div><?php elseif (array_key_exists('_src', $it) && $it['_src'] === ''): ?><div class="pu-hint" style="color:#B45309;font-weight:bold;">✋ حدّد الوحدة والمعامل</div><?php endif; ?></td>
                                     <td><input type="number" step="0.001" min="0" class="table-input pe-price" name="pe_items[<?php echo $i; ?>][price]" value="<?php echo number_format((float)$it['price'], 3, '.', ''); ?>" oninput="peSum()" required></td>
                                     <td><button type="button" class="pe-del" title="حذف البند" onclick="peDel(this)">&times;</button></td>
                                 </tr>
@@ -780,7 +793,7 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                         <div class="pe-item-main">
                             <b>#<?php echo (int)$pl['id']; ?> · <?php echo htmlspecialchars($pl['supplier_name']); ?></b>
                             <small><?php echo htmlspecialchars($pl['invoice_date']); ?> · <?php echo (int)$pl['n_items']; ?> بند · <?php echo htmlspecialchars($pl['payment_method']); ?><?php if ($PE_IS_EXEC && count($pe_branch_names) > 1): ?> · 📍 <?php echo htmlspecialchars($pe_branch_names[$pl['branch_id']] ?? ''); ?><?php endif; ?>
-                            <?php if (!empty($pl['edited_at'])): ?> · <span class="pe-edited">معدّلة</span><?php endif; ?></small>
+                            <?php if (!empty($pl['edited_at'])): ?> · <span class="pe-edited">معدّلة</span><?php endif; ?><?php if (!empty($pl['invoice_image'])): ?> · <a href="purchases.php?img=<?php echo (int)$pl['id']; ?>" target="_blank" style="color:inherit;">📷 الصورة</a><?php endif; ?></small>
                         </div>
                         <div class="pe-item-amt"><?php echo number_format($orig, 3); ?></div>
                         <?php if ($PE_CAN || $PD_CAN): ?><div class="pe-btns">
@@ -809,6 +822,7 @@ function puPreview(el){ const tr=el.closest('tr'); if(!tr) return;
   if (Math.abs(f-1)<0.0005 && ((pu==='كيلو'&&u==='جرام')||(pu==='لتر'&&u==='ملي'))) { bad=true; txt+='<br>⚠️ الكيلو = 1000 جرام واللتر = 1000 ملي: اكتب المعامل 1000 أو غيّر وحدة الصرف'; }
   box.innerHTML=txt; box.classList.toggle('pu-bad', bad); }
 document.addEventListener('DOMContentLoaded', ()=>document.querySelectorAll('.pu-factor').forEach(puPreview));
+function paRereadGo(f){ return confirm('إعادة قراءة الفاتورة بالذكاء الاصطناعي؟ ستُعبّأ البنود في النموذج للمراجعة، ولن يُحفظ شيء حتى تضغط «حفظ التعديل».'); }
 function pdConfirm(f){ if (f.dataset.paid==='1') { alert('لا يمكن حذف هذه الفاتورة: سُجّلت عليها دفعات سداد. يمكنك تعديلها بدلاً من ذلك.'); return false; }
   return confirm('🗑️ حذف الفاتورة '+f.dataset.label+' ؟\n\nستُخصم كمياتها من المخزن وتُصحَّح تكلفة الأصناف، ولا يمكن التراجع.'); }
 function peSum(){ let t=0; document.querySelectorAll('#peRows .pe-price').forEach(i=>t+=parseFloat(i.value)||0); const e=document.getElementById('peSumVal'); if(e) e.textContent=t.toFixed(3); }
