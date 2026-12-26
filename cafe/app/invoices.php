@@ -32,31 +32,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['reprint_id
             $o = $st->fetch(PDO::FETCH_ASSOC);
             if (!$o) $_SESSION['iv_flash'] = ['err', 'الفاتورة غير موجودة.'];
             elseif (($o['void_status'] ?? '') !== '') $_SESSION['iv_flash'] = ['err', 'لا تُعاد طباعة فاتورة ملغاة أو سند إلغاء.'];
+            elseif (!(require_once __DIR__ . '/invoice_reprint_lib.php') || !invr_in_window($pdo, $o, $isExec)) $_SESSION['iv_flash'] = ['err', 'انتهت المدة المسموحة لإعادة طباعة هذه الفاتورة (' . invr_window_label(invr_window_hours($pdo)) . ')، ويحددها المدير التنفيذي من شاشة الكاشير ← إعادة طباعة فاتورة.'];
             else {
-                $its = json_decode((string)$o['order_details'], true) ?: [];
-                $gross = 0.0;
-                foreach ($its as $it) $gross += (float)($it['price'] ?? 0) * max(1, (int)($it['quantity'] ?? $it['qty'] ?? 1));
-                $einv = null;
-                if (!empty($o['einv_number'])) {
-                    if (!function_exists('einv_payload') && is_file(__DIR__ . '/einvoice_lib.php')) require_once __DIR__ . '/einvoice_lib.php';
-                    if (function_exists('einv_payload')) { $einv = einv_payload($o); if ($einv) { try { $einv['show_qr'] = (einv_settings($pdo)['show_qr'] ?? '1') !== '0'; } catch (Throwable $e) {} } }
-                }
-                $dir = rtrim(str_replace('\\', '/', dirname(strtok((string)($_SERVER['REQUEST_URI'] ?? '/'), '?'))), '/');
-                $invUrl = (((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '')) . $dir . '/' . invoice_rel_url((int)$o['id']);
-                $sd = (float)($o['staff_disc_amount'] ?? 0);
-                $payload = [
-                    'kind' => 'reprint', 'order' => (string)(int)$o['id'],
-                    'cname' => (string)$o['customer_name'], 'phone' => (string)$o['customer_phone'], 'info' => '---',
-                    'items' => $its, 'gross' => number_format($gross, 3, '.', ''),
-                    'wallet' => number_format((float)$o['wallet_deduction'], 3, '.', ''),
-                    'gift' => number_format((float)($o['gift_deduction'] ?? 0), 3, '.', ''),
-                    'net' => number_format((float)$o['total_amount'], 3, '.', ''),
-                    'pay' => (string)$o['payment_method'], 'einv' => $einv, 'inv_url' => $invUrl,
-                    'sdisc' => $sd > 0 ? ['amt' => $sd, 'pct' => (float)($o['staff_disc_pct'] ?? 0)] : null,
-                    'staff' => (string)($o['cashier_name'] ?? ''),
-                    'date' => date('Y-m-d H:i', strtotime((string)$o['created_at'])),
-                    'by' => (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''),
-                ];
+                $payload = invr_payload($pdo, $o, (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''));
                 $pdo->prepare('INSERT INTO print_queue (branch_id, payload, created_by) VALUES (?, ?, ?)')->execute([(int)$o['branch_id'], json_encode($payload, JSON_UNESCAPED_UNICODE), $uid]);
                 $_SESSION['iv_flash'] = ['ok', '🖨️ أُرسلت نسخة الفاتورة #' . (int)$o['id'] . ' لطابعة الكاشير، وتُطبع خلال ثوانٍ إذا كانت شاشة الكاشير مفتوحة على كمبيوتر الكاشير.'];
             }

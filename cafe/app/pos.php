@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/variant_mix_lib.php';
+require_once __DIR__ . '/page_perm_lib.php'; // صلاحيات خاصة (مثل إعادة طباعة الفاتورة)
 // pos.php
 // شاشة نقاط البيع الذكية (POS) - محصن أمنياً ومعمارياً (CSRF/XSS/BOLA/Race Condition Protected)
 
@@ -1064,6 +1065,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // 🧾 [إعادة طباعة فاتورة مدفوعة] للمدير التنفيذي ومدير الفرع ومن مُنح صلاحية «إعادة طباعة الفاتورة»
+    if (isset($_POST['action_reprint_list']) || isset($_POST['action_reprint_get']) || isset($_POST['action_reprint_window'])) {
+        if (ob_get_length()) ob_clean();
+        header('Content-Type: application/json; charset=utf-8');
+        if (!in_array($user_role, ['executive', 'branch_manager'], true) && !cafe_action_allowed('invoice_reprint')) { echo json_encode(['status' => 'error', 'message' => 'ليست لديك صلاحية إعادة طباعة الفواتير.']); exit; }
+        require_once __DIR__ . '/invoice_reprint_lib.php';
+        $rpExec = ($user_role === 'executive');
+        try {
+            if (isset($_POST['action_reprint_window'])) { // ⏱️ المدير التنفيذي فقط يحدد المدة المسموحة
+                if (!$rpExec) { echo json_encode(['status' => 'error', 'message' => 'تحديد المدة للمدير التنفيذي فقط.']); exit; }
+                $ok = invr_save_window($pdo, (int)($_POST['hours'] ?? -1));
+                echo json_encode(['status' => $ok ? 'success' : 'error', 'hours' => invr_window_hours($pdo)]); exit;
+            }
+            $rpH = $rpExec ? 0 : invr_window_hours($pdo);
+            $rpWin = $rpH > 0 ? ' AND created_at >= (NOW() - INTERVAL ' . (int)$rpH . ' HOUR)' : '';
+            if (isset($_POST['action_reprint_list'])) {
+                $q = ltrim(trim((string)($_POST['q'] ?? '')), '#');
+                if ($q !== '' && ctype_digit($q) && strlen($q) <= 9) {
+                    $st = $pdo->prepare("SELECT id, created_at, customer_name, customer_phone, total_amount, payment_method, einv_number FROM orders_payments WHERE branch_id = ? AND (void_status IS NULL OR void_status = '') AND (id = ? OR customer_phone LIKE ?)" . $rpWin . " ORDER BY id DESC LIMIT 30");
+                    $st->execute([$branch_id, (int)$q, '%' . $q . '%']);
+                } else {
+                    $st = $pdo->prepare("SELECT id, created_at, customer_name, customer_phone, total_amount, payment_method, einv_number FROM orders_payments WHERE branch_id = ? AND (void_status IS NULL OR void_status = '') AND created_at >= (NOW() - INTERVAL " . ($rpH > 0 ? min($rpH, 48) : 48) . " HOUR) ORDER BY id DESC LIMIT 30");
+                    $st->execute([$branch_id]);
+                }
+                $rows = array_map(fn($r) => ['id' => (int)$r['id'], 'time' => date('m-d H:i', strtotime((string)$r['created_at'])), 'cname' => (string)$r['customer_name'], 'phone' => (string)$r['customer_phone'],
+                    'total' => number_format((float)$r['total_amount'], 3, '.', ''), 'pay' => (string)$r['payment_method'], 'einv' => (string)($r['einv_number'] ?? '')], $st->fetchAll(PDO::FETCH_ASSOC));
+                echo json_encode(['status' => 'success', 'rows' => $rows, 'is_exec' => $rpExec, 'hours' => invr_window_hours($pdo), 'label' => invr_window_label(invr_window_hours($pdo))], JSON_UNESCAPED_UNICODE); exit;
+            }
+            $st = $pdo->prepare("SELECT * FROM orders_payments WHERE id = ? AND branch_id = ?");
+            $st->execute([(int)($_POST['id'] ?? 0), $branch_id]);
+            $o = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$o || (string)($o['void_status'] ?? '') !== '') { echo json_encode(['status' => 'error', 'message' => 'الفاتورة غير موجودة في هذا الفرع أو ملغاة.']); exit; }
+            if (!invr_in_window($pdo, $o, $rpExec)) { echo json_encode(['status' => 'error', 'message' => 'انتهت المدة المسموحة لإعادة طباعة هذه الفاتورة (' . invr_window_label(invr_window_hours($pdo)) . '). اطلب من المدير.']); exit; }
+            echo json_encode(['status' => 'success', 'payload' => invr_payload($pdo, $o, (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''))], JSON_UNESCAPED_UNICODE); exit;
+        } catch (\Throwable $e) {
+            error_log('pos reprint: ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'تعذر جلب الفاتورة.']); exit;
+        }
+    }
+
     // 🖨️ [طابور الطباعة] إضافة بونات من جهاز لا يطبع، وسحبها وتأكيدها من كمبيوتر الكاشير
     if (isset($_POST['action_print_queue_add']) || isset($_POST['action_print_queue_claim']) || isset($_POST['action_print_queue_done'])) {
         if (ob_get_length()) ob_clean();
@@ -1454,6 +1495,7 @@ if (isset($pdo)) {
         .btn-online-orders-trigger { background-color: var(--pos-blue); color: white; border: none; padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 10px rgba(29, 78, 216, 0.2); transition: all 0.3s; }
         .btn-online-orders-trigger.pulsing-alert { animation: sayyarPulseBlink 1.2s infinite alternate; background-color: var(--pos-red) !important; box-shadow: 0 0 15px rgba(184, 41, 41, 0.6) !important; }
 
+        .btn-reprint-head { background-color: #F1F5F9; color: #334155; border: 1px solid #CBD5E1; padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         .btn-quick-exp-head { background-color: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
         .btn-accounts-head { background-color: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-family: inherit; }
         .btn-accounts-head:hover { background-color: #D1FAE5; }
@@ -1603,6 +1645,22 @@ if (isset($pdo)) {
 <iframe id="sayyarKitchenSilentPrinterIframe" style="position:fixed; left:-9999px; top:-9999px; width:302px; height:500px; border:none; visibility:hidden;"></iframe>
 
 <!-- 💵 [مودال قيد مصروف سريع من الدرج] -->
+<div class="modal-custom-overlay" id="reprintInvoicesModal">
+    <div class="unified-modal-card" style="background:#FFF; max-height:calc(100dvh - 24px); overflow-y:auto;">
+        <button class="unified-modal-close" onclick="closeCustomModalView('reprintInvoicesModal')">&times;</button>
+        <h3 dir="rtl" style="text-align:right; color:#334155; font-size:16px; font-weight:bold; margin-bottom:12px; padding-right:64px; border-bottom:1px dashed #DDD; padding-bottom:8px;">
+            <i class="bi bi-printer-fill"></i> إعادة طباعة فاتورة مدفوعة
+        </h3>
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <input type="search" id="reprintSearchInput" inputmode="numeric" placeholder="رقم الفاتورة أو هاتف الزبون" style="flex:1; padding:9px; border:1px solid var(--pos-border); border-radius:8px; font-family:inherit;" onkeydown="if(event.key==='Enter'){event.preventDefault();loadReprintInvoices();}">
+            <button type="button" onclick="loadReprintInvoices()" style="background:#334155; color:#FFF; border:none; border-radius:8px; padding:0 14px; font-weight:700; cursor:pointer;"><i class="bi bi-search"></i></button>
+        </div>
+        <div id="reprintWindowZone" dir="rtl" style="text-align:right; font-size:12px; margin-bottom:8px; padding:8px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px;"></div>
+        <div style="font-size:11px; color:#666; margin-bottom:8px;">آخر فواتير هذا الفرع، أو ابحث برقم الفاتورة أو الهاتف. تُطبع نسخة مكتوب عليها «إعادة طباعة» على طابعة الكاشير فقط.</div>
+        <div id="reprintListZone" dir="rtl" style="font-size:12px; text-align:right;">جاري التحميل...</div>
+    </div>
+</div>
+
 <div class="modal-custom-overlay" id="quickExpenseModal">
     <div class="unified-modal-card" style="background:#FFF;">
         <button class="unified-modal-close" onclick="closeCustomModalView('quickExpenseModal')">&times;</button>
@@ -1648,6 +1706,12 @@ if (isset($pdo)) {
         <a href="accounts.php" class="btn-accounts-head" title="الدفاتر المالية والحسابات الفرعية">
             <i class="bi bi-journal-bookmark-fill"></i> الدفاتر المالية 📒
         </a>
+        <?php endif; ?>
+
+        <?php if (in_array($user_role, ['executive', 'branch_manager'], true) || cafe_action_allowed('invoice_reprint')): ?>
+        <button type="button" class="btn-reprint-head" onclick="openReprintInvoicesModal()">
+            <i class="bi bi-printer-fill"></i> إعادة طباعة فاتورة 🧾
+        </button>
         <?php endif; ?>
 
         <button type="button" class="btn-quick-exp-head" onclick="openCustomModalView('quickExpenseModal')">
@@ -2936,6 +3000,59 @@ function sayyarQueueTickets(p) {
     fd.append('csrf_token', globalCsrfToken); fd.append('action_print_queue_add', '1');
     fd.append('payload', JSON.stringify(Object.assign({ mode: HOLD_TICKET_MODE }, p)));
     return fetch('pos.php', { method: 'POST', body: fd }).then(r => r.json()).catch(() => null);
+}
+// 🧾 إعادة طباعة فاتورة مدفوعة: على طابعة هذا الجهاز إن كان مربوطاً، وإلا تُرسل لطابور كمبيوتر الكاشير
+function openReprintInvoicesModal() { openCustomModalView('reprintInvoicesModal'); const i = document.getElementById('reprintSearchInput'); if (i) i.value = ''; loadReprintInvoices(); }
+function loadReprintInvoices() {
+    const zone = document.getElementById('reprintListZone'); zone.textContent = 'جاري التحميل...';
+    const fd = new FormData(); fd.append('csrf_token', globalCsrfToken); fd.append('action_reprint_list', '1'); fd.append('q', (document.getElementById('reprintSearchInput') || {}).value || '');
+    fetch('pos.php', { method: 'POST', body: fd }).then(r => r.json()).then(d => {
+        if (!d || d.status !== 'success') { zone.textContent = (d && d.message) || 'تعذر التحميل.'; return; }
+        renderReprintWindow(d);
+        if (!d.rows.length) { zone.textContent = 'لا توجد فواتير مدفوعة مطابقة في هذا الفرع ضمن المدة المسموحة.'; return; }
+        zone.innerHTML = d.rows.map(r => `<div style="display:flex; align-items:center; gap:8px; padding:8px; border:1px solid #E5E7EB; border-radius:8px; margin-bottom:6px;">
+            <div style="flex:1; min-width:0;"><b>#${r.id}</b>${r.einv ? ' <small style="color:#666">(' + escapeHtml(r.einv) + ')</small>' : ''} · <span dir="ltr">${escapeHtml(r.time)}</span><br>
+            <small style="color:#555">${escapeHtml(r.cname || '')}${r.phone ? ' · <span dir="ltr">' + escapeHtml(r.phone) + '</span>' : ''} · ${escapeHtml((PAYMENT_METHOD_LABELS || {})[r.pay] || r.pay || '')}</small></div>
+            <b style="white-space:nowrap">${escapeHtml(r.total)}</b>
+            <button type="button" onclick="reprintPaidInvoice(${parseInt(r.id)}, this)" style="background:#334155; color:#FFF; border:none; border-radius:8px; padding:7px 10px; font-weight:700; cursor:pointer; white-space:nowrap;"><i class="bi bi-printer"></i> طباعة</button></div>`).join('');
+    }).catch(() => { zone.textContent = 'تعذر الاتصال.'; });
+}
+const REPRINT_WINDOW_CHOICES = <?php require_once __DIR__ . '/invoice_reprint_lib.php'; echo json_encode(array_map(null, array_keys(INVR_WINDOW_CHOICES), array_values(INVR_WINDOW_CHOICES)), JSON_UNESCAPED_UNICODE); ?>;
+function renderReprintWindow(d) {
+    const z = document.getElementById('reprintWindowZone'); if (!z) return;
+    if (d.is_exec) {
+        z.innerHTML = '<i class="bi bi-stopwatch"></i> <b>المدة المسموحة لإعادة الطباعة</b> (للموظفين ومدراء الفروع): <select id="reprintWindowSelect" onchange="saveReprintWindow(this.value)" style="padding:5px; border-radius:6px; border:1px solid #CBD5E1; font-family:inherit; font-weight:700;">'
+            + REPRINT_WINDOW_CHOICES.map(c => '<option value="' + c[0] + '"' + (+c[0] === +d.hours ? ' selected' : '') + '>' + escapeHtml(c[1]) + '</option>').join('') + '</select>'
+            + '<br><small style="color:#666">أنت (المدير التنفيذي) تعيد طباعة أي فاتورة بلا حد.</small>';
+    } else {
+        z.innerHTML = '<i class="bi bi-stopwatch"></i> يمكن إعادة طباعة الفواتير خلال: <b>' + escapeHtml(d.label || '') + '</b> من وقت الدفع (يحددها المدير التنفيذي).';
+    }
+}
+function saveReprintWindow(h) {
+    const fd = new FormData(); fd.append('csrf_token', globalCsrfToken); fd.append('action_reprint_window', '1'); fd.append('hours', h);
+    fetch('pos.php', { method: 'POST', body: fd }).then(r => r.json()).then(d => {
+        if (!d || d.status !== 'success') fireSayyarCustomAlert('⚠️ تعذر حفظ المدة.', 'error');
+    }).catch(() => fireSayyarCustomAlert('⚠️ تعذر الاتصال.', 'error'));
+}
+function reprintPaidInvoice(id, btn) {
+    if (btn) btn.disabled = true;
+    const st0 = getLocalPrinterSettings();
+    // طباعة المتصفح: تُفتح النافذة فوراً مع الضغطة حتى لا يحجبها المتصفح، ثم تُحمّل فيها الفاتورة
+    const popup = (!SAYYAR_IS_MOBILE && st0 && st0.method === 'browser') ? window.open('', '_blank') : null;
+    const fd = new FormData(); fd.append('csrf_token', globalCsrfToken); fd.append('action_reprint_get', '1'); fd.append('id', id);
+    fetch('pos.php', { method: 'POST', body: fd }).then(r => r.json()).then(async d => {
+        if (!d || d.status !== 'success') { if (popup) popup.close(); fireSayyarCustomAlert((d && d.message) || '⚠️ تعذر جلب الفاتورة.', 'error'); return; }
+        const st = st0;
+        if (st && (st.method === 'local_bridge' || st.method === 'rawbt')) {
+            try { await SayyarPrint.printJobs(buildHoldJobs(d.payload)); fireSayyarCustomAlert('🖨️ طُبعت نسخة الفاتورة #' + id + '.', 'success'); }
+            catch (e) { notifyPrintFailure(e); }
+        } else if (!SAYYAR_IS_MOBILE && st && st.method === 'browser') {
+            if (popup) popup.location.href = d.payload.inv_url; else window.open(d.payload.inv_url, '_blank'); // طباعة المتصفح: تُفتح الفاتورة لطباعتها
+        } else {
+            const r = await sayyarQueueTickets(d.payload);
+            fireSayyarCustomAlert(r && r.status === 'success' ? '🖨️ أُرسلت نسخة الفاتورة #' + id + ' لطابعة الكاشير.' : '⚠️ تعذر إرسال الفاتورة للطباعة.', r && r.status === 'success' ? 'success' : 'error');
+        }
+    }).catch(() => { if (popup) popup.close(); fireSayyarCustomAlert('⚠️ تعذر الاتصال.', 'error'); }).finally(() => { if (btn) btn.disabled = false; });
 }
 // 🖨️ كمبيوتر الكاشير المربوط ببرنامج الطباعة يسحب بونات الأجهزة الأخرى (الجوال) ويطبعها كل 5 ثوانٍ
 let sayyarQueueBusy = false;
