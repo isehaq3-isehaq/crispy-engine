@@ -666,7 +666,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'quantity' => $qty,
                         'vessel_inventory_id' => $vId,
                         'vessel_name' => $vName,
-                        'selected_addons_with_qty' => $cleanAddons
+                        'selected_addons_with_qty' => $cleanAddons,
+                        'product_id' => (int)($dbProd['id'] ?? 0),
+                        'prep_station' => (($dbProd['prep_station'] ?? 'kitchen') === 'waiter' ? 'waiter' : 'kitchen') // 🎯 توجيه البون (مطبخ/نادل)
                     ];
                 }
             }
@@ -870,7 +872,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'quantity' => $qty,
                             'vessel_inventory_id' => $vId,
                             'vessel_name' => $vName,
-                            'selected_addons_with_qty' => $cleanAddons
+                            'selected_addons_with_qty' => $cleanAddons,
+                            'product_id' => (int)($dbProd['id'] ?? 0),
+                            'prep_station' => (($dbProd['prep_station'] ?? 'kitchen') === 'waiter' ? 'waiter' : 'kitchen') // 🎯 توجيه البون (مطبخ/نادل)
                         ];
                     }
                 }

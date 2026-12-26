@@ -1383,7 +1383,8 @@ if (isset($pdo)) {
 
         // 🎯 موقع إعداد كل منتج (مطبخ/نادل) لكل المنتجات حتى المخفية عن الكاشير — لتوجيه بونات طلبات الطاولة والأونلاين
         $prep_station_map = [];
-        try { foreach ($pdo->query("SELECT id, prep_station FROM system_products") as $pr) $prep_station_map[(int)$pr['id']] = ($pr['prep_station'] === 'waiter' ? 'waiter' : 'kitchen'); } catch (\Exception $e) { error_log('prep map: ' . $e->getMessage()); }
+        $prep_station_names = [];
+        try { foreach ($pdo->query("SELECT id, name_ar, prep_station FROM system_products") as $pr) { $stv = ($pr['prep_station'] === 'waiter' ? 'waiter' : 'kitchen'); $prep_station_map[(int)$pr['id']] = $stv; $prep_station_names[trim((string)$pr['name_ar'])] = $stv; } } catch (\Exception $e) { error_log('prep map: ' . $e->getMessage()); }
         $stmtProd = $pdo->prepare("SELECT * FROM system_products WHERE (branch_id = ? OR branch_id = 0) AND show_cashier = 1 ORDER BY name_ar ASC");
         $stmtProd->execute([$branch_id]);
         $products_list = $stmtProd->fetchAll(PDO::FETCH_ASSOC);
@@ -2812,9 +2813,12 @@ function acceptOnlineOrderAsReady(o, cartItemsArr, info, restoreBtn) {
 const POS_STAFF_NAME = <?php echo json_encode($pos_staff_name, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>; // 👤 الموظف الحالي (يُطبع على بونات المطبخ والنادل)
 // 🎯 موقع إعداد الصنف من بطاقة المنتج نفسها (طلبات الطاولة والأونلاين لا تحمل موقع الإعداد)، وإلا ما في الصنف، وإلا المطبخ
 const SAYYAR_PREP_MAP = <?php echo json_encode((object)($prep_station_map ?? []), JSON_HEX_TAG); ?>;
+const SAYYAR_PREP_NAMES = <?php echo json_encode((object)($prep_station_names ?? []), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>; // للطلبات القديمة بلا رقم منتج: الاسم قبل « — الصنف»
 function sayyarStation(i) {
     const pid = i ? parseInt(i.product_id || 0) : 0;
     if (pid > 0 && SAYYAR_PREP_MAP[pid]) return SAYYAR_PREP_MAP[pid];
+    const nm = String((i && i.product_name) || '').split(' — ')[0].trim();
+    if (pid <= 0 && nm && SAYYAR_PREP_NAMES[nm]) return SAYYAR_PREP_NAMES[nm];
     return (i && i.prep_station === 'waiter') ? 'waiter' : 'kitchen';
 }
 let SAYYAR_TICKET_STAFF = null; // عند طباعة بونات جهاز آخر (طابور الطباعة) نستخدم اسم موظف ذلك الجهاز
