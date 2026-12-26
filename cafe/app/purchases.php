@@ -25,6 +25,7 @@ if (file_exists('db.php')) {
 }
 include_once __DIR__ . '/inventory_lib.php';
 include_once __DIR__ . '/purchase_edit_lib.php';
+include_once __DIR__ . '/purchase_unit_lib.php';
 $PE_CAN = cafe_action_allowed('purchases_edit');
 $PE_IS_EXEC = (($_SESSION['role'] ?? '') === 'executive');
 
@@ -162,7 +163,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['analyze_invoice'])) {
               \"items\": [
                  { \"name\": \"اسم المنتج المستخرج الفعلي\", \"qty\": \"الكمية كرقّم\", \"price\": \"السعر الإجمالي للمنتج\" }
               ]
-            }";
+            }
+            مهم: اكتب اسم المنتج كاملاً كما هو مطبوع في الفاتورة، بما فيه الوزن أو الحجم أو عدد العبوات (مثل 500 جرام، 1 كيلو، 2*425 جرام، 17 لتر، 300 مل) ولا تحذفه.";
 
             $payload = [
                 "contents" => [
@@ -459,6 +461,10 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
         table { width: 100%; border-collapse: collapse; text-align: right; font-size: 13px; min-width: 950px; }
         th { background-color: #F1ECE4; color: var(--text-dark); padding: 14px 12px; font-weight: 700; border-bottom: 2px solid var(--border-color); }
         td { padding: 12px; border-bottom: 1px solid #EDF2F7; vertical-align: middle; }
+        .pu-hint { font-size: 10.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.5; }
+        .pu-auto { color: #0F754C; font-weight: bold; }
+        .pu-prev b { color: var(--text-dark); }
+        .pu-bad { color: #B82929; font-weight: bold; }
         .pe-note { font-size: 12px; color: var(--text-muted); margin: -6px 0 12px; }
         .pe-paid { font-size: 12px; font-weight: bold; color: #92400E; background: #FEF3C7; border-radius: 8px; padding: 10px; }
         .pe-table td { padding: 6px 4px; } .pe-table th { white-space: nowrap; }
@@ -602,28 +608,25 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                                     $raw_name = trim($item['name'] ?? '');
                                     if ($raw_name === '') { continue; }
 
-                                    $saved_purchase_unit = 'قطعة'; $saved_unit = 'جرام'; $saved_factor = 1.000; $saved_type = 'consumable';
+                                    $mem = null;
                                     if (isset($pdo)) {
                                         $stmtCheck = $pdo->prepare("SELECT * FROM ai_inventory_memory WHERE raw_item_name = ? LIMIT 1");
                                         $stmtCheck->execute([$raw_name]);
-                                        $mem = $stmtCheck->fetch();
-                                        if ($mem) {
-                                            $saved_purchase_unit = $mem['mapped_purchase_unit'] ?? 'قطعة';
-                                            $saved_unit          = $mem['mapped_unit'];
-                                            $saved_factor        = $mem['conversion_factor'];
-                                            $saved_type          = $mem['mapped_type'];
-                                        }
+                                        $mem = $stmtCheck->fetch() ?: null;
                                     }
+                                    // 📏 الاقتراح: ذاكرة المدير لهذا الصنف، وإلا الحجم المكتوب في اسم الصنف (500 جرام، 1 كيلو، 2*425 جرام، 17 لتر...)
+                                    $sug = pu_suggest($pdo ?? null, $raw_name, $receive_branch_id, $mem);
+                                    $saved_purchase_unit = $sug['purchase_unit']; $saved_unit = $sug['unit']; $saved_factor = rtrim(rtrim(number_format($sug['factor'], 3, '.', ''), '0'), '.'); $saved_type = $sug['type'];
                                 ?>
                                     <tr>
                                         <td>
                                             <input type="text" name="items[<?php echo $index; ?>][raw_name]" class="table-input" value="<?php echo htmlspecialchars($raw_name); ?>" readonly style="background:#F9F9F9; font-weight:bold; color:var(--text-dark);">
                                         </td>
                                         <td>
-                                            <input type="number" step="0.001" name="items[<?php echo $index; ?>][qty]" class="table-input" value="<?php echo htmlspecialchars($item['qty'] ?? '1'); ?>" required>
+                                            <input type="number" step="0.001" name="items[<?php echo $index; ?>][qty]" class="table-input" value="<?php echo htmlspecialchars($item['qty'] ?? '1'); ?>" required oninput="puPreview(this)">
                                         </td>
                                         <td>
-                                            <select name="purchase_unit[<?php echo $index; ?>]" class="table-input">
+                                            <select name="purchase_unit[<?php echo $index; ?>]" class="table-input" onchange="puPreview(this)">
                                                 <option value="قطعة" <?php echo $saved_purchase_unit === 'قطعة' ? 'selected' : ''; ?>>قطعة</option>
                                                 <option value="علبة" <?php echo $saved_purchase_unit === 'علبة' ? 'selected' : ''; ?>>علبة</option>
                                                 <option value="كيس" <?php echo $saved_purchase_unit === 'كيس' ? 'selected' : ''; ?>>كيس</option>
@@ -640,7 +643,7 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                                             </select>
                                         </td>
                                         <td>
-                                            <select name="unit[<?php echo $index; ?>]" class="table-input">
+                                            <select name="unit[<?php echo $index; ?>]" class="table-input" onchange="puPreview(this)">
                                                 <option value="جرام" <?php echo $saved_unit === 'جرام' ? 'selected' : ''; ?>>جرام</option>
                                                 <option value="حبة" <?php echo $saved_unit === 'حبة' ? 'selected' : ''; ?>>حبة</option>
                                                 <option value="ملي" <?php echo $saved_unit === 'ملي' ? 'selected' : ''; ?>>ملي</option>
@@ -649,7 +652,9 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                                             </select>
                                         </td>
                                         <td>
-                                            <input type="number" step="0.001" min="0.001" name="factor[<?php echo $index; ?>]" class="table-input" value="<?php echo htmlspecialchars($saved_factor); ?>" placeholder="مثال: 12×250=3000" required>
+                                            <input type="number" step="0.001" min="0.001" name="factor[<?php echo $index; ?>]" class="table-input pu-factor" value="<?php echo htmlspecialchars($saved_factor); ?>" placeholder="مثال: 12×250=3000" required oninput="puPreview(this)">
+                                            <?php if ($sug['source'] === 'name'): ?><div class="pu-hint pu-auto">📏 من اسم الصنف: <?php echo htmlspecialchars($sug['label']); ?></div><?php elseif ($sug['source'] === 'memory'): ?><div class="pu-hint">🧠 من اختيارك السابق</div><?php else: ?><div class="pu-hint" style="color:#B45309; font-weight:bold;">✋ لم يُذكر الحجم في الاسم: حدّد الوحدة والمعامل</div><?php endif; ?>
+                                            <div class="pu-hint pu-prev"></div>
                                         </td>
                                         <td>
                                             <input type="number" step="0.001" name="items[<?php echo $index; ?>][price]" class="table-input" value="<?php echo number_format(floatval($item['price'] ?? 0), 3, '.', ''); ?>" required>
@@ -768,6 +773,15 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
 </div>
 
 <script>
+// 📏 معاينة ما سيدخل المخزن لكل بند + تنبيه عند معامل 1 مع وحدتين مختلفتين (كيلو ← جرام)
+function puPreview(el){ const tr=el.closest('tr'); if(!tr) return;
+  const q=parseFloat((tr.querySelector('[name$="[qty]"]')||{}).value)||0, f=parseFloat((tr.querySelector('.pu-factor')||{}).value)||0;
+  const pu=(tr.querySelector('[name^="purchase_unit"]')||{}).value||'', u=(tr.querySelector('[name^="unit["]')||{}).value||'';
+  const box=tr.querySelector('.pu-prev'); if(!box) return;
+  const n=Math.round(q*f*1000)/1000; let txt='يدخل المخزن: <b>'+n.toLocaleString('en-US')+' '+u+'</b>'; let bad=false;
+  if (Math.abs(f-1)<0.0005 && ((pu==='كيلو'&&u==='جرام')||(pu==='لتر'&&u==='ملي'))) { bad=true; txt+='<br>⚠️ الكيلو = 1000 جرام واللتر = 1000 ملي: اكتب المعامل 1000 أو غيّر وحدة الصرف'; }
+  box.innerHTML=txt; box.classList.toggle('pu-bad', bad); }
+document.addEventListener('DOMContentLoaded', ()=>document.querySelectorAll('.pu-factor').forEach(puPreview));
 function peSum(){ let t=0; document.querySelectorAll('#peRows .pe-price').forEach(i=>t+=parseFloat(i.value)||0); const e=document.getElementById('peSumVal'); if(e) e.textContent=t.toFixed(3); }
 function peDel(b){ const rows=document.querySelectorAll('#peRows tr'); if(rows.length<=1){ alert('لا بد من بند واحد على الأقل.'); return; } b.closest('tr').remove(); peSum(); }
 let peIdx = 1000;
