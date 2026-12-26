@@ -37,25 +37,33 @@ function invr_payload(PDO $pdo, array $o, string $byName): array
     ];
 }
 
-/** المدة المسموحة لإعادة الطباعة بالساعات (0 = بلا حد) — يحددها المدير التنفيذي، وتُطبّق على غيره */
-const INVR_WINDOW_CHOICES = [1 => 'ساعة واحدة', 3 => '3 ساعات', 6 => '6 ساعات', 12 => '12 ساعة', 24 => 'يوم واحد', 48 => 'يومان', 72 => '3 أيام', 168 => 'أسبوع', 720 => '30 يوماً', 0 => 'بلا حد'];
-function invr_window_hours(PDO $pdo): int
+/**
+ * حد إعادة الطباعة للكاشير: آخر N فاتورة مدفوعة في الفرع (يحدده المدير التنفيذي، الافتراضي 10).
+ * المدير التنفيذي ومدير الفرع يعيدون طباعة أي فاتورة بلا حد.
+ */
+const INVR_COUNT_CHOICES = [1, 3, 5, 10, 15, 20, 30, 50, 100];
+function invr_count_limit(PDO $pdo): int
 {
-    try { $v = $pdo->query("SELECT setting_value FROM system_settings WHERE setting_key = 'reprint_window_hours'")->fetchColumn(); } catch (Throwable $e) { $v = false; }
-    if ($v === false || $v === null || !isset(INVR_WINDOW_CHOICES[(int)$v])) return 24;
-    return (int)$v;
+    try { $v = $pdo->query("SELECT setting_value FROM system_settings WHERE setting_key = 'reprint_last_count'")->fetchColumn(); } catch (Throwable $e) { $v = false; }
+    return ($v !== false && in_array((int)$v, INVR_COUNT_CHOICES, true)) ? (int)$v : 10;
 }
-function invr_save_window(PDO $pdo, int $h): bool
+function invr_save_count(PDO $pdo, int $n): bool
 {
-    if (!isset(INVR_WINDOW_CHOICES[$h])) return false;
-    $u = $pdo->prepare("UPDATE system_settings SET setting_value = ? WHERE setting_key = 'reprint_window_hours'"); $u->execute([(string)$h]);
-    if (!$u->rowCount() && invr_window_hours($pdo) !== $h) $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES ('reprint_window_hours', ?)")->execute([(string)$h]);
+    if (!in_array($n, INVR_COUNT_CHOICES, true)) return false;
+    $u = $pdo->prepare("UPDATE system_settings SET setting_value = ? WHERE setting_key = 'reprint_last_count'"); $u->execute([(string)$n]);
+    if (!$u->rowCount() && invr_count_limit($pdo) !== $n) $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES ('reprint_last_count', ?)")->execute([(string)$n]);
     return true;
 }
-/** هل الفاتورة داخل المدة المسموحة لهذا المستخدم؟ (المدير التنفيذي بلا حد) */
-function invr_in_window(PDO $pdo, array $o, bool $isExec): bool
+/** أصغر رقم فاتورة مسموح للكاشير في الفرع (ضمن آخر N فاتورة مدفوعة غير ملغاة) */
+function invr_min_id(PDO $pdo, int $branch): int
 {
-    $h = $isExec ? 0 : invr_window_hours($pdo);
-    return $h === 0 || strtotime((string)$o['created_at']) >= time() - $h * 3600;
+    $n = invr_count_limit($pdo);
+    $st = $pdo->prepare("SELECT id FROM orders_payments WHERE branch_id = ? AND (void_status IS NULL OR void_status = '') ORDER BY id DESC LIMIT 1 OFFSET " . ($n - 1));
+    $st->execute([$branch]);
+    return (int)($st->fetchColumn() ?: 0);
 }
-function invr_window_label(int $h): string { return INVR_WINDOW_CHOICES[$h] ?? ($h . ' ساعة'); }
+/** هل يسمح لهذا المستخدم بإعادة طباعة الفاتورة؟ (المدراء بلا حد) */
+function invr_allowed(PDO $pdo, array $o, bool $isMgr): bool
+{
+    return $isMgr || (int)$o['id'] >= invr_min_id($pdo, (int)$o['branch_id']);
+}

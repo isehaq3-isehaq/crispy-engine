@@ -32,7 +32,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['reprint_id
             $o = $st->fetch(PDO::FETCH_ASSOC);
             if (!$o) $_SESSION['iv_flash'] = ['err', 'الفاتورة غير موجودة.'];
             elseif (($o['void_status'] ?? '') !== '') $_SESSION['iv_flash'] = ['err', 'لا تُعاد طباعة فاتورة ملغاة أو سند إلغاء.'];
-            elseif (!(require_once __DIR__ . '/invoice_reprint_lib.php') || !invr_in_window($pdo, $o, $isExec)) $_SESSION['iv_flash'] = ['err', 'انتهت المدة المسموحة لإعادة طباعة هذه الفاتورة (' . invr_window_label(invr_window_hours($pdo)) . ')، ويحددها المدير التنفيذي من شاشة الكاشير ← إعادة طباعة فاتورة.'];
+            elseif (!(require_once __DIR__ . '/invoice_reprint_lib.php') || !invr_allowed($pdo, $o, in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true))) $_SESSION['iv_flash'] = ['err', 'يمكنك إعادة طباعة آخر ' . invr_count_limit($pdo) . ' فواتير فقط في الفرع. الفواتير الأقدم يعيد طباعتها مدير الفرع أو المدير التنفيذي.'];
             else {
                 $payload = invr_payload($pdo, $o, (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''));
                 $pdo->prepare('INSERT INTO print_queue (branch_id, payload, created_by) VALUES (?, ?, ?)')->execute([(int)$o['branch_id'], json_encode($payload, JSON_UNESCAPED_UNICODE), $uid]);
