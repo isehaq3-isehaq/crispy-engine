@@ -171,13 +171,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $permsIn = array_values(array_filter((array)($_POST['perms'] ?? []), 'is_string'));
             if ($user_role !== 'executive') {
                 // 🔐 صلاحيات الصفحات يمنحها المدير التنفيذي فقط: نحافظ على ما هو محفوظ ونتجاهل المُرسل
-                $permsIn = array_values(array_filter($permsIn, fn($x) => strncmp($x, 'page:', 5) !== 0));
+                $permsIn = array_values(array_filter($permsIn, fn($x) => strncmp($x, 'page:', 5) !== 0 && strncmp($x, 'act:', 4) !== 0));
                 try {
                     $stOld = $pdo->prepare("SELECT permissions FROM job_titles WHERE title = ?"); $stOld->execute([trim($_POST['job_title'] ?? '')]);
-                    foreach ((array)json_decode((string)$stOld->fetchColumn(), true) as $x) if (is_string($x) && strncmp($x, 'page:', 5) === 0) $permsIn[] = $x;
+                    foreach ((array)json_decode((string)$stOld->fetchColumn(), true) as $x) if (is_string($x) && (strncmp($x, 'page:', 5) === 0 || strncmp($x, 'act:', 4) === 0)) $permsIn[] = $x;
                 } catch (\Exception $e) {}
             } else {
-                $permsIn = array_values(array_filter($permsIn, fn($x) => strncmp($x, 'page:', 5) !== 0 || isset(CAFE_PAGE_PERMS[substr($x, 5)])));
+                $permsIn = array_values(array_filter($permsIn, fn($x) => (strncmp($x, 'page:', 5) !== 0 || isset(CAFE_PAGE_PERMS[substr($x, 5)])) && (strncmp($x, 'act:', 4) !== 0 || isset(CAFE_ACTION_PERMS[substr($x, 4)]))));
             }
             $permissions = json_encode(array_values(array_unique($permsIn)), JSON_UNESCAPED_UNICODE);
 
@@ -588,6 +588,15 @@ if (isset($pdo)) {
                         <?php endforeach; ?>
                     </div>
                 <?php endforeach; ?>
+                    <div style="font-size:12px; font-weight:800; color:var(--primary-red); margin:6px 0;">▸ صلاحيات تعديل خاصة</div>
+                    <div class="permissions-grid">
+                        <?php foreach (CAFE_ACTION_PERMS as $ak => $av): ?>
+                        <label class="perm-item">
+                            <input type="checkbox" name="perms[]" class="job-perm-checkbox-item" value="act:<?php echo $ak; ?>">
+                            <span><i class="bi bi-pencil-square"></i> <?php echo htmlspecialchars($av[0]); ?></span>
+                        </label>
+                        <?php endforeach; ?>
+                    </div>
                 <?php endif; ?>
 
                 <button type="submit" name="add_job_title" id="jobSubmitFormBtn" class="btn-submit">
@@ -616,7 +625,7 @@ if (isset($pdo)) {
                                         if(!empty($perms_arr)) {
                                             $perm_labels_ar = ['view_orders' => 'رؤية الطلبات', 'create_orders' => 'المبيعات والـ POS', 'manage_kitchen' => 'المطبخ والوردية', 'manage_drinks' => 'طاولة المشروبات', 'view_reports' => 'التقارير المالية'];
                                             foreach($perms_arr as $p) {
-                                                $lbl = $perm_labels_ar[$p] ?? ((strncmp((string)$p, 'page:', 5) === 0 && isset(CAFE_PAGE_PERMS[substr($p, 5)])) ? '📄 ' . CAFE_PAGE_PERMS[substr($p, 5)][0] : $p);
+                                                $lbl = $perm_labels_ar[$p] ?? ((strncmp((string)$p, 'page:', 5) === 0 && isset(CAFE_PAGE_PERMS[substr($p, 5)])) ? '📄 ' . CAFE_PAGE_PERMS[substr($p, 5)][0] : ((strncmp((string)$p, 'act:', 4) === 0 && isset(CAFE_ACTION_PERMS[substr($p, 4)])) ? '✏️ ' . CAFE_ACTION_PERMS[substr($p, 4)][0] : $p));
                                                 echo '<span class="badge-perm">' . htmlspecialchars($lbl) . '</span>';
                                             }
                                         } else {

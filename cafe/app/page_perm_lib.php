@@ -24,6 +24,11 @@ const CAFE_PAGE_PERMS = [
     'staff_schedule'            => ['تنسيق دوام الموظفين', 'staff_schedule.php', 'bi-calendar3', 'تشغيل'],
 ];
 
+// إجراءات خاصة داخل الصفحات (تُحفظ في المسمى بالمفتاح "act:..."). منح الإجراء يفتح صفحته تلقائياً.
+const CAFE_ACTION_PERMS = [
+    'purchases_edit' => ['تعديل فواتير المشتريات المحفوظة', 'purchases'],
+];
+
 // الأدوار التي تملك كل صفحة أصلاً (لإخفاء الرابط المكرر في القائمة الجانبية)
 const CAFE_PAGE_NATIVE_ROLES = [
     'accounts' => ['branch_manager'], 'expenses' => ['branch_manager'], 'financial_closing' => ['branch_manager'],
@@ -33,7 +38,7 @@ const CAFE_PAGE_NATIVE_ROLES = [
     'staff_schedule' => ['branch_manager'],
 ];
 
-function cafe_user_page_perms(): array {
+function cafe_user_raw_perms(): array {
     static $cache = null;
     if ($cache !== null) return $cache;
     $cache = [];
@@ -50,13 +55,28 @@ function cafe_user_page_perms(): array {
         $st = $db->prepare("SELECT j.permissions FROM users u JOIN job_titles j ON j.title = u.job_title WHERE u.id = ? AND (u.active = 1 OR u.active IS NULL) LIMIT 1");
         $st->execute([$uid]);
         $perms = json_decode((string)$st->fetchColumn(), true);
-        if (is_array($perms)) {
-            foreach ($perms as $p) {
-                if (is_string($p) && strncmp($p, 'page:', 5) === 0 && isset(CAFE_PAGE_PERMS[substr($p, 5)])) $cache[] = substr($p, 5);
-            }
-        }
+        if (is_array($perms)) $cache = array_values(array_filter($perms, 'is_string'));
     } catch (\Throwable $e) { $cache = []; }
     return $cache;
+}
+
+function cafe_user_action_perms(): array {
+    $out = [];
+    foreach (cafe_user_raw_perms() as $p) if (strncmp($p, 'act:', 4) === 0 && isset(CAFE_ACTION_PERMS[substr($p, 4)])) $out[] = substr($p, 4);
+    return $out;
+}
+
+function cafe_user_page_perms(): array {
+    $out = [];
+    foreach (cafe_user_raw_perms() as $p) if (strncmp($p, 'page:', 5) === 0 && isset(CAFE_PAGE_PERMS[substr($p, 5)])) $out[] = substr($p, 5);
+    foreach (cafe_user_action_perms() as $a) $out[] = CAFE_ACTION_PERMS[$a][1];
+    return array_values(array_unique($out));
+}
+
+function cafe_action_allowed(string $key): bool {
+    if (empty($_SESSION['user_id'])) return false;
+    if (($_SESSION['role'] ?? '') === 'executive') return true;
+    return in_array($key, cafe_user_action_perms(), true);
 }
 
 function cafe_page_allowed(string $key): bool {

@@ -24,6 +24,9 @@ if (file_exists('db.php')) {
     include_once 'db.php';
 }
 include_once __DIR__ . '/inventory_lib.php';
+include_once __DIR__ . '/purchase_edit_lib.php';
+$PE_CAN = cafe_action_allowed('purchases_edit');
+$PE_IS_EXEC = (($_SESSION['role'] ?? '') === 'executive');
 
 // 🏬 فرع الاستلام: نفس الفرع المختار في شاشة المخازن (للمدير التنفيذي) أو فرع المستخدم
 $receive_branch_id = intval($_SESSION['selected_inventory_branch_id'] ?? ($_SESSION['branch_id'] ?? 1));
@@ -112,6 +115,7 @@ if (isset($pdo)) {
             $pdo->exec("ALTER TABLE ai_inventory_memory ADD COLUMN mapped_purchase_unit VARCHAR(30) NOT NULL DEFAULT 'قطعة' AFTER raw_item_name");
         }
 
+        pe_ensure($pdo);
     } catch (\PDOException $e) {
         error_log("Purchases DB Init Error: " . $e->getMessage());
         $error_message = 'خطأ في تأسيس الجداول الحسابية، يرجى مراجعة سجلات النظام.';
@@ -260,6 +264,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
             $stmt->execute([$supplier_name, $invoice_date, $total_amount, $payment_method]);
             $purchase_id = $pdo->lastInsertId();
             $purchase_voucher = inv_next_voucher_no($pdo, $receive_branch_id, 'purchase');
+            try { $pdo->prepare("UPDATE purchases SET branch_id = ?, voucher_no = ? WHERE id = ?")->execute([$receive_branch_id, $purchase_voucher, $purchase_id]); } catch (\Exception $e) {}
 
             // 2. معالجة البنود المحللة وتطبيق معاملات التحويل بدقة الـ 3 خانات
             foreach ($_POST['items'] as $index => $item) {
@@ -293,6 +298,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
                 // أ. حفظ تفاصيل البند وجزيئات الصرف
                 $stmtItem = $pdo->prepare("INSERT INTO purchase_items (purchase_id, item_name, purchased_qty, purchase_unit, consumption_qty, unit, item_type, price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
                 $stmtItem->execute([$purchase_id, $raw_name, $qty, $purchase_unit, $consumption_qty, $unit, $item_type, $price]);
+                $purchase_item_row_id = (int)$pdo->lastInsertId();
 
                 // ب. توريد البند إلى المخزن الرئيسي لفرع الاستلام فقط، مع تحديث تكلفة الوحدة بالمتوسط المرجّح
                 //    (سابقاً: كانت الكمية تُضاف لكل الفروع التي بها صنف بنفس الاسم، والصنف الجديد يُنشأ دائماً في الفرع 1 بدون تكلفة)
@@ -301,6 +307,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
                     $sub_cat  = ($item_type === 'consumable') ? 'dry' : '';
                     $line_unit_cost = ($price > 0) ? $price / $consumption_qty : 0;
                     $recv = inv_receive_stock($pdo, $receive_branch_id, $raw_name, 'main_hub', $consumption_qty, $unit, $line_unit_cost, $main_cat, $sub_cat);
+                    try { $pdo->prepare("UPDATE purchase_items SET inv_item_id = ? WHERE id = ?")->execute([$recv['id'], $purchase_item_row_id]); } catch (\Exception $e) {}
                     inv_log_movement($pdo, [
                         'branch_id' => $receive_branch_id, 'voucher_no' => $purchase_voucher, 'movement_type' => 'purchase',
                         'item_id' => $recv['id'], 'item_name' => $raw_name, 'from_store' => null, 'to_store' => 'main_hub',
@@ -324,6 +331,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
         }
     }
 }
+
+// ✏️ حفظ تعديل فاتورة محفوظة — للمدير التنفيذي أو من مُنح صلاحية «تعديل فواتير المشتريات المحفوظة»
+$my_branch_id = intval($_SESSION['branch_id'] ?? 1);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_edit_invoice']) && isset($pdo)) {
+    $pe_id = intval($_POST['pe_id'] ?? 0);
+    if (!$PE_CAN) {
+        $error_message = '🔐 تعديل فواتير المشتريات للمدير التنفيذي أو لمن مُنح هذه الصلاحية فقط.';
+    } else {
+        $pe_cur = pe_load($pdo, $pe_id);
+        $pe_branch = intval($_POST['pe_branch_id'] ?? 0);
+        if (!$PE_IS_EXEC) $pe_branch = $my_branch_id; // غير التنفيذي يبقى على فرعه
+        if (!in_array($pe_branch, array_map('intval', array_column($purchase_branches, 'id')), true)) $pe_branch = intval($pe_cur['branch_id'] ?? 1);
+        if (!$pe_cur) {
+            $error_message = 'الفاتورة غير موجودة.';
+        } elseif (!$PE_IS_EXEC && intval($pe_cur['branch_id'] ?? 1) !== $my_branch_id) {
+            $error_message = 'خطأ أمني: لا يمكنك تعديل فاتورة تخص فرعاً آخر.';
+        } else {
+            $pe_items = [];
+            foreach ((array)($_POST['pe_items'] ?? []) as $row) { if (is_array($row)) $pe_items[] = $row; }
+            $pe_res = pe_update($pdo, $pe_id, [
+                'supplier_name' => $_POST['pe_supplier'] ?? '', 'invoice_date' => $_POST['pe_date'] ?? '',
+                'payment_method' => $_POST['pe_method'] ?? 'نقدي', 'total_amount' => $_POST['pe_total'] ?? 0,
+                'branch_id' => $pe_branch, 'items' => $pe_items,
+            ], intval($_SESSION['user_id']), (string)($_SESSION['full_name'] ?? ($_SESSION['user_name'] ?? ($_SESSION['username'] ?? ''))));
+            if ($pe_res['ok']) { $success_message = $pe_res['msg']; $_GET['edit'] = ''; }
+            else { $error_message = $pe_res['msg']; $_GET['edit'] = (string)$pe_id; }
+        }
+    }
+}
+
+// 🧾 قائمة الفواتير المحفوظة + الفاتورة المفتوحة للتعديل
+$pe_list = []; $pe_edit = null; $pe_history = [];
+$pe_q = trim((string)($_GET['pq'] ?? ''));
+if (isset($pdo)) {
+    try {
+        $w = []; $pr = [];
+        if (!$PE_IS_EXEC) { $w[] = 'p.branch_id = ?'; $pr[] = $my_branch_id; }
+        if ($pe_q !== '') { $w[] = '(p.supplier_name LIKE ? OR p.id = ?)'; $pr[] = '%' . $pe_q . '%'; $pr[] = intval($pe_q); }
+        $sql = "SELECT p.id, p.supplier_name, p.invoice_date, p.total_amount, p.payment_method, p.branch_id, p.edited_at,
+                       (SELECT COALESCE(SUM(pp.amount_paid),0) FROM purchase_payments pp WHERE pp.purchase_id = p.id) AS paid,
+                       (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) AS n_items
+                FROM purchases p" . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . " ORDER BY p.id DESC LIMIT 40";
+        $st = $pdo->prepare($sql); $st->execute($pr); $pe_list = $st->fetchAll(PDO::FETCH_ASSOC);
+        $pe_edit_id = intval($_GET['edit'] ?? 0);
+        if ($pe_edit_id > 0 && $PE_CAN) {
+            $pe_edit = pe_load($pdo, $pe_edit_id);
+            if ($pe_edit && !$PE_IS_EXEC && intval($pe_edit['branch_id'] ?? 1) !== $my_branch_id) { $pe_edit = null; $error_message = 'لا يمكنك تعديل فاتورة تخص فرعاً آخر.'; }
+            if ($pe_edit) {
+                $sh = $pdo->prepare("SELECT e.created_at, COALESCE(NULLIF(e.editor_name,''), u.full_name, u.username) AS who FROM purchase_edits e LEFT JOIN users u ON u.id = e.edited_by WHERE e.purchase_id = ? ORDER BY e.id DESC LIMIT 10");
+                $sh->execute([$pe_edit_id]); $pe_history = $sh->fetchAll(PDO::FETCH_ASSOC);
+            }
+        }
+    } catch (\Exception $e) { error_log('Purchases list: ' . $e->getMessage()); }
+}
+$pe_methods = ['نقدي' => 'نقدي (Cash)', 'فيزا' => 'فيزا / بطاقة المنشأة', 'حوالة/شيك' => 'حوالة بنكية / شيك', 'دائن' => 'دائن / حساب آجل للمورد'];
+$pe_pu = ['قطعة', 'علبة', 'كيس', 'كرتون', 'صندوق', 'لتر', 'كيلو'];
+$pe_units = ['جرام', 'حبة', 'ملي', 'كيلو', 'لتر'];
+$pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
 ?>
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -394,6 +459,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
         table { width: 100%; border-collapse: collapse; text-align: right; font-size: 13px; min-width: 950px; }
         th { background-color: #F1ECE4; color: var(--text-dark); padding: 14px 12px; font-weight: 700; border-bottom: 2px solid var(--border-color); }
         td { padding: 12px; border-bottom: 1px solid #EDF2F7; vertical-align: middle; }
+        .pe-note { font-size: 12px; color: var(--text-muted); margin: -6px 0 12px; }
+        .pe-paid { font-size: 12px; font-weight: bold; color: #92400E; background: #FEF3C7; border-radius: 8px; padding: 10px; }
+        .pe-table td { padding: 6px 4px; } .pe-table th { white-space: nowrap; }
+        .pe-table td:first-child { min-width: 150px; }
+        .pe-del { background: none; border: none; color: #B82929; font-size: 22px; cursor: pointer; line-height: 1; }
+        .pe-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 12px; }
+        .pe-add { background: #F1ECE4; border: 1px dashed #B8A98F; border-radius: 8px; padding: 8px 14px; font-weight: bold; cursor: pointer; font-family: inherit; }
+        .pe-sum { font-size: 13px; font-weight: bold; }
+        .pe-cancel { color: var(--text-muted); font-weight: bold; text-decoration: none; padding: 10px; }
+        .pe-hist { margin-top: 14px; font-size: 12px; color: var(--text-muted); border-top: 1px dashed #E2D9CC; padding-top: 10px; line-height: 1.9; }
+        .pe-search { display: flex; gap: 6px; margin-bottom: 12px; }
+        .pe-search input { flex: 1; min-width: 0; padding: 10px; border: 1px solid #CBD5E0; border-radius: 8px; font-family: inherit; }
+        .pe-search button { border: none; background: var(--primary-red, #B82929); color: #fff; border-radius: 8px; padding: 0 14px; cursor: pointer; }
+        .pe-list { display: flex; flex-direction: column; gap: 8px; }
+        .pe-item { display: flex; align-items: center; gap: 10px; background: #FAF8F4; border: 1px solid #EAE3D8; border-radius: 10px; padding: 10px 12px; }
+        .pe-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; }
+        .pe-item-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pe-item-main small { color: var(--text-muted); font-size: 11px; }
+        .pe-item-amt { font-weight: 800; font-size: 14px; white-space: nowrap; }
+        .pe-edited { color: #D97706; font-weight: bold; }
+        .btn-edit-pe { background: #D97706; color: #fff; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: bold; text-decoration: none; white-space: nowrap; }
         .table-input { padding: 8px; border: 1px solid #CBD5E0; border-radius: 6px; width: 100%; font-size: 13px; background: white; outline: none; color: var(--text-dark); }
         
         .alert-box { padding: 12px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; font-weight: bold; text-align: center; display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -583,9 +669,115 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_final_invoice'])
                 </form>
             </div>
         <?php endif; ?>
+
+        <?php if ($pe_edit): $pe_paid = (float)$pe_edit['paid']; ?>
+            <div class="section-card pe-edit-card" id="peForm">
+                <h2 class="section-title" style="color:var(--primary-orange, #D97706);"><i class="bi bi-pencil-square"></i> تعديل فاتورة المشتريات #<?php echo (int)$pe_edit['id']; ?></h2>
+                <p class="pe-note">عند الحفظ يُعكس أثر البنود القديمة على المخزون وتكلفة الأصناف، ثم تُطبَّق البنود الجديدة، ويُحفظ التعديل باسمك في سجل الفاتورة.</p>
+                <form method="POST" action="purchases.php" onsubmit="return peConfirm(this)">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                    <input type="hidden" name="pe_id" value="<?php echo (int)$pe_edit['id']; ?>">
+                    <div class="form-grid">
+                        <div class="form-group"><label>اسم المورد</label><input type="text" name="pe_supplier" value="<?php echo htmlspecialchars($pe_edit['supplier_name']); ?>" required></div>
+                        <div class="form-group"><label>تاريخ الفاتورة</label><input type="date" name="pe_date" value="<?php echo htmlspecialchars($pe_edit['invoice_date']); ?>" required></div>
+                        <div class="form-group"><label>إجمالي قيمة الفاتورة (<?php echo get_omr_symbol(); ?>)</label><input type="number" step="0.001" min="0" name="pe_total" id="peTotal" value="<?php echo number_format((float)$pe_edit['original_total'], 3, '.', ''); ?>" required></div>
+                        <div class="form-group"><label>🏬 فرع الاستلام</label>
+                            <select name="pe_branch_id" <?php echo $PE_IS_EXEC ? '' : 'disabled'; ?>>
+                                <?php foreach ($purchase_branches as $pb): ?><option value="<?php echo (int)$pb['id']; ?>" <?php echo (int)$pb['id'] === (int)($pe_edit['branch_id'] ?? 1) ? 'selected' : ''; ?>>📍 <?php echo htmlspecialchars($pb['branch_name']); ?></option><?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="form-group"><label>💳 نوع السداد</label>
+                            <?php if ($pe_paid > 0.0005): ?>
+                                <input type="hidden" name="pe_method" value="دائن">
+                                <div class="pe-paid">آجل — سُدِّد منه <?php echo number_format($pe_paid, 3); ?>، ويُحسب المتبقي من الإجمالي الجديد.</div>
+                            <?php else: ?>
+                                <select name="pe_method">
+                                    <?php $cm = $pe_edit['payment_method'] === 'نقدي/مسدد' ? 'نقدي' : $pe_edit['payment_method']; foreach ($pe_methods as $mk => $ml): ?><option value="<?php echo htmlspecialchars($mk); ?>" <?php echo $cm === $mk ? 'selected' : ''; ?>><?php echo htmlspecialchars($ml); ?></option><?php endforeach; ?>
+                                    <?php if (!isset($pe_methods[$cm])): ?><option value="<?php echo htmlspecialchars($cm); ?>" selected><?php echo htmlspecialchars($cm); ?></option><?php endif; ?>
+                                </select>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="pe-table">
+                            <thead><tr>
+                                <th>اسم الصنف</th><th style="width:90px;">الكمية</th><th style="width:110px;">وحدة الشراء</th><th style="width:120px;">نوع الصنف</th>
+                                <th style="width:100px;">وحدة الصرف</th><th style="width:110px;">معامل التحويل</th><th style="width:110px;">السعر الإجمالي</th><th style="width:40px;"></th>
+                            </tr></thead>
+                            <tbody id="peRows">
+                                <?php $peRowsData = $pe_edit['items'] ?: [['item_name' => '', 'purchased_qty' => 1, 'purchase_unit' => 'قطعة', 'item_type' => 'consumable', 'unit' => 'جرام', 'consumption_qty' => 1, 'price' => 0]];
+                                foreach ($peRowsData as $i => $it):
+                                    $pq = (float)$it['purchased_qty']; $fac = $pq > 0 ? (float)$it['consumption_qty'] / $pq : 1; ?>
+                                <tr>
+                                    <td><input type="text" class="table-input" name="pe_items[<?php echo $i; ?>][name]" value="<?php echo htmlspecialchars($it['item_name']); ?>" required></td>
+                                    <td><input type="number" step="0.001" min="0" class="table-input" name="pe_items[<?php echo $i; ?>][qty]" value="<?php echo rtrim(rtrim(number_format($pq, 3, '.', ''), '0'), '.'); ?>" required></td>
+                                    <td><select class="table-input" name="pe_items[<?php echo $i; ?>][purchase_unit]"><?php $opts = $pe_pu; if (!in_array($it['purchase_unit'], $opts, true)) $opts[] = $it['purchase_unit']; foreach ($opts as $o): ?><option <?php echo $o === $it['purchase_unit'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($o); ?></option><?php endforeach; ?></select></td>
+                                    <td><select class="table-input" name="pe_items[<?php echo $i; ?>][item_type]"><option value="consumable" <?php echo $it['item_type'] !== 'reusable' ? 'selected' : ''; ?>>مواد مستهلكة</option><option value="reusable" <?php echo $it['item_type'] === 'reusable' ? 'selected' : ''; ?>>أصول تشغيلية</option></select></td>
+                                    <td><select class="table-input" name="pe_items[<?php echo $i; ?>][unit]"><?php $opts = $pe_units; if (!in_array($it['unit'], $opts, true)) $opts[] = $it['unit']; foreach ($opts as $o): ?><option <?php echo $o === $it['unit'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($o); ?></option><?php endforeach; ?></select></td>
+                                    <td><input type="number" step="0.001" min="0.001" class="table-input" name="pe_items[<?php echo $i; ?>][factor]" value="<?php echo rtrim(rtrim(number_format($fac, 3, '.', ''), '0'), '.'); ?>" required></td>
+                                    <td><input type="number" step="0.001" min="0" class="table-input pe-price" name="pe_items[<?php echo $i; ?>][price]" value="<?php echo number_format((float)$it['price'], 3, '.', ''); ?>" oninput="peSum()" required></td>
+                                    <td><button type="button" class="pe-del" title="حذف البند" onclick="peDel(this)">&times;</button></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="pe-actions">
+                        <button type="button" class="pe-add" onclick="peAdd()"><i class="bi bi-plus-circle"></i> إضافة بند</button>
+                        <span class="pe-sum">مجموع البنود: <b id="peSumVal">0.000</b></span>
+                    </div>
+                    <div class="pe-actions" style="justify-content:flex-start;">
+                        <button type="submit" name="save_edit_invoice" class="btn-submit" style="background-color:var(--success-green);"><span>حفظ التعديل وتصحيح المخزون</span> <i class="bi bi-check2-all"></i></button>
+                        <a href="purchases.php#peList" class="pe-cancel">إلغاء</a>
+                    </div>
+                </form>
+                <?php if ($pe_history): ?>
+                    <div class="pe-hist"><b><i class="bi bi-clock-history"></i> سجل التعديلات:</b>
+                        <?php foreach ($pe_history as $hh): ?><div>✏️ <?php echo htmlspecialchars($hh['who'] ?: '—'); ?> — <?php echo htmlspecialchars($hh['created_at']); ?></div><?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="section-card" id="peList">
+            <h2 class="section-title"><i class="bi bi-receipt"></i> فواتير المشتريات المحفوظة</h2>
+            <form method="GET" action="purchases.php#peList" class="pe-search">
+                <input type="text" name="pq" value="<?php echo htmlspecialchars($pe_q); ?>" placeholder="ابحث باسم المورد أو رقم الفاتورة">
+                <button type="submit"><i class="bi bi-search"></i></button>
+            </form>
+            <?php if (empty($pe_list)): ?>
+                <p style="color:var(--text-muted); font-size:13px; text-align:center; padding:12px;">لا توجد فواتير محفوظة.</p>
+            <?php else: ?>
+                <div class="pe-list">
+                    <?php foreach ($pe_list as $pl): $orig = (float)$pl['total_amount'] + (float)$pl['paid']; ?>
+                    <div class="pe-item">
+                        <div class="pe-item-main">
+                            <b>#<?php echo (int)$pl['id']; ?> · <?php echo htmlspecialchars($pl['supplier_name']); ?></b>
+                            <small><?php echo htmlspecialchars($pl['invoice_date']); ?> · <?php echo (int)$pl['n_items']; ?> بند · <?php echo htmlspecialchars($pl['payment_method']); ?><?php if ($PE_IS_EXEC && count($pe_branch_names) > 1): ?> · 📍 <?php echo htmlspecialchars($pe_branch_names[$pl['branch_id']] ?? ''); ?><?php endif; ?>
+                            <?php if (!empty($pl['edited_at'])): ?> · <span class="pe-edited">معدّلة</span><?php endif; ?></small>
+                        </div>
+                        <div class="pe-item-amt"><?php echo number_format($orig, 3); ?></div>
+                        <?php if ($PE_CAN): ?><a class="btn-edit-pe" href="purchases.php?edit=<?php echo (int)$pl['id']; ?>#peForm"><i class="bi bi-pencil-square"></i> تعديل</a><?php endif; ?>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
     </div>
 </div>
 
+<script>
+function peSum(){ let t=0; document.querySelectorAll('#peRows .pe-price').forEach(i=>t+=parseFloat(i.value)||0); const e=document.getElementById('peSumVal'); if(e) e.textContent=t.toFixed(3); }
+function peDel(b){ const rows=document.querySelectorAll('#peRows tr'); if(rows.length<=1){ alert('لا بد من بند واحد على الأقل.'); return; } b.closest('tr').remove(); peSum(); }
+let peIdx = 1000;
+function peAdd(){ const tb=document.getElementById('peRows'); const src=tb.querySelector('tr'); const tr=src.cloneNode(true); const i=peIdx++;
+  tr.querySelectorAll('[name]').forEach(el=>{ el.name=el.name.replace(/pe_items\[\d+\]/,'pe_items['+i+']'); if(el.tagName==='INPUT'){ el.value = el.name.endsWith('[factor]')||el.name.endsWith('[qty]') ? '1' : (el.classList.contains('pe-price') ? '0.000' : ''); } });
+  tb.appendChild(tr); tr.querySelector('input').focus(); peSum(); }
+function peConfirm(f){ const t=parseFloat(document.getElementById('peTotal').value)||0, s=parseFloat(document.getElementById('peSumVal').textContent)||0;
+  let m='حفظ التعديل؟ سيُصحَّح المخزون وتكلفة الأصناف تلقائياً.'; if(Math.abs(t-s)>0.0005) m='⚠️ إجمالي الفاتورة ('+t.toFixed(3)+') لا يساوي مجموع البنود ('+s.toFixed(3)+').\n\n'+m; return confirm(m); }
+document.addEventListener('DOMContentLoaded', peSum);
+</script>
 <script>
 document.addEventListener("DOMContentLoaded", function() {
     const cupToggle = document.getElementById("cupToggle");
