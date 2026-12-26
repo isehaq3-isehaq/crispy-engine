@@ -2884,6 +2884,18 @@ function buildHoldJobsInner(p) {
         if (pw.length) pj.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل', oid, p.cname || '', p.info || '', pw, t) });
         return pj;
     }
+    if (p.kind === 'reprint') { // 🖨️ إعادة طباعة فاتورة مدفوعة من صفحة الفواتير ← نسخة على طابعة الكاشير فقط (بلا بونات ولا درج)
+        const oid = String(p.order);
+        if (p.einv) { window.SAYYAR_EINV = window.SAYYAR_EINV || {}; window.SAYYAR_EINV[oid] = p.einv; }
+        if (p.inv_url) { window.SAYYAR_INVOICE_URLS = window.SAYYAR_INVOICE_URLS || {}; window.SAYYAR_INVOICE_URLS[oid] = p.inv_url; }
+        if (p.sdisc) { window.SAYYAR_STAFF_DISC_BY_ORDER = window.SAYYAR_STAFF_DISC_BY_ORDER || {}; window.SAYYAR_STAFF_DISC_BY_ORDER[oid] = p.sdisc; }
+        const rb = buildCashierReceiptBlocks(oid, p.cname || '', p.phone || '', p.info || '---', p.items || [], p.gross || '0', p.wallet || '0.000', p.net || p.gross || '0', p.date || t, p.pay || null);
+        const gift = parseFloat(p.gift || 0);
+        if (gift > 0) { const ix = rb.findIndex(x => x.k === 'الصافي / Total'); rb.splice(ix < 0 ? rb.length : ix, 0, { t: 'kv', k: 'خصم بطاقة الهدية', v: '-' + gift.toFixed(3), money: true, size: 21 }); }
+        rb.unshift({ t: 'text', text: '— نسخة: إعادة طباعة —', size: 22, weight: 800, align: 'center', invert: true });
+        rb.push({ t: 'text', text: 'أُعيدت طباعتها: ' + t + (p.by ? ' — ' + p.by : ''), size: 17, align: 'center' });
+        return [{ target: 'cashier', title: 'نسخة فاتورة', blocks: rb }];
+    }
     if (p.kind === 'receipt') { // فاتورة طلب محجوز طُلبت طباعتها من الجوال ← طابعة الكاشير
         return [{ target: 'cashier', title: 'فاتورة الكاشير', blocks: buildCashierReceiptBlocks(p.order, p.cname || '', p.phone || '', p.info || '---', p.items || [], p.gross || '0', p.wallet || '0.000', p.net || p.gross || '0', t, null) }];
     }

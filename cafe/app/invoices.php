@@ -20,6 +20,53 @@ $branches = [];
 try { foreach ($pdo->query("SELECT id, branch_name FROM branches ORDER BY id") as $b) $branches[(int)$b['id']] = $b['branch_name']; } catch (Throwable $e) {}
 
 $flash = $_SESSION['iv_flash'] ?? null; unset($_SESSION['iv_flash']);
+// 🖨️ إعادة طباعة فاتورة مدفوعة: تُرسل نسخة لطابور الطباعة فيطبعها كمبيوتر الكاشير في فرع الفاتورة
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['reprint_id'])) {
+    $back = 'invoices.php' . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : '');
+    if (!hash_equals($_SESSION['csrf_token'], (string)($_POST['csrf'] ?? ''))) {
+        $_SESSION['iv_flash'] = ['err', 'انتهت الجلسة، حدّث الصفحة وأعد المحاولة.'];
+    } else {
+        try {
+            $st = $pdo->prepare('SELECT * FROM orders_payments WHERE id = ?' . ($isExec ? '' : ' AND branch_id = ' . (int)$myBranch));
+            $st->execute([(int)$_POST['reprint_id']]);
+            $o = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$o) $_SESSION['iv_flash'] = ['err', 'الفاتورة غير موجودة.'];
+            elseif (($o['void_status'] ?? '') !== '') $_SESSION['iv_flash'] = ['err', 'لا تُعاد طباعة فاتورة ملغاة أو سند إلغاء.'];
+            else {
+                $its = json_decode((string)$o['order_details'], true) ?: [];
+                $gross = 0.0;
+                foreach ($its as $it) $gross += (float)($it['price'] ?? 0) * max(1, (int)($it['quantity'] ?? $it['qty'] ?? 1));
+                $einv = null;
+                if (!empty($o['einv_number'])) {
+                    if (!function_exists('einv_payload') && is_file(__DIR__ . '/einvoice_lib.php')) require_once __DIR__ . '/einvoice_lib.php';
+                    if (function_exists('einv_payload')) { $einv = einv_payload($o); if ($einv) { try { $einv['show_qr'] = (einv_settings($pdo)['show_qr'] ?? '1') !== '0'; } catch (Throwable $e) {} } }
+                }
+                $dir = rtrim(str_replace('\\', '/', dirname(strtok((string)($_SERVER['REQUEST_URI'] ?? '/'), '?'))), '/');
+                $invUrl = (((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? '')) . $dir . '/' . invoice_rel_url((int)$o['id']);
+                $sd = (float)($o['staff_disc_amount'] ?? 0);
+                $payload = [
+                    'kind' => 'reprint', 'order' => (string)(int)$o['id'],
+                    'cname' => (string)$o['customer_name'], 'phone' => (string)$o['customer_phone'], 'info' => '---',
+                    'items' => $its, 'gross' => number_format($gross, 3, '.', ''),
+                    'wallet' => number_format((float)$o['wallet_deduction'], 3, '.', ''),
+                    'gift' => number_format((float)($o['gift_deduction'] ?? 0), 3, '.', ''),
+                    'net' => number_format((float)$o['total_amount'], 3, '.', ''),
+                    'pay' => (string)$o['payment_method'], 'einv' => $einv, 'inv_url' => $invUrl,
+                    'sdisc' => $sd > 0 ? ['amt' => $sd, 'pct' => (float)($o['staff_disc_pct'] ?? 0)] : null,
+                    'staff' => (string)($o['cashier_name'] ?? ''),
+                    'date' => date('Y-m-d H:i', strtotime((string)$o['created_at'])),
+                    'by' => (string)($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''),
+                ];
+                $pdo->prepare('INSERT INTO print_queue (branch_id, payload, created_by) VALUES (?, ?, ?)')->execute([(int)$o['branch_id'], json_encode($payload, JSON_UNESCAPED_UNICODE), $uid]);
+                $_SESSION['iv_flash'] = ['ok', '🖨️ أُرسلت نسخة الفاتورة #' . (int)$o['id'] . ' لطابعة الكاشير، وتُطبع خلال ثوانٍ إذا كانت شاشة الكاشير مفتوحة على كمبيوتر الكاشير.'];
+            }
+        } catch (Throwable $e) {
+            error_log('invoice reprint: ' . $e->getMessage());
+            $_SESSION['iv_flash'] = ['err', 'تعذر إرسال الفاتورة للطباعة.'];
+        }
+    }
+    header('Location: ' . $back); exit;
+}
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['void_id'])) {
     if (!hash_equals($_SESSION['csrf_token'], (string)($_POST['csrf'] ?? ''))) {
         $_SESSION['iv_flash'] = ['err', 'انتهت الجلسة، حدّث الصفحة وأعد المحاولة.'];
@@ -136,6 +183,12 @@ if ($flash) echo '<div class="alert ' . ($flash[0] === 'ok' ? 'ok' : 'err') . '"
         </td>
         <td style="white-space:nowrap">
           <a class="btn ghost sm" href="<?= $h(invoice_rel_url((int)$r['id'])) ?>" target="_blank"><i class="bi bi-eye"></i></a>
+          <?php if ($st === ''): ?>
+            <form method="post" style="display:inline" onsubmit="return confirm('إعادة طباعة الفاتورة #<?= (int)$r['id'] ?> على طابعة الكاشير؟')">
+              <input type="hidden" name="csrf" value="<?= $h($_SESSION['csrf_token']) ?>"><input type="hidden" name="reprint_id" value="<?= (int)$r['id'] ?>">
+              <button class="btn ghost sm" title="إعادة طباعة على طابعة الكاشير"><i class="bi bi-printer"></i></button>
+            </form>
+          <?php endif; ?>
           <?php if ($st === '' && empty($giftIds[(int)$r['id']])): ?>
             <button type="button" class="btn sm" onclick="ivOpen(<?= (int)$r['id'] ?>, '<?= $h($money($r['total_amount'])) ?>', '<?= $h(iv_method_label((string)$r['payment_method'])) ?>')"><i class="bi bi-x-circle"></i> إلغاء</button>
           <?php elseif (!empty($giftIds[(int)$r['id']])): ?><small class="muted">بطاقة هدية</small><?php endif; ?>
