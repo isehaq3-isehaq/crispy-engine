@@ -477,6 +477,17 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                 </li>
             <?php endif; ?>
 
+            <?php
+            // 📄 صفحات إضافية مُنحت للموظف عبر مسماه الوظيفي (مثل المحاسب أو الخازن)
+            if ($user_role !== 'executive' && is_file(__DIR__ . '/page_perm_lib.php')) {
+                require_once __DIR__ . '/page_perm_lib.php';
+                $sb_extra = array_filter(cafe_user_page_perms(), fn($k) => !in_array($user_role, CAFE_PAGE_NATIVE_ROLES[$k] ?? [], true));
+                foreach ($sb_extra as $sbk): $sbp = CAFE_PAGE_PERMS[$sbk]; ?>
+                <li class="sidebar-menu-item">
+                    <a href="<?php echo $sbp[1]; ?>"><i class="bi <?php echo $sbp[2]; ?>"></i> <span><?php echo htmlspecialchars($sbp[0]); ?></span></a>
+                </li>
+            <?php endforeach; } ?>
+
             <?php if ($user_role === 'kitchen_staff'): ?>
                 <li class="sidebar-menu-item">
                     <a href="kitchen_prep.php"><i class="bi bi-mortarboard-fill"></i> <span>تحضيرات المطبخ</span></a>

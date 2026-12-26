@@ -1,7 +1,8 @@
 <?php
 // 🗓️ تنسيق دوام الموظفين — للمدير التنفيذي ومدير الفرع فقط
 if (session_status() === PHP_SESSION_NONE) session_start();
-if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)) { header('Location: login.php'); exit; }
+require_once __DIR__ . '/page_perm_lib.php';
+if (empty($_SESSION['user_id']) || (!in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true) && !cafe_page_allowed('staff_schedule'))) { header('Location: login.php'); exit; }
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/staff_schedule_lib.php';
 require_once __DIR__ . '/loyalty_layout.php';

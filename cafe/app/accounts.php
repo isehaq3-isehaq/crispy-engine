@@ -7,7 +7,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // 🔒 حماية الصلاحيات الإدارية: السماح للمدير التنفيذي ومدير الفرع
-if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'])) {
+require_once __DIR__ . '/page_perm_lib.php';
+if (!isset($_SESSION['user_id']) || (!in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager']) && !cafe_page_allowed('accounts'))) {
     header("Location: login.php");
     exit;
 }

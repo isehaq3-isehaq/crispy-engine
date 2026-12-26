@@ -1,0 +1,66 @@
+<?php
+// 🔐 صلاحيات الصفحات حسب المسمى الوظيفي (تُحدَّد من «إدارة المسميات الوظيفية» في لوحة القيادة)
+// المسمى (job_titles.permissions) يحمل مفاتيح مثل "page:accounts"، والموظف مربوط بمسماه عبر users.job_title.
+// المدير التنفيذي ومن يملك الصفحة بدوره الأصلي لا يتأثرون؛ هذه الصلاحيات تضيف وصولاً ولا تسحبه.
+
+const CAFE_PAGE_PERMS = [
+    // المفتاح => [الاسم، الرابط، الأيقونة، المجموعة]
+    'accounts'                  => ['الدفاتر المالية والحسابات', 'accounts.php', 'bi-journal-bookmark-fill', 'مالية'],
+    'expenses'                  => ['المصاريف وسندات الصرف', 'expenses.php', 'bi-receipt', 'مالية'],
+    'financial_closing'         => ['متابعة الإغلاق المالي (عرض)', 'financial_closing.php', 'bi-clipboard-data', 'مالية'],
+    'invoices'                  => ['الفواتير وإلغاؤها', 'invoices.php', 'bi-receipt', 'مالية'],
+    'general_ledger'            => ['حساب الأستاذ العام (الموحد)', 'general_ledger.php', 'bi-journal-check', 'مالية'],
+    'payroll'                   => ['الرواتب والسلفيات', 'payroll.php', 'bi-calculator-fill', 'مالية'],
+    'executive_reports'         => ['التقارير الشاملة', 'executive_reports.php', 'bi-graph-up-arrow', 'مالية'],
+    'financial_audit_dashboard' => ['لوحة التدقيق المالي', 'financial_audit_dashboard.php', 'bi-shield-check', 'مالية'],
+    'purchases'                 => ['المشتريات والتوريد', 'purchases.php', 'bi-receipt-cutoff', 'مخازن'],
+    'main_inventory'            => ['أرصدة المخازن', 'main_inventory.php', 'bi-box-seam', 'مخازن'],
+    'stock_issue'               => ['أذونات الصرف والجرد وحركات المخزون', 'stock_issue.php', 'bi-arrow-left-right', 'مخازن'],
+    'recipe_management'         => ['تأسيس المكونات والوصفات', 'recipe_management.php', 'bi-journal-plus', 'مخازن'],
+    'kitchen_production'        => ['واجهة إعداد المنتجات', 'kitchen_production.php', 'bi-egg-fried', 'مخازن'],
+    'product_management'        => ['إدارة وتهيئة المنتجات', 'product_management.php', 'bi-bag-plus-fill', 'تشغيل'],
+    'customers'                 => ['إدارة العملاء والولاء', 'customers.php', 'bi-people-fill', 'تشغيل'],
+    'offers'                    => ['إدارة العروض والمكافآت', 'offers.php', 'bi-gift-fill', 'تشغيل'],
+    'staff_schedule'            => ['تنسيق دوام الموظفين', 'staff_schedule.php', 'bi-calendar3', 'تشغيل'],
+];
+
+// الأدوار التي تملك كل صفحة أصلاً (لإخفاء الرابط المكرر في القائمة الجانبية)
+const CAFE_PAGE_NATIVE_ROLES = [
+    'accounts' => ['branch_manager'], 'expenses' => ['branch_manager'], 'financial_closing' => ['branch_manager'],
+    'invoices' => ['branch_manager'], 'main_inventory' => ['branch_manager'], 'stock_issue' => ['branch_manager'],
+    'recipe_management' => ['branch_manager'], 'kitchen_production' => ['branch_manager', 'kitchen_staff'],
+    'product_management' => ['branch_manager'], 'customers' => ['branch_manager'], 'offers' => ['branch_manager'],
+    'staff_schedule' => ['branch_manager'],
+];
+
+function cafe_user_page_perms(): array {
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $cache = [];
+    $uid = (int)($_SESSION['user_id'] ?? 0);
+    if ($uid <= 0 || !defined('CAFE_DB')) return $cache;
+    try {
+        $db = $GLOBALS['pdo'] ?? null;
+        if (!($db instanceof PDO)) {
+            $c = CAFE_DB;
+            $db = new PDO('mysql:host=' . ($c['host'] ?? '127.0.0.1') . ';dbname=' . $c['name'] . ';charset=utf8mb4;port=3306', $c['user'], $c['pass'],
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+        }
+        // يُقرأ المسمى من قاعدة البيانات مباشرة حتى يسري التعديل فوراً دون إعادة تسجيل الدخول
+        $st = $db->prepare("SELECT j.permissions FROM users u JOIN job_titles j ON j.title = u.job_title WHERE u.id = ? AND (u.active = 1 OR u.active IS NULL) LIMIT 1");
+        $st->execute([$uid]);
+        $perms = json_decode((string)$st->fetchColumn(), true);
+        if (is_array($perms)) {
+            foreach ($perms as $p) {
+                if (is_string($p) && strncmp($p, 'page:', 5) === 0 && isset(CAFE_PAGE_PERMS[substr($p, 5)])) $cache[] = substr($p, 5);
+            }
+        }
+    } catch (\Throwable $e) { $cache = []; }
+    return $cache;
+}
+
+function cafe_page_allowed(string $key): bool {
+    if (empty($_SESSION['user_id'])) return false;
+    if (($_SESSION['role'] ?? '') === 'executive') return true;
+    return in_array($key, cafe_user_page_perms(), true);
+}

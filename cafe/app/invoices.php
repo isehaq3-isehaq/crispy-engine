@@ -1,7 +1,8 @@
 <?php
 // الفواتير: بحث وعرض فواتير الكاشير، وإلغاء الفاتورة المدفوعة إلغاءً كاملاً (للمدير التنفيذي ومدير الفرع)
 if (session_status() === PHP_SESSION_NONE) session_start();
-if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)) { header('Location: login.php'); exit; }
+require_once __DIR__ . '/page_perm_lib.php';
+if (empty($_SESSION['user_id']) || (!in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true) && !cafe_page_allowed('invoices'))) { header('Location: login.php'); exit; }
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/inventory_lib.php';
 require_once __DIR__ . '/invoice_lib.php';

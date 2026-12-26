@@ -7,7 +7,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 // 🔒 حماية الصلاحيات: التحقق من صلاحية المدير التنفيذي (executive) أو مدير الفرع حصرياً
-if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'])) {
+require_once __DIR__ . '/page_perm_lib.php';
+if (!isset($_SESSION['user_id']) || (!in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager']) && !cafe_page_allowed('main_inventory'))) {
     header("Location: login.php");
     exit;
 }

@@ -1,7 +1,8 @@
 <?php
 // 📊 متابعة الإغلاق المالي — لوحة المدير اليومية: المبيعات، الصندوق، الإغلاق، سرعة الإنجاز، التأخير، ومؤشرات الخلل
 if (session_status() === PHP_SESSION_NONE) session_start();
-if (empty($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)) {
+require_once __DIR__ . '/page_perm_lib.php';
+if (empty($_SESSION['user_id']) || (!in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true) && !cafe_page_allowed('financial_closing'))) {
     if (isset($_GET['ajax'])) { header('Content-Type: application/json; charset=utf-8'); echo json_encode(['status' => 'auth']); exit; }
     header('Location: login.php'); exit;
 }
