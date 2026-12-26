@@ -314,6 +314,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                     <a href="inventory_alerts.php"><i class="bi bi-bell"></i> <span>تنبيهات المخزون واللغات</span></a>
                 </li>
                 <li class="sidebar-menu-item">
+                    <a href="inventory_reports.php"><i class="bi bi-graph-up"></i> <span>تقارير المخزون</span></a>
+                </li>
+                <li class="sidebar-menu-item">
                     <a href="main_inventory.php"><i class="bi bi-box-seam"></i> <span>أرصدة المخازن</span></a>
                 </li>
                 <li class="sidebar-menu-item">
@@ -422,6 +425,9 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                 </li>
                 <li class="sidebar-menu-item">
                     <a href="inventory_alerts.php"><i class="bi bi-bell"></i> <span>تنبيهات المخزون واللغات</span></a>
+                </li>
+                <li class="sidebar-menu-item">
+                    <a href="inventory_reports.php"><i class="bi bi-graph-up"></i> <span>تقارير المخزون</span></a>
                 </li>
                 <li class="sidebar-menu-item">
                     <a href="main_inventory.php"><i class="bi bi-box-seam"></i> <span>أرصدة المخازن</span></a>

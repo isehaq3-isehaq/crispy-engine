@@ -20,6 +20,7 @@ const CAFE_PAGE_PERMS = [
     'stock_issue'               => ['أذونات الصرف والجرد وحركات المخزون', 'stock_issue.php', 'bi-arrow-left-right', 'مخازن'],
     'recipe_management'         => ['وصفات المنتجات (ما يُخصم عند البيع)', 'menu_recipes.php', 'bi-journal-plus', 'مخازن'],
     'kitchen_production'        => ['الإنتاج والتحضير (المطبخ)', 'production.php', 'bi-egg-fried', 'مخازن'],
+    'inventory_reports'         => ['تقارير المخزون (الحركة، تكلفة المبيعات، الهالك، الإنتاج، المشتريات، القيمة)', 'inventory_reports.php', 'bi-graph-up', 'مخازن'],
     'product_management'        => ['إدارة وتهيئة المنتجات', 'product_management.php', 'bi-bag-plus-fill', 'تشغيل'],
     'customers'                 => ['إدارة العملاء والولاء', 'customers.php', 'bi-people-fill', 'تشغيل'],
     'offers'                    => ['إدارة العروض والمكافآت', 'offers.php', 'bi-gift-fill', 'تشغيل'],
@@ -41,7 +42,7 @@ const CAFE_PAGE_NATIVE_ROLES = [
     'accounts' => ['branch_manager'], 'expenses' => ['branch_manager'], 'financial_closing' => ['branch_manager'],
     'invoices' => ['branch_manager'], 'main_inventory' => ['branch_manager'], 'stock_issue' => ['branch_manager'],
     'inventory_items' => ['branch_manager'], 'stock_count' => ['branch_manager'],
-    'recipe_management' => ['branch_manager'], 'kitchen_production' => ['branch_manager', 'kitchen_staff'],
+    'recipe_management' => ['branch_manager'], 'kitchen_production' => ['branch_manager', 'kitchen_staff'], 'inventory_reports' => ['branch_manager'],
     'product_management' => ['branch_manager'], 'customers' => ['branch_manager'], 'offers' => ['branch_manager'],
     'staff_schedule' => ['branch_manager'],
 ];
