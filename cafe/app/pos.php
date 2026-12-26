@@ -1381,6 +1381,9 @@ if (isset($pdo)) {
         foreach ($categories_list as $k => $c) { if (intval($c['hide_cashier'] ?? 0) === 1) { $hidden_cats[$c['category_name']] = true; unset($categories_list[$k]); } }
         $categories_list = array_values($categories_list);
 
+        // 🎯 موقع إعداد كل منتج (مطبخ/نادل) لكل المنتجات حتى المخفية عن الكاشير — لتوجيه بونات طلبات الطاولة والأونلاين
+        $prep_station_map = [];
+        try { foreach ($pdo->query("SELECT id, prep_station FROM system_products") as $pr) $prep_station_map[(int)$pr['id']] = ($pr['prep_station'] === 'waiter' ? 'waiter' : 'kitchen'); } catch (\Exception $e) { error_log('prep map: ' . $e->getMessage()); }
         $stmtProd = $pdo->prepare("SELECT * FROM system_products WHERE (branch_id = ? OR branch_id = 0) AND show_cashier = 1 ORDER BY name_ar ASC");
         $stmtProd->execute([$branch_id]);
         $products_list = $stmtProd->fetchAll(PDO::FETCH_ASSOC);
@@ -2807,6 +2810,13 @@ function acceptOnlineOrderAsReady(o, cartItemsArr, info, restoreBtn) {
 
 // 🖨️ [طباعة نسخة المطبخ فقط] بدون طباعة إيصال الكاشير المالي، تُستخدم عند قبول طلب أونلاين وإرساله للمطبخ
 const POS_STAFF_NAME = <?php echo json_encode($pos_staff_name, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>; // 👤 الموظف الحالي (يُطبع على بونات المطبخ والنادل)
+// 🎯 موقع إعداد الصنف من بطاقة المنتج نفسها (طلبات الطاولة والأونلاين لا تحمل موقع الإعداد)، وإلا ما في الصنف، وإلا المطبخ
+const SAYYAR_PREP_MAP = <?php echo json_encode((object)($prep_station_map ?? []), JSON_HEX_TAG); ?>;
+function sayyarStation(i) {
+    const pid = i ? parseInt(i.product_id || 0) : 0;
+    if (pid > 0 && SAYYAR_PREP_MAP[pid]) return SAYYAR_PREP_MAP[pid];
+    return (i && i.prep_station === 'waiter') ? 'waiter' : 'kitchen';
+}
 let SAYYAR_TICKET_STAFF = null; // عند طباعة بونات جهاز آخر (طابور الطباعة) نستخدم اسم موظف ذلك الجهاز
 let SAYYAR_TICKET_APPROVER = null; // 🌐 طلب أونلاين: اسم الموظف الذي وافق على الطلب (يُطبع بعد الأصناف)
 // 👤 سطر الموظف بعد الأصناف: «استلم الطلب» للطلب العادي، و«وافق على الطلب» للطلب الأونلاين
@@ -2831,7 +2841,7 @@ function buildHoldCopyBlocks(title, orderId, cName, info, items, liveTimeStr) {
     (items || []).forEach(item => {
         const q = parseInt(item.quantity || item.qty || 1), line = parseFloat(item.price || 0) * q; total += line;
         const vText = (item.vessel_name && item.vessel_name !== 'بدون وعاء') ? (' [' + item.vessel_name + ']') : '';
-        const st = item.prep_station === 'waiter' ? ' (نادل)' : ((item.prep_station || 'kitchen') === 'kitchen' ? ' (مطبخ)' : '');
+        const st = sayyarStation(item) === 'waiter' ? ' (نادل)' : ' (مطبخ)';
         b.push({ t: 'item', name: (item.product_name || '') + vText + st, en: sayyarProductEn(item), qty: q, total: line.toFixed(3), money: true, size: 24, sub: sayyarItemAddonsList(item) });
     });
     b.push({ t: 'line', thick: true });
@@ -2854,7 +2864,7 @@ function buildHoldJobsInner(p) {
         if (p.sdisc) { window.SAYYAR_STAFF_DISC_BY_ORDER = window.SAYYAR_STAFF_DISC_BY_ORDER || {}; window.SAYYAR_STAFF_DISC_BY_ORDER[oid] = p.sdisc; }
         const pj = [{ target: 'cashier', title: 'فاتورة الكاشير', blocks: buildCashierReceiptBlocks(oid, p.cname || '', p.phone || '', p.info || '---', p.items || [], p.gross || '0', p.wallet || '0.000', p.net || p.gross || '0', t, p.pay || null) }];
         const un = sayyarUnsentItems(p.items || []);
-        const pk = un.filter(i => (i.prep_station || 'kitchen') === 'kitchen'), pw = un.filter(i => i.prep_station === 'waiter');
+        const pk = un.filter(i => sayyarStation(i) === 'kitchen'), pw = un.filter(i => sayyarStation(i) === 'waiter');
         if (pk.length) pj.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ', oid, p.cname || '', p.info || '', pk, t) });
         if (pw.length) pj.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل', oid, p.cname || '', p.info || '', pw, t) });
         return pj;
@@ -2863,7 +2873,7 @@ function buildHoldJobsInner(p) {
         return [{ target: 'cashier', title: 'فاتورة الكاشير', blocks: buildCashierReceiptBlocks(p.order, p.cname || '', p.phone || '', p.info || '---', p.items || [], p.gross || '0', p.wallet || '0.000', p.net || p.gross || '0', t, null) }];
     }
     const items = p.items || [], label = p.label || 'طلب معلّق';
-    const k = items.filter(i => (i.prep_station || 'kitchen') === 'kitchen'), w = items.filter(i => i.prep_station === 'waiter');
+    const k = items.filter(i => sayyarStation(i) === 'kitchen'), w = items.filter(i => sayyarStation(i) === 'waiter');
     const jobs = [];
     if (k.length) jobs.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ - ' + label, p.order, p.cname || '', p.info || '', k, t) });
     if ((p.mode || HOLD_TICKET_MODE) === 'merged') {
@@ -2932,17 +2942,17 @@ function printKitchenTicketOnly(orderId, cartItems, label, cName, info) {
     if (st && (st.method === 'local_bridge' || st.method === 'rawbt')) {
         const liveTimeStr = new Date().toLocaleString('ar-OM', { hour12: true });
         const all = cartItems || [];
-        const kItems = all.filter(item => (item.prep_station || 'kitchen') === 'kitchen');
-        const wItems = all.filter(item => item.prep_station === 'waiter');
+        const kItems = all.filter(item => sayyarStation(item) === 'kitchen');
+        const wItems = all.filter(item => sayyarStation(item) === 'waiter');
         const jobs = [];
         if (kItems.length) jobs.push({ target: 'kitchen', title: 'بون المطبخ', blocks: buildStationTicketBlocks('بون المطبخ - ' + label, orderId, cName || '', info || '', kItems, liveTimeStr) });
         if (wItems.length) jobs.push({ target: 'waiter', title: 'بون النادل', blocks: buildStationTicketBlocks('بون النادل - ' + label, orderId, cName || '', info || '', wItems, liveTimeStr) });
         return SayyarPrint.printJobs(jobs).catch(err => {
             notifyPrintFailure(err);
-            if (st.fallback_browser) legacyKitchenOnlyPrint(orderId, all.filter(item => (item.prep_station || 'kitchen') === 'kitchen'));
+            if (st.fallback_browser) legacyKitchenOnlyPrint(orderId, all.filter(item => sayyarStation(item) === 'kitchen'));
         });
     }
-    const kOnly = (cartItems || []).filter(item => (item.prep_station || 'kitchen') === 'kitchen');
+    const kOnly = (cartItems || []).filter(item => sayyarStation(item) === 'kitchen');
     if (kOnly.length) legacyKitchenOnlyPrint(orderId, kOnly);
     return new Promise(r => setTimeout(r, 1500)); // مهلة لنافذة طباعة المتصفح قبل إعادة تحميل الصفحة
 }
@@ -3141,8 +3151,8 @@ function executeSilentThermalRoutingPrint(orderId, cName, cPhone, carInfo, gross
 
     // 🎯 [توزيع حسب موقع الإعداد] فصل الأصناف حسب prep_station — ما أُرسل للمطبخ عند تعليق الطلب لا يُطبع مرة ثانية
     const unsentItems = sayyarUnsentItems(cartItems);
-    const kitchenItems = unsentItems.filter(item => (item.prep_station || 'kitchen') === 'kitchen');
-    const waiterItems = unsentItems.filter(item => item.prep_station === 'waiter');
+    const kitchenItems = unsentItems.filter(item => sayyarStation(item) === 'kitchen');
+    const waiterItems = unsentItems.filter(item => sayyarStation(item) === 'waiter');
 
     // 💰 [فتح الدرج] فقط عند الدفع نقداً فعلياً
     const shouldOpenDrawer = (paymentMethod === 'cash');
@@ -3188,7 +3198,7 @@ function executeSilentThermalRoutingPrint(orderId, cName, cPhone, carInfo, gross
 // 🖥️ [طباعة المتصفح] الطريقة القديمة عبر iframe مخفي ونافذة الطباعة
 function legacyBrowserThermalPrint(orderId, cName, cPhone, carInfo, grossAmt, walletDed, netAmt, earnedPoints, cartItems) {
     let liveTimeStr = new Date().toLocaleString('ar-OM', { hour12: true });
-    const kitchenItems = sayyarUnsentItems(cartItems).filter(item => (item.prep_station || 'kitchen') === 'kitchen');
+    const kitchenItems = sayyarUnsentItems(cartItems).filter(item => sayyarStation(item) === 'kitchen');
 
     // 🖥️ [الطريقة القديمة الاحتياطية] طباعة عادية بنافذة المتصفح عبر iframe مخفي (تشمل كل الأصناف بكلا النسختين كما كانت سابقاً)
     let cashierIframe = document.getElementById('sayyarCashierSilentPrinterIframe');
