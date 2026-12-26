@@ -2051,6 +2051,7 @@ if (isset($pdo)) {
                         
                         // 🛡️ استخدام البيانات المعمارية المهيكلة الجديدة (cart_meta_data) أولاً إن توفرت للتوافقية والأمان
                         $cart_data_source = [];
+                        $metaObj = [];
                         if (!empty($res['cart_meta_data'])) {
                             try {
                                 $metaObj = json_decode($res['cart_meta_data'], true);
@@ -2096,7 +2097,17 @@ if (isset($pdo)) {
                         <tr id="reservation_row_id_<?php echo $res['id']; ?>">
                             <td><strong>#<?php echo $res['id']; ?></strong></td>
                             <td><strong><?php echo htmlspecialchars($res['customer_name']); ?></strong></td>
-                            <td dir="ltr"><?php echo htmlspecialchars($res['customer_phone']); ?></td>
+                            <td><span dir="ltr"><?php echo htmlspecialchars($res['customer_phone']); ?></span>
+                                <?php // 🚗 تفاصيل السيارة أو 🍽️ رقم الطاولة تحت رقم الهاتف
+                                $resType = (string)($metaObj['order_type'] ?? '');
+                                $carBits = array_filter([trim((string)($metaObj['car_plate'] ?? '')), trim((string)($metaObj['car_model'] ?? '')), trim((string)($metaObj['car_color'] ?? ''))], 'strlen');
+                                $tblNo = trim((string)($metaObj['table_number'] ?? ''));
+                                if ($resType === 'car' || ($resType === '' && $carBits)): ?>
+                                    <div style="margin-top:4px; font-size:11.5px; font-weight:700; color:#1F2559; white-space:normal;">🚗 <?php echo $carBits ? htmlspecialchars(implode(' · ', $carBits)) : 'سيارة'; ?></div>
+                                <?php elseif ($resType === 'table' || $tblNo !== ''): ?>
+                                    <div style="margin-top:4px; font-size:11.5px; font-weight:700; color:#0F754C;">🍽️ طاولة <?php echo htmlspecialchars($tblNo !== '' ? $tblNo : '—'); ?></div>
+                                <?php endif; ?>
+                            </td>
                             <td><span style="color:var(--pos-red); font-weight:bold;"><?php echo date('H:i', strtotime($res['reservation_time'])); ?></span><?php if (!empty($res['created_by_name'])): ?><br><small style="color:#666; white-space:nowrap;" title="الموظف الذي سجّل الطلب">👤 <?php echo htmlspecialchars($res['created_by_name']); ?><?php if (!empty($res['updated_by_name']) && $res['updated_by_name'] !== $res['created_by_name']): ?> · أضاف: <?php echo htmlspecialchars($res['updated_by_name']); ?><?php endif; ?></small><?php endif; ?></td>
                             <td>
                                 <div style="max-width:380px; white-space:normal; font-size:11px; line-height:1.5;">
