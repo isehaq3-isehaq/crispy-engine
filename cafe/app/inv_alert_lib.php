@@ -138,7 +138,7 @@ if (!function_exists('inva_ensure')) {
         if ($lang === 'ar') return $ar;
         $en = trim((string)($vars['item_en'] ?? ''));
         if ($en !== '') return $en;
-        return inva_translate($pdo, $ar, $lang, true);
+        return inva_translate($pdo, $ar, 'en', true); // الاسم بالإنجليزي مفهوم لكل الجنسيات وأدق من النقل الحرفي
     }
 
     /** يبني [عنوان، نص] بلغة معيّنة. vars: item_ar, item_en, store, q, unit, min, who */
@@ -194,7 +194,7 @@ if (!function_exists('inva_ensure')) {
             if ($c !== false) return (string)$c;
         } catch (\Throwable $e) {}
         $tr = $isName
-            ? inva_ai_text('This is the name of a cafe product or ingredient in Arabic. Write it in ' . inva_lang_name_en($lang) . ' as a kitchen worker would call it (e.g. Karak tea, Samosa, Sugar). Reply with the name only.' . "\n\n" . $text)
+            ? inva_ai_text('This is the name of a cafe product or ingredient in Arabic. Write its common English name as cafe staff in Oman would call it (e.g. Karak tea, Cheese samosa, Sugar). Reply with the name only.' . "\n\n" . $text)
             : inva_ai_text('Translate this short message from a cafe manager to a kitchen worker into ' . inva_lang_name_en($lang) . '. Keep numbers and units. Reply with the translation only, no quotes.' . "\n\n" . $text);
         if ($tr === null) return $text;
         $tr = mb_substr(trim($tr, " \"'\n"), 0, 1000);
