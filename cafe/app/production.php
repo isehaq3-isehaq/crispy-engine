@@ -129,24 +129,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ---------------- العرض ----------------
 $css = <<<CSS
-.fcards { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
-.fcard { display:block; background:#fff; border:1px solid var(--border); border-radius:14px; padding:14px 12px; text-decoration:none; color:var(--text); text-align:center; box-shadow:0 3px 10px rgba(0,0,0,.03); }
-.fcard:hover { border-color:var(--red); }
-.fcard .em { font-size:30px; display:block; margin-bottom:6px; }
-.fcard b { font-size:14px; display:block; }
-.fcard small { color:var(--muted); font-size:11px; }
-.grp-t { font-size:13px; font-weight:700; color:var(--muted); margin:14px 2px 8px; }
-.bcards { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; }
-.bcard { background:#fff; border:1px solid var(--border); border-radius:12px; padding:12px; position:relative; }
-.bcard.warn { border-color:#F59E0B; background:#FFFBEB; } .bcard.late { border-color:#F87171; background:#FEF2F2; }
-.bar { height:7px; background:#EDF2F7; border-radius:5px; overflow:hidden; margin:8px 0 6px; } .bar i { display:block; height:100%; background:var(--green); }
-.qchips { display:flex; gap:6px; flex-wrap:wrap; } .qchip { padding:8px 14px; border-radius:10px; border:1px solid var(--border); background:#fff; font-weight:700; cursor:pointer; font-family:inherit; font-size:14px; }
-.qchip.on { background:var(--red); color:#fff; border-color:var(--red); }
-.bigin { font-size:22px !important; font-weight:700; text-align:center; max-width:160px; }
-.ln-edited { background:#FFFBEB !important; border-color:#F59E0B !important; }
-.sticky-go { position:sticky; bottom:0; background:#EFEBE3; padding:10px 0; margin-top:6px; }
-.btn-go { width:100%; padding:15px; font-size:16px; border-radius:12px; }
-.lrow td .inp { min-width:90px; }
+.fcards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+@media (min-width:700px){ .fcards { grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); } }
+.fcard { display:flex; flex-direction:column; gap:8px; background:#fff; border-radius:18px; padding:14px; text-decoration:none; color:var(--ink); box-shadow:var(--shadow); transition:transform .08s; }
+.fcard:active { transform:scale(.97); }
+.fcard .em { width:46px; height:46px; border-radius:14px; display:grid; place-items:center; font-size:24px; background:#FDF0F0; }
+.fcard.k-tea .em { background:#FEF3DC; } .fcard.k-batch .em { background:#E8F5EE; } .fcard.k-blend .em { background:#EFEAFE; }
+.fcard b { font-size:14.5px; font-weight:800; line-height:1.35; }
+.fcard small { color:var(--muted); font-size:11.5px; font-weight:600; }
+.grp-t { font-size:13px; font-weight:800; color:var(--ink); margin:18px 2px 10px; display:flex; align-items:center; gap:6px; }
+.bcards { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
+.bcard { background:var(--fill); border-radius:16px; padding:14px; position:relative; }
+.bcard.warn { background:#FFF8E6; } .bcard.late { background:#FDEDED; }
+.bcard .b-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.bcard .b-top b { font-size:14.5px; font-weight:800; }
+.bcard .b-left { font-size:22px; font-weight:800; margin-top:8px; }
+.bar { height:8px; background:#E7E1D7; border-radius:99px; overflow:hidden; margin:8px 0 8px; } .bar i { display:block; height:100%; background:linear-gradient(90deg,#16A34A,#0F754C); border-radius:99px; }
+.bcard.warn .bar i { background:linear-gradient(90deg,#F5A524,#D97706); } .bcard.late .bar i { background:linear-gradient(90deg,#F87171,#B82929); }
+.time-pill { font-size:11.5px; font-weight:700; padding:3px 9px; border-radius:99px; background:#fff; }
+.qchips { display:flex; gap:8px; flex-wrap:wrap; } .qchip { min-width:72px; padding:11px 14px; border-radius:12px; border:none; background:var(--fill); font-weight:800; cursor:pointer; font-family:inherit; font-size:15px; color:var(--ink); }
+.qchip.on { background:var(--red); color:#fff; box-shadow:0 3px 0 var(--red-d); }
+.bigin { font-size:28px !important; font-weight:800; text-align:center; min-height:58px !important; }
+.ln-edited { background:#FFF8E6 !important; border-color:#F5A524 !important; }
+.sticky-go { position:sticky; bottom:0; padding:12px 0 4px; margin-top:10px; background:linear-gradient(180deg,rgba(255,255,255,0),#fff 35%); }
+.btn-go { width:100%; padding:16px; font-size:16.5px; border-radius:16px; }
+.hero { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+.hero .em { width:52px; height:52px; border-radius:16px; display:grid; place-items:center; font-size:28px; background:#FEF3DC; }
+.hero b { font-size:18px; font-weight:800; display:block; }
 CSS;
 $right = invl_branch_switcher($branchId, $branches, 'production.php?tab=' . $tab);
 invl_head('الإنتاج والتحضير', '📍 ' . invl_h($branches[$branchId] ?? '') . ' · الشاي ينتقل جاهزاً لطاولة النادل، والدفعات للثلاجة', $css, $right);
@@ -182,8 +191,8 @@ if ($tab === 'run'):
             <input type="hidden" name="csrf_token" value="<?php echo invl_h($csrf); ?>">
             <input type="hidden" name="act" value="produce">
             <input type="hidden" name="formula_id" value="<?php echo (int)$f['id']; ?>">
-            <div class="card-title"><?php echo $kinds[$f['kind']]['emoji'] . ' ' . invl_h($f['name']); ?>
-                <span class="badge b-blue" style="margin-inline-start:auto;">يدخل في: <?php echo $stores[$f['output_store']]['emoji'] . ' ' . invl_h($stores[$f['output_store']]['label']); ?></span></div>
+            <div class="hero"><span class="em"><?php echo $kinds[$f['kind']]['emoji']; ?></span><span><b><?php echo invl_h($f['name']); ?></b>
+                <span class="muted">يدخل في <?php echo $stores[$f['output_store']]['emoji'] . ' ' . invl_h($stores[$f['output_store']]['label']); ?></span></span></div>
             <div class="fgrid" style="align-items:end;">
                 <div class="fg">
                     <label><?php echo $isTea ? 'كم لتر جهّزت؟' : 'الكمية الناتجة (' . invl_h($f['output_unit']) . ')'; ?></label>
@@ -209,17 +218,17 @@ if ($tab === 'run'):
             </div>
             <?php if ((float)$f['shelf_hours'] > 0): ?><p class="muted" style="margin-top:8px;">⏰ صلاحية الدفعة <?php echo invm_fmt((float)$f['shelf_hours']); ?> ساعة من الآن، وبعدها يُستبعد المتبقي هالكاً تلقائياً.</p><?php endif; ?>
             <div class="tbl-wrap" style="margin-top:12px;">
-                <table class="tbl">
+                <table class="tbl tbl-stack">
                     <thead><tr><th>المكوّن</th><th>من مخزن</th><th>المقترح</th><th>المستخدم فعلاً</th></tr></thead>
                     <tbody>
                     <?php if ($blends || ($isTea && (int)$f['uses_blend'] === 1)): ?>
-                        <tr class="lrow" id="blendRow" style="display:none;"><td><b>🔒 <span id="blendName"></span></b></td><td><?php echo $stores['kitchen_fluid']['emoji'] . ' ' . $stores['kitchen_fluid']['short']; ?></td>
-                            <td class="num muted"><span class="sg"></span></td><td><input class="inp ln" inputmode="decimal" data-blend="1"> <span class="muted bu"></span></td></tr>
+                        <tr class="lrow" id="blendRow" style="display:none;"><td><b>🔒 <span id="blendName"></span></b></td><td data-l="من مخزن"><?php echo $stores['kitchen_fluid']['emoji'] . ' ' . $stores['kitchen_fluid']['short']; ?></td>
+                            <td class="muted" data-l="المقترح"><span class="sg"></span></td><td data-l="المستخدم فعلاً"><input class="inp ln" inputmode="decimal" data-blend="1"> <span class="muted bu"></span></td></tr>
                     <?php endif; ?>
                     <?php foreach ($f['lines'] as $i => $l): $key = $l['item_id'] . '|' . $l['from_store']; ?>
-                        <tr class="lrow"><td><b><?php echo invl_h($l['name_ar']); ?></b></td><td><?php echo $stores[$l['from_store']]['emoji'] . ' ' . invl_h($stores[$l['from_store']]['short']); ?></td>
-                            <td class="num muted"><span class="sg"><?php echo invm_fmt($sug[$i + 0]['qty'] ?? 0); ?></span> <?php echo invl_h($l['base_unit']); ?></td>
-                            <td><input class="inp ln" inputmode="decimal" name="line[<?php echo invl_h($key); ?>]" data-i="<?php echo $i; ?>" value="<?php echo invm_num($sug[$i]['qty'] ?? 0); ?>"> <span class="muted"><?php echo invl_h($l['base_unit']); ?></span></td></tr>
+                        <tr class="lrow"><td><b><?php echo invl_h($l['name_ar']); ?></b></td><td data-l="من مخزن"><?php echo $stores[$l['from_store']]['emoji'] . ' ' . invl_h($stores[$l['from_store']]['short']); ?></td>
+                            <td class="muted" data-l="المقترح"><span class="sg"><?php echo invm_fmt($sug[$i + 0]['qty'] ?? 0); ?></span> <?php echo invl_h($l['base_unit']); ?></td>
+                            <td data-l="المستخدم فعلاً"><input class="inp ln" inputmode="decimal" name="line[<?php echo invl_h($key); ?>]" data-i="<?php echo $i; ?>" value="<?php echo invm_num($sug[$i]['qty'] ?? 0); ?>"> <span class="muted"><?php echo invl_h($l['base_unit']); ?></span></td></tr>
                     <?php endforeach; ?>
                     </tbody>
                 </table>
@@ -256,21 +265,17 @@ JS;
     ?>
     <div class="card">
         <div class="card-title">☕ الدفعات الحالية <span class="muted" style="margin-inline-start:auto;">المتبقي يُخصم تلقائياً مع كل بيع (الأقدم أولاً)</span></div>
-        <?php if (!$batches): ?><p class="muted">لا توجد دفعات مفتوحة الآن.</p><?php else: ?>
+        <?php if (!$batches): ?><div class="empty"><span class="e-ic">🫖</span>لا توجد دفعات مفتوحة الآن.</div><?php else: ?>
         <div class="bcards">
             <?php foreach ($batches as $b):
                 $pct = (float)$b['qty_initial'] > 0 ? max(0, min(100, (float)$b['qty_left'] / (float)$b['qty_initial'] * 100)) : 0;
                 $ml = $b['mins_left'] !== null ? (int)$b['mins_left'] : null;
                 $cls = $ml !== null && $ml <= 15 ? 'late' : ($ml !== null && $ml <= 45 ? 'warn' : ''); ?>
                 <div class="bcard <?php echo $cls; ?>">
-                    <b><?php echo invl_h($b['name_ar']); ?></b> <span class="badge"><?php echo $stores[$b['store']]['emoji'] . ' ' . invl_h($stores[$b['store']]['short']); ?></span>
+                    <div class="b-top"><b><?php echo invl_h($b['name_ar']); ?></b><span class="time-pill"><?php echo $ml === null ? '∞' : ($ml > 0 ? '⏱ ' . ($ml >= 60 ? intdiv($ml, 60) . 'س ' . ($ml % 60) . 'د' : $ml . ' د') : 'انتهت'); ?></span></div>
+                    <div class="b-left num" style="direction:rtl;"><?php echo pr_fmt((float)$b['qty_left'], $b['unit']); ?></div>
                     <div class="bar"><i style="width:<?php echo round($pct); ?>%"></i></div>
-                    <div style="display:flex; justify-content:space-between; font-size:12.5px;">
-                        <span>المتبقي: <b><?php echo pr_fmt((float)$b['qty_left'], $b['unit']); ?></b></span>
-                        <span class="muted">من <?php echo pr_fmt((float)$b['qty_initial'], $b['unit']); ?></span>
-                    </div>
-                    <div class="muted" style="margin-top:4px;">أُنتجت <?php echo date('H:i', strtotime($b['produced_at'])); ?>
-                        <?php if ($ml !== null): ?> · <?php echo $ml > 0 ? 'تنتهي بعد ' . ($ml >= 60 ? intdiv($ml, 60) . ' س ' . ($ml % 60) . ' د' : $ml . ' د') : 'انتهت'; ?><?php endif; ?></div>
+                    <div class="muted"><?php echo $stores[$b['store']]['emoji'] . ' ' . invl_h($stores[$b['store']]['short']); ?> · من <?php echo pr_fmt((float)$b['qty_initial'], $b['unit']); ?> · أُنتجت <?php echo date('H:i', strtotime($b['produced_at'])); ?></div>
                     <?php if ($canManage || $role === 'kitchen_staff'): ?>
                     <form method="post" style="margin-top:8px;" onsubmit="return confirm('استبعاد المتبقي من هذه الدفعة وتسجيله هالكاً؟')">
                         <input type="hidden" name="csrf_token" value="<?php echo invl_h($csrf); ?>"><input type="hidden" name="act" value="discard_batch"><input type="hidden" name="batch_id" value="<?php echo (int)$b['id']; ?>">
@@ -293,7 +298,7 @@ JS;
             <div class="grp-t"><?php echo $kd['emoji'] . ' ' . ($k === 'tea' ? 'الشاي' : ($k === 'batch' ? 'الدفعات (عجين، حشوات، سمبوسة...)' : 'الخلطات السرية')); ?></div>
             <div class="fcards">
                 <?php foreach ($g as $x): ?>
-                    <a class="fcard" href="production.php?tab=run&f=<?php echo (int)$x['id']; ?>">
+                    <a class="fcard k-<?php echo $k; ?>" href="production.php?tab=run&f=<?php echo (int)$x['id']; ?>">
                         <span class="em"><?php echo $kd['emoji']; ?></span><b><?php echo invl_h($x['name']); ?></b>
                         <small>← <?php echo invl_h($stores[$x['output_store']]['short'] ?? ''); ?><?php echo (float)$x['shelf_hours'] > 0 ? ' · ⏰ ' . invm_fmt((float)$x['shelf_hours']) . ' س' : ''; ?></small>
                     </a>
@@ -348,15 +353,15 @@ if ($tab === 'formulas' || ($tab === 'blends' && isset($_GET['edit']))):
             </div>
             <p class="muted" id="teaHint" style="margin:10px 0 0;">🫖 مكونات الشاي تُكتب <b>لكل 1 لتر</b> (سكر، حليب سائل، ماء مشترى...). الخلطة تُحسب تلقائياً من الخلطة التي يختارها الموظف.</p>
             <div class="tbl-wrap" style="margin-top:12px;">
-                <table class="tbl" id="lTbl">
+                <table class="tbl tbl-stack" id="lTbl">
                     <thead><tr><th>المكوّن</th><th>الكمية <span id="perLbl"></span></th><th>الوحدة</th><th>يُصرف من</th><th></th></tr></thead>
                     <tbody>
                     <?php foreach ($lines as $l): ?>
-                        <tr><td><input class="inp li" name="l_item[]" list="itemsList" value="<?php echo invl_h($l['name_ar']); ?>"></td>
-                            <td><input class="inp" name="l_qty[]" inputmode="decimal" value="<?php echo $l['qty'] === '' ? '' : invm_num((float)$l['qty']); ?>" style="max-width:110px;"></td>
-                            <td class="muted lu"><?php echo invl_h($l['base_unit']); ?></td>
-                            <td><select class="inp" name="l_store[]"><?php foreach ($stores as $k => $s): ?><option value="<?php echo $k; ?>"<?php echo $l['from_store'] === $k ? ' selected' : ''; ?>><?php echo $s['emoji'] . ' ' . invl_h($s['short']); ?></option><?php endforeach; ?></select></td>
-                            <td><button type="button" class="btn btn-light btn-sm" onclick="this.closest('tr').remove()">✕</button></td></tr>
+                        <tr><td><input class="inp li" name="l_item[]" list="itemsList" placeholder="اسم المكوّن" value="<?php echo invl_h($l['name_ar']); ?>"></td>
+                            <td data-l="الكمية"><input class="inp" name="l_qty[]" inputmode="decimal" value="<?php echo $l['qty'] === '' ? '' : invm_num((float)$l['qty']); ?>" ></td>
+                            <td class="muted lu" data-l="الوحدة"><?php echo invl_h($l['base_unit']); ?></td>
+                            <td data-l="يُصرف من"><select class="inp" name="l_store[]"><?php foreach ($stores as $k => $s): ?><option value="<?php echo $k; ?>"<?php echo $l['from_store'] === $k ? ' selected' : ''; ?>><?php echo $s['emoji'] . ' ' . invl_h($s['short']); ?></option><?php endforeach; ?></select></td>
+                            <td class="x-cell"><button type="button" class="btn btn-light btn-sm" onclick="this.closest('tr').remove()">✕</button></td></tr>
                     <?php endforeach; ?>
                     </tbody>
                 </table>

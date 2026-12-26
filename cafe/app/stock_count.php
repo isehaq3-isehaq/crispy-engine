@@ -161,22 +161,25 @@ $viewId = intval($_GET['id'] ?? 0);
 $cnt = $viewId ? sc_load($pdo, $viewId, $branchId) : null;
 
 $css = '
-.sess { display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:#fff; border:1px solid var(--border); border-radius:12px; padding:11px 12px; text-decoration:none; color:inherit; margin-bottom:8px; }
-.sess:hover { border-color: var(--red); }
-.sess .s-main { flex:1 1 200px; } .sess strong { font-size:13.5px; }
-.prog { height:6px; background:#EDF2F7; border-radius:4px; overflow:hidden; width:120px; } .prog span { display:block; height:100%; background: var(--green); }
-.ln { display:grid; grid-template-columns: 1fr 120px 130px; gap:8px; align-items:center; padding:9px 0; border-bottom:1px solid #EDF2F7; }
-.ln.has-cost { grid-template-columns: 1fr 120px 130px 120px; }
-.ln .nm strong { font-size:13px; display:block; } .ln.done .nm strong::before { content:"✓ "; color: var(--green); }
-.ln input, .ln select { padding:8px; border:1px solid #CBD5E0; border-radius:8px; font-size:13px; font-family:inherit; width:100%; }
-.ln input.q { font-weight:700; text-align:center; font-size:15px; }
+.sess { display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:#fff; border-radius:16px; padding:13px 14px; text-decoration:none; color:inherit; margin-bottom:8px; box-shadow:var(--shadow); }
+.sess:active { transform:scale(.99); }
+.sess .s-main { flex:1 1 200px; min-width:0; } .sess strong { font-size:14px; font-weight:800; }
+.prog { height:8px; background:#EDE7DD; border-radius:99px; overflow:hidden; width:120px; } .prog span { display:block; height:100%; background:linear-gradient(90deg,#16A34A,#0F754C); border-radius:99px; }
+.ln { display:grid; grid-template-columns: 1fr 120px 140px; gap:8px; align-items:center; padding:12px; margin-bottom:8px; background:var(--fill); border-radius:14px; }
+.ln.has-cost { grid-template-columns: 1fr 120px 140px 130px; }
+.ln .nm strong { font-size:14px; font-weight:700; display:block; margin-bottom:2px; }
+.ln.done { background:#E9F6EF; } .ln.done .nm strong::before { content:"✓ "; color: var(--green); }
+.ln input, .ln select { min-height:44px; padding:8px 10px; border:1px solid var(--border); border-radius:12px; font-size:14px; font-family:inherit; width:100%; background:#fff; }
+.ln input:focus, .ln select:focus { outline:none; border-color:var(--red); box-shadow:0 0 0 4px rgba(184,41,41,.10); }
+.ln input.q { font-weight:800; text-align:center; font-size:17px; }
 @media (max-width: 640px) { .ln, .ln.has-cost { grid-template-columns: 1fr 1fr; } .ln .nm { grid-column: 1 / -1; } }
-.sticky-bar { position: sticky; bottom: 0; background: rgba(255,255,255,.97); border-top: 1px solid var(--border); padding: 10px; display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; margin: 0 -16px -16px; border-radius: 0 0 14px 14px; }
-.var-pos { color: var(--green); font-weight:700; } .var-neg { color: var(--red); font-weight:700; }
+.sticky-bar { position: sticky; bottom: 0; background: rgba(255,255,255,.96); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-top: 1px solid var(--border); padding: 12px; display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; margin: 8px -16px -16px; border-radius: 0 0 18px 18px; }
+.var-pos { color: var(--green); font-weight:700; } .var-neg { color: #B42318; font-weight:700; }
 .sumgrid { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin-bottom:12px; }
-.sumgrid div { background:#FCFAF7; border:1px solid var(--border); border-radius:10px; padding:9px; } .sumgrid small { display:block; font-size:11px; color:var(--muted); font-weight:700; } .sumgrid strong { font-size:15px; }
+.sumgrid div { background:var(--fill); border-radius:14px; padding:11px; } .sumgrid small { display:block; font-size:11px; color:var(--muted); font-weight:700; } .sumgrid strong { font-size:16px; font-weight:800; }
 .store-pick { display:grid; grid-template-columns: repeat(2, 1fr); gap:8px; } @media (min-width: 800px) { .store-pick { grid-template-columns: repeat(4, 1fr); } }
-.store-pick label { border:1px solid var(--border); border-radius:10px; padding:10px; cursor:pointer; font-size:13px; font-weight:700; display:flex; gap:6px; align-items:center; }
+.store-pick label { background:var(--fill); border:2px solid transparent; border-radius:14px; padding:12px; cursor:pointer; font-size:13px; font-weight:700; display:flex; gap:6px; align-items:center; }
+.store-pick label:has(input:checked) { border-color: var(--red); background:#FDF0F0; }
 .store-pick input:checked + span { color: var(--red); }
 ';
 $right = invl_branch_switcher($branchId, $branches, 'stock_count.php') . '<a class="btn btn-light btn-sm" href="inventory_items.php"><i class="bi bi-card-list"></i> بطاقات الأصناف</a>';

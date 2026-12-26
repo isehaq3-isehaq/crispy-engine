@@ -141,29 +141,33 @@ $allNames = array_map(fn($i) => $i['name_ar'], array_filter($items, fn($i) => $i
 $unitsJs = json_encode(array_column($items, 'base_unit', 'name_ar'), JSON_UNESCAPED_UNICODE);
 
 $css = '
-.kpis { display:grid; grid-template-columns: repeat(2, 1fr); gap:8px; margin-bottom:14px; }
-@media (min-width: 900px) { .kpis { grid-template-columns: repeat(5, 1fr); } }
-.kpi { background:#fff; border:1px solid var(--border); border-radius:12px; padding:10px 12px; text-decoration:none; color:inherit; display:block; }
-.kpi small { display:block; font-size:11px; color:var(--muted); font-weight:700; } .kpi strong { font-size:17px; }
-.kpi.k-red strong { color: var(--red); } .kpi.k-orange strong { color: var(--orange); } .kpi.k-green strong { color: var(--green); }
-.it-list { display:flex; flex-direction:column; gap:8px; }
-.it-row { display:flex; gap:10px; align-items:center; background:#fff; border:1px solid var(--border); border-radius:12px; padding:10px 12px; text-decoration:none; color:inherit; flex-wrap:wrap; }
-.it-row:hover { border-color: var(--red); }
-.it-row.inactive { opacity:.55; }
-.it-name { flex: 1 1 220px; min-width:0; }
-.it-name strong { display:block; font-size:13.5px; }
-.it-chips { display:flex; gap:4px; flex-wrap:wrap; flex: 2 1 260px; }
-.chip { font-size:11px; background:#F7F3EC; border-radius:7px; padding:3px 7px; white-space:nowrap; }
-.chip.neg { background:#FEE2E2; color:var(--red); font-weight:700; }
-.it-val { font-weight:700; font-size:13px; min-width:80px; text-align:left; }
-.toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
-.toolbar .inp { max-width: 320px; }
-.bal-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
-.bal { border:1px solid var(--border); border-radius:10px; padding:9px; background:#FCFAF7; }
+.it-list { background:#fff; border-radius:18px; box-shadow:var(--shadow); overflow:hidden; }
+.it-row { display:grid; grid-template-columns:40px minmax(0,1fr) auto; gap:12px; align-items:center; padding:12px 14px; text-decoration:none; color:inherit; border-bottom:1px solid #F2EEE7; }
+.it-row:last-child { border-bottom:none; }
+.it-row:active { background:#FAF7F2; }
+.it-row.inactive { opacity:.5; }
+.it-ic { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-size:19px; background:#F1ECE4; }
+.it-ic.c-food { background:#E8F5EE; } .it-ic.c-packaging { background:#EFEAFE; } .it-ic.c-ready_to_sell { background:#FEF3DC; }
+.it-main { min-width:0; }
+.it-nm { display:block; font-size:14px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.it-sub { display:flex; gap:5px; margin-top:4px; overflow:hidden; flex-wrap:nowrap; align-items:center; }
+.chip { font-size:11px; background:#F5F1EA; color:#4B4F5B; border-radius:999px; padding:2px 8px; white-space:nowrap; font-weight:600; }
+.chip.neg { background:#FDE8E8; color:#B42318; font-weight:700; }
+.dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex:0 0 7px; }
+.dot.red { background:#E5484D; } .dot.orange { background:#F5A524; }
+.it-end { text-align:left; white-space:nowrap; }
+.it-end b { display:block; font-size:14.5px; font-weight:800; color:var(--ink); }
+.it-end b.neg { color:#B42318; }
+.it-end small { display:block; font-size:11px; color:var(--muted); }
+.toolbar { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+.toolbar #q { grid-column:1 / -1; }
+@media (min-width: 900px) { .toolbar { grid-template-columns: 2fr 1fr 1fr; } .toolbar #q { grid-column:auto; } }
+.bal-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:8px; }
+.bal { border-radius:14px; padding:11px 12px; background:var(--fill); }
 .bal small { display:block; color:var(--muted); font-size:11px; font-weight:700; } .bal strong { font-size:15px; }
 .bal.neg strong { color: var(--red); }
 .row-flex { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
-.dup-group { border:1px solid #FCD34D; background:#FFFBEB; border-radius:12px; padding:12px; margin-bottom:12px; }
+.dup-group { background:#fff; box-shadow:var(--shadow); border-right:4px solid #F5A524; border-radius:18px; padding:14px; margin-bottom:12px; }
 .dup-item { display:grid; grid-template-columns: 26px 1fr 170px; gap:8px; align-items:center; padding:7px 0; border-bottom:1px dashed #FDE68A; }
 .dup-item:last-of-type { border-bottom:none; }
 @media (max-width: 600px) { .dup-item { grid-template-columns: 26px 1fr; } .dup-item .dup-f { grid-column: 2; } }
@@ -352,12 +356,12 @@ echo invl_flash_html();
     <?php endforeach; ?>
 
 <?php else: ?>
-    <div class="kpis">
-        <a class="kpi" href="inventory_items.php"><small>الأصناف النشطة</small><strong><?php echo $kpi['items']; ?></strong></a>
-        <a class="kpi k-green" href="inventory_items.php"><small>قيمة المخزون (الفرع)</small><strong class="num"><?php echo number_format($kpi['value'], 3); ?></strong></a>
-        <a class="kpi k-red" href="#" onclick="setFlag('neg');return false;"><small>أرصدة سالبة</small><strong><?php echo $kpi['neg']; ?></strong></a>
-        <a class="kpi k-orange" href="#" onclick="setFlag('nocost');return false;"><small>رصيد بلا تكلفة</small><strong><?php echo $kpi['nocost']; ?></strong></a>
-        <a class="kpi k-orange" href="#" onclick="setFlag('low');return false;"><small>تحت الحد الأدنى</small><strong><?php echo $kpi['low']; ?></strong></a>
+    <div class="stats">
+        <a class="stat" href="inventory_items.php"><span class="si">📦</span><span><small>الأصناف النشطة</small><strong><?php echo $kpi['items']; ?></strong></span></a>
+        <a class="stat s-green" href="inventory_items.php"><span class="si">💰</span><span><small>قيمة المخزون</small><strong class="num"><?php echo number_format($kpi['value'], 3); ?></strong></span></a>
+        <a class="stat s-red" href="#" onclick="setFlag('neg');return false;"><span class="si">⚠️</span><span><small>أرصدة سالبة</small><strong><?php echo $kpi['neg']; ?></strong></span></a>
+        <a class="stat s-orange" href="#" onclick="setFlag('nocost');return false;"><span class="si">🏷️</span><span><small>بلا تكلفة</small><strong><?php echo $kpi['nocost']; ?></strong></span></a>
+        <a class="stat s-orange" href="#" onclick="setFlag('low');return false;"><span class="si">📉</span><span><small>تحت الحد</small><strong><?php echo $kpi['low']; ?></strong></span></a>
     </div>
     <?php if ($kpi['neg'] || $kpi['nocost']): ?><div class="alert alert-info">💡 الأرصدة السالبة والأصناف بلا تكلفة تُصحَّح بالجرد الافتتاحي: <a href="stock_count.php" style="font-weight:700;">ابدأ الجرد</a>.</div><?php endif; ?>
     <div class="toolbar">
@@ -374,20 +378,22 @@ echo invl_flash_html();
             $flags = trim(($x['neg'] ? 'neg ' : '') . ($x['nocost'] ? 'nocost ' : '') . ($low ? 'low ' : '') . (!$x['is_active'] ? 'inactive' : ''));
         ?>
             <a class="it-row <?php echo $x['is_active'] ? '' : 'inactive'; ?>" href="inventory_items.php?id=<?php echo $id; ?>" data-s="<?php echo invl_h(mb_strtolower($x['name_ar'] . ' ' . $x['name_en'] . ' ' . ($aliasText[$id] ?? ''))); ?>" data-cat="<?php echo invl_h($x['category']); ?>" data-flags="<?php echo $flags; ?>">
-                <div class="it-name"><strong><?php echo invl_h($x['name_ar']); ?></strong>
-                    <span class="badge"><?php echo invl_h($x['base_unit']); ?></span>
-                    <?php if ($x['alias_count']): ?><span class="badge b-blue"><?php echo (int)$x['alias_count']; ?> اسم مورد</span><?php endif; ?>
-                    <?php if ($x['neg']): ?><span class="badge b-red">سالب</span><?php endif; ?>
-                    <?php if ($x['nocost']): ?><span class="badge b-orange">بلا تكلفة</span><?php endif; ?>
-                    <?php if ($low): ?><span class="badge b-orange">تحت الحد</span><?php endif; ?>
-                </div>
-                <div class="it-chips">
-                    <?php foreach ($stores as $sk => $s): if (!isset($x['stores'][$sk])) continue; $q = $x['stores'][$sk]; ?>
-                        <span class="chip <?php echo $q < -0.0005 ? 'neg' : ''; ?>" title="<?php echo invl_h($s['label']); ?>"><?php echo $s['emoji']; ?> <span class="num"><?php echo invm_fmt($q); ?></span></span>
-                    <?php endforeach; ?>
-                    <?php if (!$x['stores']): ?><span class="muted">لا يوجد رصيد في هذا الفرع</span><?php endif; ?>
-                </div>
-                <div class="it-val num"><?php echo $x['value'] > 0 ? number_format($x['value'], 3) : '—'; ?></div>
+                <span class="it-ic c-<?php echo invl_h($x['category']); ?>"><?php echo ['food' => '🧂', 'packaging' => '🥤', 'ready_to_sell' => '🛍️', 'external' => '📦'][$x['category']] ?? '📦'; ?></span>
+                <span class="it-main">
+                    <span class="it-nm"><?php echo invl_h($x['name_ar']); ?></span>
+                    <span class="it-sub">
+                        <?php if ($x['neg']): ?><span class="dot red" title="سالب"></span><?php elseif ($x['nocost'] || $low): ?><span class="dot orange" title="<?php echo $x['nocost'] ? 'بلا تكلفة' : 'تحت الحد'; ?>"></span><?php endif; ?>
+                        <?php foreach ($stores as $sk => $st): if (!isset($x['stores'][$sk])) continue; $q = $x['stores'][$sk]; ?>
+                            <span class="chip <?php echo $q < -0.0005 ? 'neg' : ''; ?>" title="<?php echo invl_h($st['label']); ?>"><?php echo $st['emoji']; ?> <span class="num"><?php echo invm_fmt($q); ?></span></span>
+                        <?php endforeach; ?>
+                        <?php if (!$x['stores']): ?><span class="muted">لا رصيد في الفرع</span><?php endif; ?>
+                        <?php if ($x['alias_count']): ?><span class="chip" style="background:#EAF1FE;color:#1E40AF;">🔗 <?php echo (int)$x['alias_count']; ?></span><?php endif; ?>
+                    </span>
+                </span>
+                <span class="it-end">
+                    <b class="num<?php echo $x['total'] < -0.0005 ? ' neg' : ''; ?>"><?php echo invm_fmt($x['total']); ?></b>
+                    <small><?php echo invl_h($x['base_unit']); ?><?php echo $x['value'] > 0 ? ' · ' . number_format($x['value'], 3) : ''; ?></small>
+                </span>
             </a>
         <?php endforeach; ?>
     </div>

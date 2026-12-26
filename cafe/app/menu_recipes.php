@@ -82,14 +82,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $css = <<<CSS
-.prow { display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid #EDF2F7; text-decoration:none; color:var(--text); }
-.prow:hover { background:#FAF7F2; }
-.vchips { display:flex; gap:5px; flex-wrap:wrap; margin-inline-start:auto; justify-content:flex-end; }
-.vc { font-size:11px; padding:3px 8px; border-radius:7px; font-weight:700; }
-.vc.ok { background:#D1FAE5; color:var(--green); } .vc.no { background:#FEF3C7; color:#92400E; }
-.vcard { scroll-margin-top:14px; }
-.money { display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; margin-top:10px; }
-.money b { font-size:14px; }
+.plist { background:#fff; border-radius:18px; box-shadow:var(--shadow); overflow:hidden; }
+.prow { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; padding:12px 14px; border-bottom:1px solid #F2EEE7; text-decoration:none; color:var(--ink); }
+.prow:active { background:#FAF7F2; }
+.prow b { font-size:14px; font-weight:700; }
+.vchips { display:flex; gap:5px; flex-wrap:wrap; }
+.vc { font-size:11px; padding:3px 9px; border-radius:99px; font-weight:700; }
+.vc.ok { background:#E3F5EC; color:#0B5E3D; } .vc.no { background:#FEF3DC; color:#93370D; }
+.grp-c { margin:16px 4px 8px !important; font-size:12.5px !important; color:var(--ink) !important; font-weight:800 !important; }
+.vcard { scroll-margin-top:80px; }
+.money { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+.money > span { background:var(--fill); border-radius:12px; padding:9px 10px; font-size:11.5px; color:var(--muted); font-weight:700; }
+.money b { display:block; font-size:15px; color:var(--ink); font-weight:800; margin-top:2px; }
+.money .muted { grid-column:1 / -1; background:none; padding:0; font-weight:500; }
+.prodhead { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
 CSS;
 invl_head('وصفات المنتجات', 'ما يُخصم من المخازن عند بيع كل منتج بكل وعاء', $css, invl_branch_switcher($branchId, $branches, 'menu_recipes.php' . (isset($_GET['pid']) ? '?pid=' . intval($_GET['pid']) : '')));
 echo invl_flash_html();
@@ -111,8 +117,8 @@ if ($pid > 0):
     $invName = $pdo->prepare("SELECT i.item_name, i.unit, i.inventory_type, i.master_id FROM inventory i WHERE i.id = ?");
     ?>
     <a href="menu_recipes.php" class="btn btn-light btn-sm" style="margin-bottom:10px;">→ كل المنتجات</a>
-    <div class="card" style="padding:12px 16px;"><b style="font-size:16px;"><?php echo invl_h($p['name_ar']); ?></b> <span class="muted"><?php echo invl_h($p['category_name'] ?? ''); ?></span>
-        <a class="btn btn-light btn-sm" style="float:left;" href="product_management.php">إعداد المنتج (الأوعية والأصناف)</a></div>
+    <div class="card prodhead"><span><b style="font-size:18px; font-weight:800;"><?php echo invl_h($p['name_ar']); ?></b><br><span class="muted"><?php echo invl_h($p['category_name'] ?? ''); ?> · <?php echo count($vessels); ?> وعاء</span></span>
+        <a class="btn btn-light btn-sm" href="product_management.php">⚙️ إعداد المنتج</a></div>
     <?php foreach ($vessels as $vid => $v):
         $rec = invp_recipe($pdo, $pid, $vid);
         $legacy = [];
@@ -138,15 +144,15 @@ if ($pid > 0):
             <div class="card-title">🥤 <?php echo invl_h($v['name']); ?>
                 <?php if ($rec): ?><span class="badge b-green">✅ وصفة مفعّلة</span><?php elseif ($legacy): ?><span class="badge b-orange">وصفة قديمة — احفظها لتعتمد</span><?php else: ?><span class="badge b-orange">⚠️ لا شيء يُخصم عند البيع</span><?php endif; ?></div>
             <?php if ($vesselSuggest): ?><p class="muted" style="margin-bottom:6px;">💡 أضفنا الوعاء نفسه كاقتراح (يُخصم كوب لكل بيع). احذفه إن كان الوعاء يُعاد استخدامه (زجاج).</p><?php endif; ?>
-            <div class="tbl-wrap"><table class="tbl lt">
+            <div class="tbl-wrap"><table class="tbl lt tbl-stack">
                 <thead><tr><th>الصنف</th><th>الكمية لكل قطعة مباعة</th><th>الوحدة</th><th>يُخصم من</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($rows as $l): ?>
-                    <tr><td><input class="inp li" name="l_item[]" list="itemsList" value="<?php echo invl_h($l['name']); ?>"></td>
-                        <td><input class="inp" name="l_qty[]" inputmode="decimal" value="<?php echo $l['qty'] === '' ? '' : invm_num((float)$l['qty']); ?>" style="max-width:110px;"></td>
-                        <td class="muted lu"><?php echo invl_h($l['unit']); ?></td>
-                        <td><select class="inp ls" name="l_store[]"><?php foreach ($stores as $k => $st): ?><option value="<?php echo $k; ?>"<?php echo ($l['store'] ?: 'kitchen_fluid') === $k ? ' selected' : ''; ?>><?php echo $st['emoji'] . ' ' . invl_h($st['short']); ?></option><?php endforeach; ?></select></td>
-                        <td><button type="button" class="btn btn-light btn-sm" onclick="this.closest('tr').remove()">✕</button></td></tr>
+                    <tr><td><input class="inp li" name="l_item[]" list="itemsList" placeholder="اسم الصنف" value="<?php echo invl_h($l['name']); ?>"></td>
+                        <td data-l="الكمية لكل قطعة"><input class="inp" name="l_qty[]" inputmode="decimal" value="<?php echo $l['qty'] === '' ? '' : invm_num((float)$l['qty']); ?>"></td>
+                        <td class="muted lu" data-l="الوحدة"><?php echo invl_h($l['unit']); ?></td>
+                        <td data-l="يُخصم من"><select class="inp ls" name="l_store[]"><?php foreach ($stores as $k => $st): ?><option value="<?php echo $k; ?>"<?php echo ($l['store'] ?: 'kitchen_fluid') === $k ? ' selected' : ''; ?>><?php echo $st['emoji'] . ' ' . invl_h($st['short']); ?></option><?php endforeach; ?></select></td>
+                        <td class="x-cell"><button type="button" class="btn btn-light btn-sm" onclick="this.closest('tr').remove()">✕</button></td></tr>
                 <?php endforeach; ?>
                 </tbody>
             </table></div>
@@ -162,9 +168,9 @@ if ($pid > 0):
                 echo implode(' · ', $vp); ?></div>
             <?php endif; ?>
             <div class="money">
-                <span>سعر البيع: <b class="num"><?php echo number_format($v['price'], 3); ?></b></span>
-                <span>تكلفة الوصفة: <b class="num"><?php echo number_format($cost, 3); ?></b></span>
-                <?php if ($v['price'] > 0): ?><span>الهامش: <b class="num" style="color:<?php echo $cost / $v['price'] > 0.45 ? 'var(--red)' : 'var(--green)'; ?>"><?php echo round((1 - $cost / $v['price']) * 100); ?>%</b></span><?php endif; ?>
+                <span>سعر البيع<b class="num"><?php echo number_format($v['price'], 3); ?></b></span>
+                <span>التكلفة<b class="num"><?php echo number_format($cost, 3); ?></b></span>
+                <?php if ($v['price'] > 0): ?><span>الهامش<b class="num" style="color:<?php echo $cost / $v['price'] > 0.45 ? 'var(--red)' : 'var(--green)'; ?>"><?php echo round((1 - $cost / $v['price']) * 100); ?>%</b></span><?php endif; ?>
                 <span class="muted">(من متوسط تكلفة الأصناف الحالية)</span>
             </div>
             <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
@@ -197,15 +203,17 @@ foreach ($products as $p) foreach (mr_vessels($p) as $vid => $v) { $tot++; if (!
     <div class="card-title">🧾 المنتجات <span class="badge <?php echo $done === $tot ? 'b-green' : 'b-orange'; ?>" style="margin-inline-start:auto;"><?php echo $done; ?> / <?php echo $tot; ?> وعاء له وصفة</span></div>
     <p class="muted" style="margin-bottom:8px;">المنتج بلا وصفة يُباع عادياً بدون خصم من المخزن. ابدأ بالأكثر مبيعاً.</p>
     <input class="inp" id="q" placeholder="🔍 بحث عن منتج..." style="margin-bottom:6px;">
-    <?php $cat = null; foreach ($products as $p):
-        if (($p['category_name'] ?? '') !== $cat) { $cat = $p['category_name'] ?? ''; echo '<div class="grp-c muted" style="margin:12px 4px 2px; font-weight:700;">' . invl_h($cat ?: 'بدون تصنيف') . '</div>'; } ?>
+</div>
+<div>
+    <?php $cat = null; $open = false; foreach ($products as $p):
+        if (($p['category_name'] ?? '') !== $cat) { $cat = $p['category_name'] ?? ''; echo ($open ? '</div>' : '') . '<div class="grp-c muted">' . invl_h($cat ?: 'بدون تصنيف') . '</div><div class="plist">'; $open = true; } ?>
         <a class="prow" href="menu_recipes.php?pid=<?php echo (int)$p['id']; ?>" data-n="<?php echo invl_h($p['name_ar']); ?>">
             <b><?php echo invl_h($p['name_ar']); ?></b>
             <span class="vchips"><?php foreach (mr_vessels($p) as $vid => $v): $n = $have[(int)$p['id']][$vid] ?? 0; $lg = $legacyHave[(int)$p['id']][$vid] ?? 0; ?>
                 <span class="vc <?php echo ($n || $lg) ? 'ok' : 'no'; ?>"><?php echo invl_h($v['name']); ?> <?php echo $n ? '✅ ' . $n : ($lg ? '✅ ' . $lg . ' (قديمة)' : '—'); ?></span>
             <?php endforeach; ?></span>
         </a>
-    <?php endforeach; ?>
+    <?php endforeach; echo $open ? '</div>' : ''; ?>
 </div>
 <?php
 invl_foot(<<<'JS'
