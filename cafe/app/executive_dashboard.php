@@ -593,7 +593,7 @@ if (isset($pdo)) {
                         <?php foreach (CAFE_ACTION_PERMS as $ak => $av): ?>
                         <label class="perm-item">
                             <input type="checkbox" name="perms[]" class="job-perm-checkbox-item" value="act:<?php echo $ak; ?>">
-                            <span><i class="bi bi-pencil-square"></i> <?php echo htmlspecialchars($av[0]); ?></span>
+                            <span><i class="bi <?php echo strpos($ak, 'delete') !== false ? 'bi-trash3' : 'bi-pencil-square'; ?>"></i> <?php echo htmlspecialchars($av[0]); ?></span>
                         </label>
                         <?php endforeach; ?>
                     </div>
@@ -625,7 +625,7 @@ if (isset($pdo)) {
                                         if(!empty($perms_arr)) {
                                             $perm_labels_ar = ['view_orders' => 'رؤية الطلبات', 'create_orders' => 'المبيعات والـ POS', 'manage_kitchen' => 'المطبخ والوردية', 'manage_drinks' => 'طاولة المشروبات', 'view_reports' => 'التقارير المالية'];
                                             foreach($perms_arr as $p) {
-                                                $lbl = $perm_labels_ar[$p] ?? ((strncmp((string)$p, 'page:', 5) === 0 && isset(CAFE_PAGE_PERMS[substr($p, 5)])) ? '📄 ' . CAFE_PAGE_PERMS[substr($p, 5)][0] : ((strncmp((string)$p, 'act:', 4) === 0 && isset(CAFE_ACTION_PERMS[substr($p, 4)])) ? '✏️ ' . CAFE_ACTION_PERMS[substr($p, 4)][0] : $p));
+                                                $lbl = $perm_labels_ar[$p] ?? ((strncmp((string)$p, 'page:', 5) === 0 && isset(CAFE_PAGE_PERMS[substr($p, 5)])) ? '📄 ' . CAFE_PAGE_PERMS[substr($p, 5)][0] : ((strncmp((string)$p, 'act:', 4) === 0 && isset(CAFE_ACTION_PERMS[substr($p, 4)])) ? (strpos((string)$p, 'delete') !== false ? '🗑️ ' : '✏️ ') . CAFE_ACTION_PERMS[substr($p, 4)][0] : $p));
                                                 echo '<span class="badge-perm">' . htmlspecialchars($lbl) . '</span>';
                                             }
                                         } else {

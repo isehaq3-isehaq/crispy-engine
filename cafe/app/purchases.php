@@ -27,6 +27,7 @@ include_once __DIR__ . '/inventory_lib.php';
 include_once __DIR__ . '/purchase_edit_lib.php';
 include_once __DIR__ . '/purchase_unit_lib.php';
 $PE_CAN = cafe_action_allowed('purchases_edit');
+$PD_CAN = cafe_action_allowed('purchases_delete');
 $PE_IS_EXEC = (($_SESSION['role'] ?? '') === 'executive');
 
 // 🏬 فرع الاستلام: نفس الفرع المختار في شاشة المخازن (للمدير التنفيذي) أو فرع المستخدم
@@ -363,6 +364,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_edit_invoice']) 
     }
 }
 
+// 🗑️ حذف فاتورة محفوظة — للمدير التنفيذي أو من مُنح صلاحية «حذف فواتير المشتريات المحفوظة»
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_purchase_invoice']) && isset($pdo)) {
+    $pd_id = intval($_POST['pd_id'] ?? 0);
+    $pd_cur = $pd_id > 0 ? pe_load($pdo, $pd_id) : null;
+    if (!$PD_CAN) {
+        $error_message = '🔐 حذف فواتير المشتريات للمدير التنفيذي أو لمن مُنح هذه الصلاحية فقط.';
+    } elseif (!$pd_cur) {
+        $error_message = 'الفاتورة غير موجودة.';
+    } elseif (!$PE_IS_EXEC && intval($pd_cur['branch_id'] ?? 1) !== $my_branch_id) {
+        $error_message = 'خطأ أمني: لا يمكنك حذف فاتورة تخص فرعاً آخر.';
+    } else {
+        $pd_res = pe_delete($pdo, $pd_id, intval($_SESSION['user_id']), (string)($_SESSION['full_name'] ?? ($_SESSION['user_name'] ?? ($_SESSION['username'] ?? ''))));
+        if ($pd_res['ok']) { $success_message = $pd_res['msg']; $_GET['edit'] = ''; } else { $error_message = $pd_res['msg']; }
+    }
+}
+
 // 🧾 قائمة الفواتير المحفوظة + الفاتورة المفتوحة للتعديل
 $pe_list = []; $pe_edit = null; $pe_history = [];
 $pe_q = trim((string)($_GET['pq'] ?? ''));
@@ -485,7 +502,10 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
         .pe-item-main small { color: var(--text-muted); font-size: 11px; }
         .pe-item-amt { font-weight: 800; font-size: 14px; white-space: nowrap; }
         .pe-edited { color: #D97706; font-weight: bold; }
-        .btn-edit-pe { background: #D97706; color: #fff; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: bold; text-decoration: none; white-space: nowrap; }
+        .pe-btns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+        .pe-del-form { margin: 0; }
+        .btn-del-pe { width: 100%; background: #fff; color: #B82929; border: 1px solid #F3B4B4; border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: bold; cursor: pointer; font-family: inherit; white-space: nowrap; }
+        .btn-edit-pe { text-align: center; background: #D97706; color: #fff; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: bold; text-decoration: none; white-space: nowrap; }
         .table-input { padding: 8px; border: 1px solid #CBD5E0; border-radius: 6px; width: 100%; font-size: 13px; background: white; outline: none; color: var(--text-dark); }
         
         .alert-box { padding: 12px 18px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; font-weight: bold; text-align: center; display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -763,7 +783,14 @@ $pe_branch_names = array_column($purchase_branches, 'branch_name', 'id');
                             <?php if (!empty($pl['edited_at'])): ?> · <span class="pe-edited">معدّلة</span><?php endif; ?></small>
                         </div>
                         <div class="pe-item-amt"><?php echo number_format($orig, 3); ?></div>
-                        <?php if ($PE_CAN): ?><a class="btn-edit-pe" href="purchases.php?edit=<?php echo (int)$pl['id']; ?>#peForm"><i class="bi bi-pencil-square"></i> تعديل</a><?php endif; ?>
+                        <?php if ($PE_CAN || $PD_CAN): ?><div class="pe-btns">
+                            <?php if ($PE_CAN): ?><a class="btn-edit-pe" href="purchases.php?edit=<?php echo (int)$pl['id']; ?>#peForm"><i class="bi bi-pencil-square"></i> تعديل</a><?php endif; ?>
+                            <?php if ($PD_CAN): ?><form method="POST" action="purchases.php#peList" class="pe-del-form" onsubmit="return pdConfirm(this)" data-paid="<?php echo (float)$pl['paid'] > 0.0005 ? '1' : '0'; ?>" data-label="#<?php echo (int)$pl['id']; ?> · <?php echo htmlspecialchars($pl['supplier_name']); ?> · <?php echo number_format($orig, 3); ?>">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                                <input type="hidden" name="pd_id" value="<?php echo (int)$pl['id']; ?>">
+                                <button type="submit" name="delete_purchase_invoice" class="btn-del-pe" title="حذف الفاتورة"><i class="bi bi-trash3"></i> حذف</button>
+                            </form><?php endif; ?>
+                        </div><?php endif; ?>
                     </div>
                     <?php endforeach; ?>
                 </div>
@@ -782,6 +809,8 @@ function puPreview(el){ const tr=el.closest('tr'); if(!tr) return;
   if (Math.abs(f-1)<0.0005 && ((pu==='كيلو'&&u==='جرام')||(pu==='لتر'&&u==='ملي'))) { bad=true; txt+='<br>⚠️ الكيلو = 1000 جرام واللتر = 1000 ملي: اكتب المعامل 1000 أو غيّر وحدة الصرف'; }
   box.innerHTML=txt; box.classList.toggle('pu-bad', bad); }
 document.addEventListener('DOMContentLoaded', ()=>document.querySelectorAll('.pu-factor').forEach(puPreview));
+function pdConfirm(f){ if (f.dataset.paid==='1') { alert('لا يمكن حذف هذه الفاتورة: سُجّلت عليها دفعات سداد. يمكنك تعديلها بدلاً من ذلك.'); return false; }
+  return confirm('🗑️ حذف الفاتورة '+f.dataset.label+' ؟\n\nستُخصم كمياتها من المخزن وتُصحَّح تكلفة الأصناف، ولا يمكن التراجع.'); }
 function peSum(){ let t=0; document.querySelectorAll('#peRows .pe-price').forEach(i=>t+=parseFloat(i.value)||0); const e=document.getElementById('peSumVal'); if(e) e.textContent=t.toFixed(3); }
 function peDel(b){ const rows=document.querySelectorAll('#peRows tr'); if(rows.length<=1){ alert('لا بد من بند واحد على الأقل.'); return; } b.closest('tr').remove(); peSum(); }
 let peIdx = 1000;

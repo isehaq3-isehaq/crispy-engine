@@ -82,6 +82,56 @@ if (!function_exists('pe_ensure')) {
         return $out;
     }
 
+    // عكس أثر بنود فاتورة على المخزون والمتوسط المرجّح (داخل Transaction). يعيد رقم سند العكس.
+    function pe_reverse_lines(PDO $pdo, array $before, int $oldBranch, int $who, string $note): string {
+        $revVoucher = inv_next_voucher_no($pdo, $oldBranch, 'purchase');
+        foreach (pe_resolve_old_lines($pdo, $before, $oldBranch) as $old) {
+            $q = (float)$old['consumption_qty'];
+            if ($q <= 0 || $old['_item_id'] <= 0) continue;
+            $r = $pdo->prepare("SELECT id, branch_id, quantity, avg_unit_cost, unit FROM inventory WHERE id = ? FOR UPDATE"); $r->execute([$old['_item_id']]);
+            $row = $r->fetch(PDO::FETCH_ASSOC);
+            if (!$row) continue;
+            $c = ((float)$old['price'] > 0) ? (float)$old['price'] / $q : 0;
+            $Q = (float)$row['quantity']; $A = (float)$row['avg_unit_cost'];
+            $nQ = $Q - $q;
+            $nA = $A;
+            if ($c > 0 && $Q > 0 && $nQ > 0.0005) { $nA = (($Q * $A) - ($q * $c)) / $nQ; if ($nA < 0) $nA = $A; }
+            $pdo->prepare("UPDATE inventory SET quantity = ?, avg_unit_cost = ? WHERE id = ?")->execute([$nQ, $nA, $row['id']]);
+            inv_log_movement($pdo, [
+                'branch_id' => (int)$row['branch_id'], 'voucher_no' => $revVoucher, 'movement_type' => 'purchase',
+                'item_id' => (int)$row['id'], 'item_name' => $old['item_name'], 'from_store' => 'main_hub', 'to_store' => null,
+                'qty' => -$q, 'unit' => $row['unit'], 'unit_cost' => $c, 'balance_after' => $nQ,
+                'note' => mb_substr($note, 0, 250), 'created_by' => $who,
+            ]);
+        }
+        return $revVoucher;
+    }
+
+    // 🗑️ حذف فاتورة مشتريات: يُعكس أثرها على المخزون ثم تُحذف، ويبقى سجلها في purchase_edits
+    function pe_delete(PDO $pdo, int $id, int $userId, string $userName = ''): array {
+        try {
+            $pdo->beginTransaction();
+            $s = $pdo->prepare("SELECT id FROM purchases WHERE id = ? FOR UPDATE"); $s->execute([$id]);
+            if (!$s->fetch()) { $pdo->rollBack(); return ['ok' => false, 'msg' => 'الفاتورة غير موجودة.']; }
+            $before = pe_load($pdo, $id);
+            if ((float)$before['paid'] > 0.0005) {
+                $pdo->rollBack();
+                return ['ok' => false, 'msg' => 'لا يمكن حذف الفاتورة: سُجّلت عليها دفعات سداد بمبلغ ' . number_format((float)$before['paid'], 3) . '. يمكنك تعديلها بدلاً من ذلك.'];
+            }
+            $rev = pe_reverse_lines($pdo, $before, (int)($before['branch_id'] ?? 1), $userId, mb_substr('حذف فاتورة ' . $before['supplier_name'] . ' #' . $id, 0, 250));
+            $pdo->prepare("DELETE FROM purchase_items WHERE purchase_id = ?")->execute([$id]);
+            $pdo->prepare("DELETE FROM purchases WHERE id = ?")->execute([$id]);
+            $pdo->prepare("INSERT INTO purchase_edits (purchase_id, edited_by, editor_name, before_json, after_json) VALUES (?, ?, ?, ?, ?)")
+                ->execute([$id, $userId ?: null, mb_substr($userName, 0, 150), json_encode($before, JSON_UNESCAPED_UNICODE), json_encode(['deleted' => true, 'reverse_voucher' => $rev], JSON_UNESCAPED_UNICODE)]);
+            $pdo->commit();
+            return ['ok' => true, 'msg' => 'تم حذف الفاتورة #' . $id . ' (' . $before['supplier_name'] . ') وخصم كمياتها من المخزن (سند ' . $rev . ') 🗑️'];
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('Purchase delete #' . $id . ': ' . $e->getMessage());
+            return ['ok' => false, 'msg' => 'تعذّر حذف الفاتورة، لم يتغير شيء.'];
+        }
+    }
+
     /**
      * $data: supplier_name, invoice_date, payment_method, total_amount, branch_id,
      *        items: [[name, qty, purchase_unit, unit, factor, item_type, price], ...]
@@ -122,26 +172,7 @@ if (!function_exists('pe_ensure')) {
             $noteTag = mb_substr('تعديل فاتورة ' . $supplier . ' #' . $id, 0, 250);
 
             // 1) عكس أثر البنود القديمة على المخزون والمتوسط المرجّح
-            $revVoucher = inv_next_voucher_no($pdo, $oldBranch, 'purchase');
-            foreach (pe_resolve_old_lines($pdo, $before, $oldBranch) as $old) {
-                $q = (float)$old['consumption_qty'];
-                if ($q <= 0 || $old['_item_id'] <= 0) continue;
-                $r = $pdo->prepare("SELECT id, branch_id, quantity, avg_unit_cost, unit FROM inventory WHERE id = ? FOR UPDATE"); $r->execute([$old['_item_id']]);
-                $row = $r->fetch(PDO::FETCH_ASSOC);
-                if (!$row) continue;
-                $c = ((float)$old['price'] > 0) ? (float)$old['price'] / $q : 0;
-                $Q = (float)$row['quantity']; $A = (float)$row['avg_unit_cost'];
-                $nQ = $Q - $q;
-                $nA = $A;
-                if ($c > 0 && $Q > 0 && $nQ > 0.0005) { $nA = (($Q * $A) - ($q * $c)) / $nQ; if ($nA < 0) $nA = $A; }
-                $pdo->prepare("UPDATE inventory SET quantity = ?, avg_unit_cost = ? WHERE id = ?")->execute([$nQ, $nA, $row['id']]);
-                inv_log_movement($pdo, [
-                    'branch_id' => (int)$row['branch_id'], 'voucher_no' => $revVoucher, 'movement_type' => 'purchase',
-                    'item_id' => (int)$row['id'], 'item_name' => $old['item_name'], 'from_store' => 'main_hub', 'to_store' => null,
-                    'qty' => -$q, 'unit' => $row['unit'], 'unit_cost' => $c, 'balance_after' => $nQ,
-                    'note' => mb_substr('عكس بنود قبل ' . $noteTag, 0, 250), 'created_by' => $who,
-                ]);
-            }
+            $revVoucher = pe_reverse_lines($pdo, $before, $oldBranch, $who, 'عكس بنود قبل ' . $noteTag);
             $pdo->prepare("DELETE FROM purchase_items WHERE purchase_id = ?")->execute([$id]);
 
             // 2) تطبيق البنود الجديدة على مخزن فرع الاستلام
