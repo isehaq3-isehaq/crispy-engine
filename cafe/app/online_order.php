@@ -1769,6 +1769,13 @@ let uniActiveProduct = null;
 let uniActiveVesselId = null;
 let uniActiveVesselName = "";
 let uniActiveVesselPrice = 0;
+// 🪑🌐 توفر الوعاء (من «إدارة المنتجات»): طلب الطاولة يعرض المتاح داخل المقهى، والطلب الأونلاين يعرض المتاح أونلاين (وليس «داخل المقهى فقط»)
+const SAYYAR_VESSEL_CTX = <?php echo json_encode(!empty($tq_cur) ? 'dine_in' : 'online'); ?>;
+function sayyarVesselAvailable(v) {
+    const a = v && v.availability; if (!a || typeof a !== 'object') return true;
+    if (SAYYAR_VESSEL_CTX === 'dine_in') return !!a.dine_in;
+    return !!a.online && !a.dine_in_only;
+}
 let uniActiveVariants = []; let uniActiveVariantName = ""; let uniActiveVariantPrice = 0; // 🧩 الصنف المختار
 // 🧩 «تشكيلة يختارها الزبون» (مثل سمبوسة مشكّلة): تحديد القطع من أصناف المنتج الأخرى — اختياري، وبدونه تبقى مشكّلة عادية
 let uniMixVar = null; let uniMix = {};
@@ -1838,6 +1845,7 @@ function handleProductClickSelectionFromAttr(btnEl) {
 
         let vessels = []; let addons = [];
         try { if (prodObj.vessels_json) vessels = JSON.parse(prodObj.vessels_json); } catch(e){}
+        if (Array.isArray(vessels)) { const vf = vessels.filter(sayyarVesselAvailable); if (vf.length) vessels = vf; } // 🪑🥡🌐 توفر الوعاء حسب إعداد المدير
         try { if (prodObj.addons_json) addons = JSON.parse(prodObj.addons_json); } catch(e){}
         let variants = []; try { if (prodObj.variants_json) variants = JSON.parse(prodObj.variants_json); } catch(e){}
         if (!Array.isArray(variants)) variants = [];

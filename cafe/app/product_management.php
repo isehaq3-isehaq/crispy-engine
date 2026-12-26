@@ -586,6 +586,11 @@ if (isset($pdo)) {
         
         .dynamic-row-box { background: #FAF9F5; border: 1px dashed var(--pm-border); padding: 12px; border-radius: 10px; margin-bottom: 15px; }
         .dynamic-input-item { display: grid; grid-template-columns: 1.8fr 1fr auto; gap: 10px; align-items: center; margin-bottom: 8px; }
+        /* 📱 أسماء المواد الطويلة في القوائم كانت توسّع النموذج أكبر من الشاشة (مثل شاي كرك بعدة أوعية) */
+        .dynamic-input-item > * { min-width: 0; }
+        .dynamic-input-item select, .vessel-row-wrapper select, .variant-row-wrapper select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+        .vessel-row-wrapper, .variant-row-wrapper, .dynamic-row-box, #mainProductFormElement { min-width: 0; max-width: 100%; }
+        .vessel-row-wrapper label, .variant-row-wrapper label { white-space: normal !important; }
         
         .btn-action-master { background: var(--pm-red); color: #FFF; border: none; padding: 11px 20px; border-radius: 8px; font-weight: bold; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 10px rgba(184, 41, 41, 0.2); justify-content: center; width: 100%; transition: all 0.3s; }
         .btn-action-secondary { background: var(--pm-green); color: white; padding: 5px 10px; border: none; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; }

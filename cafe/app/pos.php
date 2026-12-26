@@ -2117,6 +2117,13 @@ let uniActiveProduct = null;
 let uniActiveVesselId = null;
 let uniActiveVesselName = "";
 let uniActiveVesselPrice = 0;
+// 🪑🥡🌐 توفر الوعاء (من «إدارة المنتجات»): الكاشير يعرض ما هو متاح داخل المقهى أو سفري، وطلب السيارة يعرض المتاح سفري فقط
+function sayyarVesselAvailable(v) {
+    const a = v && v.availability; if (!a || typeof a !== 'object') return true;
+    const t = document.querySelector('input[name="order_type"]:checked');
+    if (t && t.value === 'car') return !!a.takeaway && !a.dine_in_only;
+    return !!a.dine_in || !!a.takeaway;
+}
 let uniActiveVariants = []; let uniActiveVariantName = ""; let uniActiveVariantPrice = 0; // 🧩 الصنف المختار
 // 🧩 «تشكيلة يختارها الزبون» (مثل سمبوسة مشكّلة): تحديد القطع من أصناف المنتج الأخرى — اختياري، وبدونه تبقى مشكّلة عادية
 let uniMixVar = null; let uniMix = {};
@@ -3609,6 +3616,7 @@ function handleProductClickSelectionFromAttr(btnEl) {
         document.getElementById('uniModalQtyValue').innerText = uniCurrentQty;
         let vessels = []; let addons = [];
         try { if (prodObj.vessels_json) vessels = JSON.parse(prodObj.vessels_json); } catch(e){}
+        if (Array.isArray(vessels)) { const vf = vessels.filter(sayyarVesselAvailable); if (vf.length) vessels = vf; } // 🪑🥡🌐 توفر الوعاء حسب إعداد المدير
         try { if (prodObj.addons_json) addons = JSON.parse(prodObj.addons_json); } catch(e){}
         let variants = []; try { if (prodObj.variants_json) variants = JSON.parse(prodObj.variants_json); } catch(e){}
         if (!Array.isArray(variants)) variants = [];
