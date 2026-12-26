@@ -9,7 +9,7 @@ const CAFE_PAGE_PERMS = [
     'expenses'                  => ['المصاريف وسندات الصرف', 'expenses.php', 'bi-receipt', 'مالية'],
     'financial_closing'         => ['متابعة الإغلاق المالي (عرض)', 'financial_closing.php', 'bi-clipboard-data', 'مالية'],
     'invoices'                  => ['الفواتير وإلغاؤها', 'invoices.php', 'bi-receipt', 'مالية'],
-    'general_ledger'            => ['حساب الأستاذ العام (الموحد)', 'general_ledger.php', 'bi-journal-check', 'مالية'],
+    'general_ledger'            => ['حساب الأستاذ العام (الأرصدة، الكشوف، القيود، دليل الحسابات)', 'general_ledger.php', 'bi-journal-check', 'مالية'],
     'payroll'                   => ['الرواتب والسلفيات', 'payroll.php', 'bi-calculator-fill', 'مالية'],
     'executive_reports'         => ['التقارير الشاملة', 'executive_reports.php', 'bi-graph-up-arrow', 'مالية'],
     'financial_audit_dashboard' => ['لوحة التدقيق المالي', 'financial_audit_dashboard.php', 'bi-shield-check', 'مالية'],
@@ -35,6 +35,7 @@ const CAFE_ACTION_PERMS = [
     'production_formulas' => ['إدارة تركيبات الإنتاج (الشاي والدفعات)', 'kitchen_production'],
     'secret_blends'    => ['الخلطات السرية: تحضيرها ورؤية مكوناتها', 'kitchen_production'],
     'prep_request'     => ['إرسال طلبات التحضير للمطبخ (مثل 3 لتر كرك)', 'kitchen_production'],
+    'gl_post'          => ['حساب الأستاذ: إضافة القيود اليدوية والحسابات (رأس المال وغيره) وإلغاؤها', 'general_ledger'],
 ];
 
 // الأدوار التي تملك كل صفحة أصلاً (لإخفاء الرابط المكرر في القائمة الجانبية)

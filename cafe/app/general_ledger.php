@@ -1,533 +1,425 @@
 <?php
-// general_ledger.php
-// نظام حساب الأستاذ العام المركزي والتحويلات المالية للشركة - خاص بالمدير التنفيذي حصرياً - شاي سيّار
+/**
+ * الملف: general_ledger.php
+ * الوظيفة: 📒 حساب الأستاذ العام بالقيد المزدوج.
+ *  - الأرصدة: ميزان مراجعة لكل الحسابات (أول المدة، مدين، دائن، الرصيد) مجمّعة حسب النوع، وصافي ربح الفترة.
+ *    ملخص أو تفصيلي (دفتر اليومية بكل القيود)، والضغط على أي حساب يفتح كشف حسابه برصيد متحرك.
+ *  - القيود اليدوية: تحويل بين حسابين (إيداع رأس مال، مسحوبات المالك، إيداع نقد الإدارة في البنك…) مع الإلغاء بسبب.
+ *  - دليل الحسابات: حسابات النظام التلقائية + حسابات يضيفها المدير (رأس المال، قروض، أصول…) برصيد افتتاحي.
+ * الأرقام تُبنى من مصادرها (المبيعات، المصروفات، المشتريات، البنوك، الإغلاق) عبر gl_lib.php، والطباعة A4 والتصدير Excel.
+ */
 
-session_start();
-
-// 🔒 حظر الوصول الصارم والتأكد من صلاحية المدير التنفيذي حصرياً
+if (session_status() === PHP_SESSION_NONE) session_start();
 require_once __DIR__ . '/page_perm_lib.php';
-if (!isset($_SESSION['user_id']) || ($_SESSION['role'] !== 'executive' && !cafe_page_allowed('general_ledger'))) {
-    header("Location: login.php");
+$role = $_SESSION['role'] ?? '';
+if (!isset($_SESSION['user_id']) || ($role !== 'executive' && !cafe_page_allowed('general_ledger'))) { header('Location: login.php'); exit; }
+if (file_exists(__DIR__ . '/db.php')) include_once __DIR__ . '/db.php';
+require_once __DIR__ . '/inv_layout.php';
+require_once __DIR__ . '/gl_lib.php';
+if (!isset($pdo)) exit('تعذر الاتصال بقاعدة البيانات.');
+try { gl_ensure($pdo); } catch (\Throwable $e) { error_log('gl ensure: ' . $e->getMessage()); }
+
+$uid = (int)$_SESSION['user_id'];
+$canPost = $role === 'executive' || cafe_action_allowed('gl_post');
+$branches = [];
+try { foreach ($pdo->query("SELECT id, branch_name FROM branches ORDER BY id") as $b) $branches[(int)$b['id']] = (string)$b['branch_name']; } catch (\Throwable $e) {}
+if (!$branches) $branches = [1 => 'الفرع الرئيسي'];
+[$A, $defBank] = gl_accounts($pdo, $branches);
+gl_bank_for($A, $defBank, 0, $branches); // يضمن وجود حساب بنكي للقيود اليدوية
+
+// ---------------- العمليات ----------------
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    invl_check_csrf();
+    $act = (string)($_POST['act'] ?? '');
+    $back = 'general_ledger.php?tab=' . (in_array($act, ['add_account', 'edit_account'], true) ? 'coa' : 'jv');
+    try {
+        if (!$canPost) throw new RuntimeException('ليست لديك صلاحية إضافة القيود والحسابات.');
+        $money = fn($v) => round((float)str_replace(',', '', (string)$v), 3);
+        $date = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$v) && strtotime((string)$v) ? (string)$v : date('Y-m-d');
+
+        if ($act === 'add_entry') {
+            $dr = (string)($_POST['dr'] ?? ''); $cr = (string)($_POST['cr'] ?? '');
+            $amt = $money($_POST['amount'] ?? 0); $d = $date($_POST['entry_date'] ?? '');
+            $note = mb_substr(trim(strip_tags((string)($_POST['note'] ?? ''))), 0, 255);
+            if (empty($A[$dr]['manual']) || empty($A[$cr]['manual'])) throw new RuntimeException('اختر الحسابين من القائمة.');
+            if ($dr === $cr) throw new RuntimeException('لا يصح القيد على نفس الحساب في الطرفين.');
+            if ($amt <= 0) throw new RuntimeException('أدخل مبلغاً أكبر من صفر.');
+            if ($d > date('Y-m-d')) throw new RuntimeException('لا يصح تسجيل قيد بتاريخ مستقبلي.');
+            if ($note === '') throw new RuntimeException('اكتب بيان القيد (سببه).');
+            $b = max($A[$dr]['branch'], $A[$cr]['branch']);
+            $vn = gl_next_voucher($pdo);
+            $pdo->prepare("INSERT INTO gl_entries (entry_date, branch_id, voucher_no, debit_acc, credit_acc, amount, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$d, $b, $vn, $dr, $cr, $amt, $note, $uid]);
+            invl_flash('ok', "✅ تم تسجيل القيد $vn بمبلغ " . number_format($amt, 3) . '.');
+        } elseif ($act === 'void_entry') {
+            $id = (int)($_POST['id'] ?? 0); $reason = mb_substr(trim(strip_tags((string)($_POST['reason'] ?? ''))), 0, 255);
+            if ($reason === '') throw new RuntimeException('اكتب سبب إلغاء القيد.');
+            $st = $pdo->prepare("UPDATE gl_entries SET void_status = 'voided', void_reason = ?, void_by = ?, void_at = NOW() WHERE id = ? AND void_status IS NULL");
+            $st->execute([$reason, $uid, $id]);
+            if (!$st->rowCount()) throw new RuntimeException('القيد غير موجود أو ملغى مسبقاً.');
+            invl_flash('ok', '↩️ تم إلغاء القيد، ويبقى ظاهراً في السجل كملغى.');
+        } elseif ($act === 'add_account') {
+            $name = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 150);
+            $type = (string)($_POST['acc_type'] ?? '');
+            $note = mb_substr(trim(strip_tags((string)($_POST['note'] ?? ''))), 0, 255);
+            $open = $money($_POST['opening'] ?? 0); $od = $date($_POST['opening_date'] ?? '');
+            if ($name === '' || !isset(GL_TYPES[$type])) throw new RuntimeException('اكتب اسم الحساب واختر نوعه.');
+            $st = $pdo->prepare("SELECT COUNT(*) FROM gl_accounts WHERE name = ?"); $st->execute([$name]);
+            if ((int)$st->fetchColumn()) throw new RuntimeException('يوجد حساب بنفس الاسم.');
+            $pdo->beginTransaction();
+            $pdo->prepare("INSERT INTO gl_accounts (name, acc_type, note, created_by) VALUES (?, ?, ?, ?)")->execute([$name, $type, $note, $uid]);
+            $key = 'acc:' . (int)$pdo->lastInsertId();
+            if (abs($open) >= 0.0005) {
+                $debitNature = GL_TYPES[$type][2] === 1;
+                [$dr, $cr] = ($debitNature xor $open < 0) ? [$key, 'open'] : ['open', $key];
+                $pdo->prepare("INSERT INTO gl_entries (entry_date, branch_id, voucher_no, debit_acc, credit_acc, amount, note, created_by) VALUES (?, 0, ?, ?, ?, ?, ?, ?)")
+                    ->execute([$od, gl_next_voucher($pdo), $dr, $cr, abs($open), 'رصيد افتتاحي — ' . $name, $uid]);
+            }
+            $pdo->commit();
+            invl_flash('ok', '✅ تمت إضافة الحساب «' . $name . '».');
+        } elseif ($act === 'edit_account') {
+            $id = (int)($_POST['id'] ?? 0);
+            $name = mb_substr(trim(strip_tags((string)($_POST['name'] ?? ''))), 0, 150);
+            $note = mb_substr(trim(strip_tags((string)($_POST['note'] ?? ''))), 0, 255);
+            if ($name === '') throw new RuntimeException('اسم الحساب مطلوب.');
+            $st = $pdo->prepare("SELECT COUNT(*) FROM gl_accounts WHERE name = ? AND id <> ?"); $st->execute([$name, $id]);
+            if ((int)$st->fetchColumn()) throw new RuntimeException('يوجد حساب آخر بنفس الاسم.');
+            $pdo->prepare("UPDATE gl_accounts SET name = ?, note = ?, is_active = ? WHERE id = ?")->execute([$name, $note, empty($_POST['inactive']) ? 1 : 0, $id]);
+            invl_flash('ok', '✅ تم حفظ الحساب.');
+        }
+    } catch (\Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if (!$e instanceof RuntimeException) error_log('gl action: ' . $e->getMessage());
+        invl_flash('err', $e instanceof RuntimeException ? $e->getMessage() : 'تعذر حفظ العملية.');
+    }
+    header('Location: ' . $back); exit;
+}
+
+// ---------------- المدخلات ----------------
+$tab  = in_array($_GET['tab'] ?? '', ['bal', 'jv', 'coa'], true) ? $_GET['tab'] : 'bal';
+$mode = ($_GET['mode'] ?? 'summary') === 'detail' ? 'detail' : 'summary';
+$from = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['from'] ?? '')) ? $_GET['from'] : date('Y-m-01');
+$to   = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_GET['to'] ?? '')) ? $_GET['to'] : date('Y-m-d');
+if ($from > $to) [$from, $to] = [$to, $from];
+$bSel = (string)($_GET['b'] ?? 'all');
+$bIds = isset($branches[(int)$bSel]) && $bSel !== 'all' ? [(int)$bSel] : null;   // null = كل الفروع والإدارة
+$accSel = (string)($_GET['acc'] ?? '');
+$brLabel = $bIds ? $branches[$bIds[0]] : 'كل الفروع والإدارة';
+$bName = fn(int $b) => $b > 0 ? ($branches[$b] ?? 'فرع ' . $b) : 'الإدارة';
+
+$J = gl_journal($pdo, $to, $A, $defBank, $branches);
+$S = gl_balances($J, $A, $from, $bIds);
+if ($accSel !== '' && !isset($A[$accSel])) $accSel = '';
+$inPeriod = fn($e) => substr($e['d'], 0, 10) >= $from && ($bIds === null || in_array($e['b'], $bIds, true));
+$qs = fn(array $o) => 'general_ledger.php?' . http_build_query(array_merge(['tab' => $tab, 'mode' => $mode, 'from' => $from, 'to' => $to, 'b' => $bIds ? $bIds[0] : 'all', 'acc' => $accSel], $o));
+$accLink = fn(string $k) => ['t' => $A[$k]['name'], 'u' => $qs(['tab' => 'bal', 'acc' => $k])];
+
+// ---------------- بناء الجداول ----------------
+$tables = []; $tiles = []; $title = ''; $balanced = true;
+$sumType = function (string $t) use ($S, $A) { $x = 0.0; foreach ($S as $k => $s) if ($A[$k]['type'] === $t) $x += $s['close']; return $x; };
+$sumPeriod = function (string $t) use ($S, $A) { $x = 0.0; foreach ($S as $k => $s) if ($A[$k]['type'] === $t) $x += ($s['dr'] - $s['cr']) * GL_TYPES[$t][2]; return $x; };
+
+if ($tab === 'bal' && $accSel !== '') {
+    // كشف حساب برصيد متحرك
+    $a = $A[$accSel]; $sg = GL_TYPES[$a['type']][2];
+    $title = 'كشف حساب: ' . $a['name'];
+    $run = $S[$accSel]['open'] ?? 0.0;
+    $cols = ['d' => ['التاريخ', 'date'], 'ref' => ['السند', 'txt'], 'desc' => ['البيان', 'wrap'], 'other' => ['الحساب المقابل', 'acc'], 'dr' => ['مدين', 'money'], 'cr' => ['دائن', 'money'], 'bal' => ['الرصيد', 'smoney']];
+    if ($bIds === null) $cols = ['b' => ['الفرع', 'txt']] + $cols;
+    $rows = [['d' => '', 'ref' => '', 'desc' => 'رصيد أول المدة', 'other' => '', 'dr' => null, 'cr' => null, 'bal' => $run, 'b' => '']];
+    $tdr = $tcr = 0.0;
+    foreach ($J as $e) {
+        if (!$inPeriod($e) || ($e['dr'] !== $accSel && $e['cr'] !== $accSel)) continue;
+        $isDr = $e['dr'] === $accSel;
+        $run += ($isDr ? 1 : -1) * $sg * $e['amt'];
+        $isDr ? $tdr += $e['amt'] : $tcr += $e['amt'];
+        $rows[] = ['d' => $e['d'], 'ref' => $e['ref'], 'desc' => $e['desc'], 'other' => $accLink($isDr ? $e['cr'] : $e['dr']), 'dr' => $isDr ? $e['amt'] : null, 'cr' => $isDr ? null : $e['amt'], 'bal' => $run, 'b' => $bName($e['b'])];
+    }
+    $tables[] = ['title' => $title, 'cols' => $cols, 'rows' => $rows, 'tot' => ['dr' => $tdr, 'cr' => $tcr, 'bal' => $run]];
+    $tiles = [['رصيد أول المدة', $S[$accSel]['open'] ?? 0], ['مدين في الفترة', $tdr], ['دائن في الفترة', $tcr], ['الرصيد الآن', $run]];
+} elseif ($tab === 'bal' && $mode === 'detail') {
+    $title = 'دفتر اليومية (كل القيود)';
+    $cols = ['d' => ['التاريخ', 'date'], 'ref' => ['السند', 'txt'], 'desc' => ['البيان', 'wrap'], 'dr' => ['الحساب المدين', 'acc'], 'cr' => ['الحساب الدائن', 'acc'], 'amt' => ['المبلغ', 'money']];
+    if ($bIds === null) $cols = ['b' => ['الفرع', 'txt']] + $cols;
+    $rows = []; $tot = 0.0; $n = 0;
+    foreach ($J as $e) {
+        if (!$inPeriod($e)) continue;
+        $tot += $e['amt'];
+        if (++$n > 3000) continue;
+        $rows[] = ['d' => $e['d'], 'ref' => $e['ref'], 'desc' => $e['desc'], 'dr' => $accLink($e['dr']), 'cr' => $accLink($e['cr']), 'amt' => $e['amt'], 'b' => $bName($e['b'])];
+    }
+    $tables[] = ['title' => $title, 'cols' => $cols, 'rows' => $rows, 'tot' => ['amt' => $tot], 'note' => $n > 3000 ? 'عُرض أول 3000 قيد من ' . $n . '، والإجمالي يشمل الكل. ضيّق الفترة لعرض الباقي.' : ''];
+} elseif ($tab === 'bal') {
+    // ميزان المراجعة حسب النوع
+    $title = 'ميزان المراجعة والأرصدة';
+    $cols = ['acc' => ['الحساب', 'acc'], 'open' => ['أول المدة', 'smoney'], 'dr' => ['مدين', 'money'], 'cr' => ['دائن', 'money'], 'close' => ['الرصيد', 'smoney']];
+    $TD = $TC = 0.0;
+    foreach (GL_TYPES as $t => [$tl, $te, $sg]) {
+        $rows = []; $tot = ['open' => 0.0, 'dr' => 0.0, 'cr' => 0.0, 'close' => 0.0];
+        foreach ($A as $k => $a) {
+            if ($a['type'] !== $t || !isset($S[$k])) continue;
+            $s = $S[$k];
+            if (abs($s['open']) < 0.0005 && abs($s['dr']) < 0.0005 && abs($s['cr']) < 0.0005) continue;
+            $rows[] = ['acc' => $accLink($k), 'open' => $s['open'], 'dr' => $s['dr'], 'cr' => $s['cr'], 'close' => $s['close']];
+            foreach ($tot as $c => $_) $tot[$c] += $s[$c];
+        }
+        $TD += $tot['dr']; $TC += $tot['cr'];
+        if ($rows) $tables[] = ['title' => $te . ' ' . $tl, 'cols' => $cols, 'rows' => $rows, 'tot' => $tot];
+    }
+    $balanced = abs($TD - $TC) < 0.005;
+    $profit = $sumPeriod('revenue') - $sumPeriod('expense');
+    $cashT = 0.0; $bankT = 0.0;
+    foreach ($S as $k => $s) { if (str_starts_with($k, 'cash:') || $k === 'hqcash') $cashT += $s['close']; if (str_starts_with($k, 'bank')) $bankT += $s['close']; }
+    $tiles = [['النقد (خزائن الفروع والإدارة)', $cashT], ['البنوك', $bankT], ['مستحقات الموردين', $S['ap']['close'] ?? 0], ['صافي ربح الفترة', $profit]];
+}
+
+// ---------------- تصدير Excel ----------------
+$cellText = function ($v, string $fmt) {
+    if ($v === null || $v === '') return '';
+    return match ($fmt) { 'money', 'smoney' => number_format((float)$v, 3, '.', ''), 'date' => date('d/m/Y', strtotime((string)$v)), 'acc' => is_array($v) ? $v['t'] : (string)$v, default => (string)$v };
+};
+if ($tab === 'bal' && isset($_GET['csv'])) {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="general_ledger_' . $from . '_' . $to . '.csv"');
+    $o = fopen('php://output', 'w'); fwrite($o, "\xEF\xBB\xBF");
+    fputcsv($o, [$title, $brLabel, 'من ' . $from . ' إلى ' . $to]);
+    foreach ($tables as $T) {
+        fputcsv($o, []); fputcsv($o, [$T['title']]);
+        fputcsv($o, array_map(fn($c) => $c[0], $T['cols']));
+        foreach ($T['rows'] as $r) fputcsv($o, array_map(fn($k, $c) => $cellText($r[$k] ?? null, $c[1]), array_keys($T['cols']), $T['cols']));
+        if (!empty($T['tot'])) { $f = true; fputcsv($o, array_map(function ($k, $c) use ($T, &$f, $cellText) { $x = $f ? 'الإجمالي' : (isset($T['tot'][$k]) ? $cellText($T['tot'][$k], $c[1]) : ''); $f = false; return $x; }, array_keys($T['cols']), $T['cols'])); }
+    }
     exit;
 }
 
-// 🛡️ إنشاء رمز حماية CSRF لمنع الهجمات وتزوير الطلبات المالية
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+// ---------------- العرض ----------------
+$css = <<<CSS
+.rtabs { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; margin:0 -14px 12px; padding:2px 14px 6px; }
+.rtabs::-webkit-scrollbar { display:none; }
+.rtab { flex:0 0 auto; padding:10px 14px; border-radius:14px; background:#fff; box-shadow:var(--shadow); font-size:13px; font-weight:700; color:var(--ink); text-decoration:none; white-space:nowrap; }
+.rtab.on { background:var(--ink); color:#fff; }
+.filters { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.filters .full { grid-column:1 / -1; }
+@media (min-width:900px){ .filters { grid-template-columns:repeat(4, 1fr) auto; align-items:end; } .filters .full { grid-column:auto; } }
+.seg { display:flex; background:#EBE5DB; border-radius:12px; padding:3px; }
+.seg label { flex:1; text-align:center; padding:9px 6px; border-radius:10px; font-size:13px; font-weight:700; color:#5B606C; cursor:pointer; }
+.seg input { display:none; }
+.seg label:has(input:checked) { background:#fff; color:var(--red); box-shadow:0 1px 3px rgba(28,31,42,.12); }
+.quick { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+.quick a { font-size:12px; font-weight:700; padding:6px 11px; border-radius:99px; background:var(--fill); color:var(--ink); text-decoration:none; }
+.tiles { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-bottom:14px; }
+@media (min-width:900px){ .tiles { grid-template-columns:repeat(4, 1fr); } }
+.tile { background:#fff; border-radius:16px; padding:13px 14px; box-shadow:var(--shadow); }
+.tile small { display:block; font-size:11.5px; color:var(--muted); font-weight:700; }
+.tile b { font-size:19px; font-weight:800; color:var(--ink); } .tile b.neg { color:#B42318; }
+.rpt-tbl td, .rpt-tbl th { white-space:nowrap; }
+.rpt-tbl td.wrap { white-space:normal; min-width:180px; }
+.rpt-tbl td a { color:var(--ink); font-weight:700; text-decoration:none; border-bottom:1px dashed #C9C2B6; }
+.rpt-tbl tfoot td { font-weight:800; border-top:2px solid var(--ink); background:var(--fill); }
+.rpt-tbl td.neg { color:#B42318; font-weight:700; }
+.okbar { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; padding:10px 14px; border-radius:14px; margin-bottom:12px; }
+.okbar.ok { background:#E7F5EE; color:#0B5E3D; } .okbar.bad { background:#FDECEC; color:#9B1C1C; }
+.tpl { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.tpl button { border:0; font-size:12px; font-weight:700; padding:7px 12px; border-radius:99px; background:var(--fill); color:var(--ink); cursor:pointer; }
+.jv-row { display:grid; grid-template-columns:1fr auto; gap:6px 10px; padding:12px 0; border-bottom:1px solid var(--border); font-size:13px; }
+.jv-row:last-child { border-bottom:0; }
+.jv-row .amt { font-weight:800; font-size:15px; }
+.jv-row .ac { color:var(--muted); font-size:12px; }
+.jv-row.void { opacity:.55; } .jv-row.void .amt { text-decoration:line-through; }
+.coa-row { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); font-size:13.5px; }
+.coa-row:last-child { border-bottom:0; } .coa-row .nm { flex:1; font-weight:700; } .coa-row .nm small { display:block; font-weight:500; color:var(--muted); }
+.coa-row details { width:100%; }
+.print-head { display:none; }
+.acts { display:flex; gap:8px; flex-wrap:wrap; }
+@media print {
+  @page { size:A4; margin:12mm; }
+  body, .dashboard-container { background:#fff !important; }
+  .header-zone, .rtabs, .filters-card, .acts, .sys-sidebar, #ssNotifStack, #sysGlobalVideoLoaderZone, .no-print { display:none !important; }
+  .dashboard-container { padding:0 !important; right:0 !important; width:100% !important; }
+  .print-head { display:block; text-align:center; border-bottom:2px solid #C8202A; padding-bottom:8px; margin-bottom:12px; }
+  .print-head h1 { font-size:18px; } .print-head p { font-size:12px; color:#333; }
+  .card, .tile { box-shadow:none !important; border:1px solid #ddd; } .tile { break-inside:avoid; }
+  .main-wrapper, .dashboard-container { box-shadow:none !important; }
+  .tbl-wrap { overflow:visible !important; }
+  .rpt-tbl { font-size:10.5px; } .rpt-tbl td, .rpt-tbl th { white-space:normal; padding:5px 6px; }
+  .rpt-tbl td a { border:0; }
 }
-$csrf_token = $_SESSION['csrf_token'];
-
-if (file_exists('db.php')) {
-    include_once 'db.php';
-}
-
-// 👑 [دالة حقن رمز الريال العُماني القياسي الموحد لشاي سيار]
-if (!function_exists('get_omr_symbol')) {
-    function get_omr_symbol() {
-        $base_path = 'Ro/RO.svg';
-        if (file_exists($base_path)) {
-            $version = filemtime($base_path);
-            return '<img src="' . $base_path . '?v=' . $version . '" class="omr-official-svg-icon" alt="﷼" style="height: 1.35em; width: auto; vertical-align: middle; margin-left: 4px; display: inline-block; background: transparent !important; background-color: transparent !important; border: none !important; border-radius: 0 !important; padding: 0 !important; box-shadow: none !important; filter: invert(21%) sepia(85%) saturate(3501%) hue-rotate(346deg) brightness(85%) contrast(85%) !important;">';
-        } else {
-            return '<span style="font-weight:bold; font-size:12px; margin-left:3px; color:#B82929; background: transparent !important; border: none !important;">ريال</span>';
-        }
-    }
-}
-
-$success_message = '';
-$error_message = '';
-
-// 🏗️ تأسيس جدول تحويلات السيولة والأرباح
-if (isset($pdo)) {
-    try {
-        $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;");
-
-        $pdo->exec("CREATE TABLE IF NOT EXISTS branch_transfers (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            from_branch_id INT NOT NULL,
-            amount DECIMAL(10,3) NOT NULL,
-            transfer_date DATE NOT NULL,
-            notes VARCHAR(255) NULL,
-            transferred_by INT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
-
-    } catch (\Exception $e) {
-        error_log("Ledger Init Error: " . $e->getMessage());
-    }
-}
-
-// 🛠️ معالجة إدراج عملية تحويل أرباح جديدة (محصنة مالياً وأمنياً)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_transfer_to_hq'])) {
-    // 🛡️ التحقق من رمز الـ CSRF
-    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-        $error_message = "خطأ أمني: طلب غير صالح (CSRF). يرجى تحديث الصفحة والمحاولة مجدداً.";
-    } else {
-        $from_branch_id = intval($_POST['from_branch_id'] ?? 0);
-        $amount         = floatval($_POST['transfer_amount'] ?? 0);
-        $transfer_date  = $_POST['transfer_date'] ?? date('Y-m-d');
-        $notes          = trim($_POST['notes'] ?? '');
-
-        if ($from_branch_id > 0 && $amount > 0) {
-            try {
-                if (isset($pdo)) {
-                    // 1. التحقق من وجود الفرع فعلياً في النظام
-                    $stmtCheckBr = $pdo->prepare("SELECT COUNT(*) FROM branches WHERE id = ?");
-                    $stmtCheckBr->execute([$from_branch_id]);
-                    if ($stmtCheckBr->fetchColumn() == 0) {
-                        throw new \Exception("INVALID_BRANCH");
-                    }
-
-                    // 2. التحقق المالي من رصيد الفرع قبل التحويل لمنع الرصيد السالب
-                    $stmtSales = $pdo->prepare("SELECT COALESCE(SUM(total_amount), 0) FROM orders_payments WHERE branch_id = ?");
-                    $stmtSales->execute([$from_branch_id]);
-                    $branch_total_sales = floatval($stmtSales->fetchColumn());
-
-                    $stmtTrans = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM branch_transfers WHERE from_branch_id = ?");
-                    $stmtTrans->execute([$from_branch_id]);
-                    $transfers_already_sent = floatval($stmtTrans->fetchColumn());
-
-                    $stmtOpExp = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM branch_expenses WHERE branch_id = ?");
-                    $stmtOpExp->execute([$from_branch_id]);
-                    $branch_expenses_total = floatval($stmtOpExp->fetchColumn());
-
-                    // احتساب الرصيد المتاح للفرع
-                    $current_available_balance = $branch_total_sales - $branch_expenses_total - $transfers_already_sent;
-
-                    if ($amount > $current_available_balance) {
-                        $error_message = "عذراً، المبلغ المطلوب تحويله (" . number_format($amount, 3) . ") يتجاوز الرصيد الفعلي المتاح بالفرع المختار (" . number_format($current_available_balance, 3) . ")!";
-                    } else {
-                        // إتمام التحويل بسلام
-                        $stmt = $pdo->prepare("INSERT INTO branch_transfers (from_branch_id, amount, transfer_date, notes, transferred_by) VALUES (?, ?, ?, ?, ?)");
-                        $stmt->execute([$from_branch_id, $amount, $transfer_date, $notes, $_SESSION['user_id']]);
-                        $success_message = "🏛️ تم تسجيل ونقل المبالغ والأرباح إلى حساب الشركة الرئيسي بنجاح تام!";
-                    }
-                }
-            } catch (\Exception $e) {
-                error_log("Transfer Error: " . $e->getMessage());
-                if ($e->getMessage() === "INVALID_BRANCH") {
-                    $error_message = "الفرع المحدد غير موجود أو مسجل بنظام الشركة.";
-                } else {
-                    $error_message = "حدث خطأ في النظام أثناء تسجيل تحويل الأرباح.";
-                }
-            }
-        } else {
-            $error_message = "الرجاء اختيار الفرع وإدخال المبلغ المراد تحويله بشكل صحيح (أكبر من صفر).";
-        }
-    }
-}
-
-// 🗓️ الفلاتر الزمنية واختيار الفرع
-$current_month = date('Y-m');
-$start_date     = $_GET['start_date'] ?? $current_month . '-01';
-$end_date       = $_GET['end_date'] ?? date('Y-m-t');
-$target_branch  = intval($_GET['target_branch'] ?? 0); // 0 تعني كافة الفروع
-
-$branches_list = [];
-$branch_summaries = [];
-$company_hq_summary = [
-    'total_pos_sales' => 0.000,
-    'total_loyalty_covered' => 0.000,
-    'total_purchases' => 0.000,
-    'total_operating_expenses' => 0.000, 
-    'total_transfers_received' => 0.000,
-    'net_company_cash' => 0.000
-];
-
-$hq_direct_expenses = 0.000;
-
-if (isset($pdo)) {
-    try {
-        try {
-            $branches_list = $pdo->query("SELECT id, branch_name FROM branches ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-        } catch (\Exception $e) {
-            $branches_list = [['id' => 1, 'branch_name' => 'الفرع الرئيسي']];
-            error_log("Branches Fetch Error: " . $e->getMessage());
-        }
-
-        // 📊 تجميع الحسابات الملخصة لكل فرع
-        foreach ($branches_list as $b) {
-            $b_id = $b['id'];
-            if ($target_branch > 0 && $target_branch != $b_id) {
-                continue;
-            }
-
-            // 1. مبيعات واستبدالات الفرع
-            $stmtSales = $pdo->prepare("SELECT 
-                                            COALESCE(SUM(total_amount), 0.000) AS total_sales,
-                                            COALESCE(SUM(wallet_deduction), 0.000) AS total_loyalty
-                                        FROM orders_payments 
-                                        WHERE branch_id = ? AND DATE(created_at) BETWEEN ? AND ?");
-            $stmtSales->execute([$b_id, $start_date, $end_date]);
-            $sData = $stmtSales->fetch(PDO::FETCH_ASSOC);
-
-            // 2. التحويلات الصادرة من الفرع
-            $stmtTrans = $pdo->prepare("SELECT COALESCE(SUM(amount), 0.000) FROM branch_transfers WHERE from_branch_id = ? AND transfer_date BETWEEN ? AND ?");
-            $stmtTrans->execute([$b_id, $start_date, $end_date]);
-            $transfers_sent = floatval($stmtTrans->fetchColumn());
-
-            // 3. المصاريف التشغيلية والرواتب المسددة للفرع
-            $stmtOpExp = $pdo->prepare("SELECT COALESCE(SUM(amount), 0.000) FROM branch_expenses WHERE branch_id = ? AND expense_date BETWEEN ? AND ?");
-            $stmtOpExp->execute([$b_id, $start_date, $end_date]);
-            $branch_op_exp = floatval($stmtOpExp->fetchColumn());
-
-            $branch_sales = floatval($sData['total_sales']);
-            $branch_loyalty = floatval($sData['total_loyalty']);
-
-            $branch_summaries[$b_id] = [
-                'branch_name' => $b['branch_name'],
-                'total_sales' => $branch_sales,
-                'loyalty_discount' => $branch_loyalty,
-                'operating_expenses' => $branch_op_exp,
-                'transfers_sent' => $transfers_sent,
-                'net_branch_balance' => ($branch_sales - $branch_op_exp - $transfers_sent)
-            ];
-
-            // تراكمي الحسابات للمؤسسة المركزية (HQ)
-            $company_hq_summary['total_pos_sales'] += $branch_sales;
-            $company_hq_summary['total_loyalty_covered'] += $branch_loyalty;
-            $company_hq_summary['total_transfers_received'] += $transfers_sent;
-            $company_hq_summary['total_operating_expenses'] += $branch_op_exp;
-        }
-
-        // 🎯 ضبط الفلاتر: المشتريات ومصاريف الإدارة لا تظهر إلا عند استعراض "كافة الفروع" لعدم التداخل
-        if ($target_branch == 0) {
-            // 4. مصاريف الإدارة العامة المباشرة (branch_id = 0)
-            $stmtHqExp = $pdo->prepare("SELECT COALESCE(SUM(amount), 0.000) FROM branch_expenses WHERE branch_id = 0 AND expense_date BETWEEN ? AND ?");
-            $stmtHqExp->execute([$start_date, $end_date]);
-            $hq_direct_expenses = floatval($stmtHqExp->fetchColumn());
-            $company_hq_summary['total_operating_expenses'] += $hq_direct_expenses;
-
-            // 5. المشتريات العامة المعتمدة للمؤسسة
-            $stmtPur = $pdo->prepare("SELECT COALESCE(SUM(total_amount), 0.000) FROM purchases WHERE invoice_date BETWEEN ? AND ?");
-            $stmtPur->execute([$start_date, $end_date]);
-            $company_hq_summary['total_purchases'] = floatval($stmtPur->fetchColumn());
-        }
-
-        // الصافي النهائي للسيولة النقدية بحساب الشركة المركزي (الخزنة الفعلية)
-        $company_hq_summary['net_company_cash'] = $company_hq_summary['total_transfers_received'] - $company_hq_summary['total_purchases'] - $hq_direct_expenses;
-
-    } catch (\Exception $e) {
-        error_log("Ledger Metrics Fetch Error: " . $e->getMessage());
-    }
-}
+CSS;
+$money = fn($v) => number_format((float)$v, 3);
+invl_head('حساب الأستاذ العام', '📍 ' . invl_h($brLabel) . ($tab === 'bal' ? ' · من ' . date('d/m/Y', strtotime($from)) . ' إلى ' . date('d/m/Y', strtotime($to)) : ''), $css);
+echo invl_flash_html();
 ?>
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>شاي سيّار - حساب الأستاذ العام الملخص وحساب الشركة</title>
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <style>
-        :root { 
-            --gl-outer: #0E121A; --gl-main: #EFEBE3; --gl-card: #FFFFFF; 
-            --gl-red: #B82929; --gl-green: #0F754C; --gl-blue: #1D4ED8; --gl-orange: #D97706; 
-            --gl-text: #222222; --gl-border: #E2E8F0; 
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', sans-serif; }
-        body { background-color: var(--gl-outer); min-height: 100vh; overflow-x: hidden; position: relative; }
-        
-        .page-wrapper { display: flex; width: 100%; min-height: 100vh; position: relative; }
-        .sys-sidebar { position: fixed !important; top: 0; right: -240px !important; bottom: 0; width: 240px; z-index: 99999 !important; transition: right 0.4s ease; box-shadow: -5px 0 25px rgba(0,0,0,0.3); }
-        body.sidebar-show .sys-sidebar { right: 0 !important; }
+<?php if ($tab === 'bal'): ?>
+<div class="print-head"><h1>📒 <?php echo invl_h($title); ?><?php echo $accSel === '' ? ' — ' . ($mode === 'detail' ? 'تفصيلي' : 'ملخص') : ''; ?></h1>
+    <p>📍 <?php echo invl_h($brLabel); ?> · من <?php echo date('d/m/Y', strtotime($from)); ?> إلى <?php echo date('d/m/Y', strtotime($to)); ?> · طُبع <?php echo date('d/m/Y H:i'); ?></p></div>
+<?php endif; ?>
 
-        .content-area { background-color: var(--gl-main); flex-grow: 1; width: 100%; padding: 25px; text-align: right; transition: all 0.4s ease; position: relative; right: 0; }
-        @media (min-width: 992px) { body.sidebar-show .content-area { right: 240px; width: calc(100% - 240px); } }
+<nav class="rtabs">
+    <a class="rtab <?php echo $tab === 'bal' ? 'on' : ''; ?>" href="<?php echo invl_h($qs(['tab' => 'bal', 'acc' => ''])); ?>">⚖️ الأرصدة والكشوف</a>
+    <a class="rtab <?php echo $tab === 'jv' ? 'on' : ''; ?>" href="<?php echo invl_h($qs(['tab' => 'jv', 'acc' => ''])); ?>">✍️ القيود اليدوية</a>
+    <a class="rtab <?php echo $tab === 'coa' ? 'on' : ''; ?>" href="<?php echo invl_h($qs(['tab' => 'coa', 'acc' => ''])); ?>">📚 دليل الحسابات</a>
+</nav>
 
-        .header-title-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(184, 41, 41, 0.15); padding-bottom: 15px; margin-bottom: 25px; flex-wrap: wrap; gap: 15px; }
-        .brand-title { color: var(--gl-red); font-size: 24px; font-weight: 700; margin: 0; }
-
-        .cup-toggle-btn { width: 44px; height: 44px; display: inline-flex; justify-content: center; align-items: center; cursor: pointer; border-radius: 50%; background: rgba(184, 41, 41, 0.08); border: 1px solid rgba(184, 41, 41, 0.15); }
-        .cup-toggle-btn img { width: 24px; height: 24px; object-fit: contain; }
-
-        .filter-card { background: white; padding: 20px; border-radius: 16px; border: 1px solid var(--gl-border); margin-bottom: 25px; }
-        .filter-grid { display: flex; gap: 15px; flex-wrap: wrap; align-items: flex-end; }
-        .filter-item { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 160px; }
-        .filter-item label { font-size: 11px; font-weight: bold; color: #444; }
-        .filter-item input, .filter-item select { padding: 10px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13px; font-weight: bold; outline: none; }
-        .btn-submit-filter { background: var(--gl-red); color: white; border: none; padding: 11px 22px; border-radius: 8px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-
-        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 25px; }
-        .kpi-box { background: white; padding: 18px; border-radius: 14px; border: 1px solid var(--gl-border); border-right: 5px solid var(--gl-blue); }
-        .kpi-box h4 { font-size: 11px; color: #666; margin-bottom: 6px; }
-        .kpi-box .val { font-size: 17px; font-weight: bold; color: var(--gl-text); }
-
-        .section-card { background: white; padding: 20px; border-radius: 16px; border: 1px solid var(--gl-border); margin-bottom: 25px; }
-        .table-responsive { width: 100%; overflow-x: auto; margin-top: 15px; }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        th, td { padding: 12px; border: 1px solid var(--gl-border); text-align: right; }
-        th { background: #F1ECE4; color: var(--gl-text); font-weight: bold; }
-        
-        .btn-print { background: var(--gl-text); color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-        .btn-transfer { background: var(--gl-green); color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-
-        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000000; display: none; justify-content: center; align-items: center; backdrop-filter: blur(4px); }
-        .modal-card { background: white; width: 90%; max-width: 500px; border-radius: 20px; padding: 25px; text-align: right; }
-
-        .omr-official-svg-icon {
-            height: 1.25em !important; width: auto !important; vertical-align: middle !important; margin-left: 3px !important; display: inline-block !important; filter: invert(21%) sepia(85%) saturate(3501%) hue-rotate(346deg) brightness(85%) contrast(85%) !important;
-        }
-    </style>
-</head>
-<body>
-
-<!-- 🏛️ [مودال تحويل الأرباح والسيولة من فرع لحساب الشركة الرئيسي المحصن] -->
-<div class="modal-overlay" id="transferToHqModal">
-    <div class="modal-card">
-        <h3 style="color:var(--gl-red); margin-bottom:15px; border-bottom:1px dashed #DDD; padding-bottom:8px;">
-            <i class="bi bi-bank2"></i> تحويل أرباح وسيولة من فرع إلى حساب الشركة الرئيسي
-        </h3>
-        <form method="POST" action="general_ledger.php">
-            <input type="hidden" name="action_transfer_to_hq" value="1">
-            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
-            
-            <div style="margin-bottom:12px;">
-                <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px;">اختر الفرع المُحوّل منه:</label>
-                <select name="from_branch_id" style="width:100%; padding:10px; border:1px solid #CBD5E1; border-radius:8px; font-weight:bold;" required>
-                    <option value="">-- اختر الفرع --</option>
-                    <?php foreach ($branches_list as $b): ?>
-                        <option value="<?php echo $b['id']; ?>">📍 <?php echo htmlspecialchars($b['branch_name']); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-
-            <div style="margin-bottom:12px;">
-                <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px;">المبلغ المحوّل لحساب الشركة (<?php echo get_omr_symbol(); ?>):</label>
-                <input type="number" step="0.001" name="transfer_amount" placeholder="0.000" style="width:100%; padding:10px; border:1px solid #CBD5E1; border-radius:8px; font-weight:bold;" required>
-            </div>
-
-            <div style="margin-bottom:12px;">
-                <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px;">تاريخ التحويل:</label>
-                <input type="date" name="transfer_date" value="<?php echo date('Y-m-d'); ?>" style="width:100%; padding:10px; border:1px solid #CBD5E1; border-radius:8px;" required>
-            </div>
-
-            <div style="margin-bottom:15px;">
-                <label style="font-size:12px; font-weight:bold; display:block; margin-bottom:4px;">ملاحظات / أرقام الإيداع البنكي:</label>
-                <input type="text" name="notes" placeholder="مثال: تحويل أرباح الوردية لحساب الشركة ببنك مسقط..." style="width:100%; padding:10px; border:1px solid #CBD5E1; border-radius:8px;">
-            </div>
-
-            <div style="display:flex; gap:10px;">
-                <button type="submit" class="btn-transfer" style="flex:1; justify-content:center;">حفظ واعتماد التحويل 🏛️</button>
-                <button type="button" class="btn-print" style="background:#666;" onclick="document.getElementById('transferToHqModal').style.display='none'">إلغاء</button>
-            </div>
-        </form>
+<?php if ($tab === 'bal'): ?>
+<form method="get" class="card filters-card">
+    <input type="hidden" name="tab" value="bal">
+    <div class="filters">
+        <div class="fg"><label>من</label><input class="inp" type="date" name="from" value="<?php echo $from; ?>"></div>
+        <div class="fg"><label>إلى</label><input class="inp" type="date" name="to" value="<?php echo $to; ?>"></div>
+        <?php if (count($branches) > 1): ?>
+        <div class="fg"><label>الفرع</label><select class="inp" name="b"><option value="all">كل الفروع والإدارة</option><?php foreach ($branches as $id => $n): ?><option value="<?php echo (int)$id; ?>" <?php echo $bIds && $bIds[0] === $id ? 'selected' : ''; ?>><?php echo invl_h($n); ?></option><?php endforeach; ?></select></div>
+        <?php endif; ?>
+        <div class="fg"><label>الحساب</label><select class="inp" name="acc"><option value="">كل الحسابات</option>
+            <?php foreach (GL_TYPES as $t => [$tl, $te]): ?><optgroup label="<?php echo invl_h($tl); ?>"><?php foreach ($A as $k => $a): if ($a['type'] !== $t) continue; ?><option value="<?php echo invl_h($k); ?>" <?php echo $k === $accSel ? 'selected' : ''; ?>><?php echo invl_h($a['name']); ?></option><?php endforeach; ?></optgroup><?php endforeach; ?>
+        </select></div>
+        <div class="fg full"><label>نوع التقرير</label><div class="seg"><label><input type="radio" name="mode" value="summary" <?php echo $mode === 'summary' ? 'checked' : ''; ?>>ملخص</label><label><input type="radio" name="mode" value="detail" <?php echo $mode === 'detail' ? 'checked' : ''; ?>>تفصيلي</label></div></div>
+        <button class="btn btn-red full">عرض</button>
     </div>
+    <?php $q = fn($f, $t) => invl_h($qs(['from' => $f, 'to' => $t])); ?>
+    <div class="quick">
+        <a href="<?php echo $q(date('Y-m-d'), date('Y-m-d')); ?>">اليوم</a>
+        <a href="<?php echo $q(date('Y-m-d', strtotime('-6 days')), date('Y-m-d')); ?>">آخر 7 أيام</a>
+        <a href="<?php echo $q(date('Y-m-01'), date('Y-m-d')); ?>">هذا الشهر</a>
+        <a href="<?php echo $q(date('Y-m-01', strtotime('first day of last month')), date('Y-m-t', strtotime('last day of last month'))); ?>">الشهر الماضي</a>
+        <a href="<?php echo $q(date('Y-01-01'), date('Y-m-d')); ?>">هذه السنة</a>
+    </div>
+    <?php if ($accSel === ''): ?><p class="muted" style="margin-top:10px; font-size:12px;">💡 الملخص = ميزان المراجعة لكل الحسابات. التفصيلي = دفتر اليومية بكل القيود. اختر حساباً لعرض كشفه برصيد متحرك.</p><?php endif; ?>
+</form>
+
+<?php if ($tiles): ?><div class="tiles">
+    <?php foreach ($tiles as [$l, $v]): ?><div class="tile"><small><?php echo invl_h($l); ?></small><b class="num <?php echo $v < -0.0005 ? 'neg' : ''; ?>"><?php echo $money($v); ?> <span class="omr"></span></b></div><?php endforeach; ?>
+</div><?php endif; ?>
+
+<?php if ($accSel === '' && $mode === 'summary'): ?>
+<div class="okbar <?php echo $balanced ? 'ok' : 'bad'; ?>"><?php echo $balanced ? '✔ الميزان متوازن: مجموع المدين = مجموع الدائن' : '⚠️ الميزان غير متوازن — راجع القيود'; ?>
+    <span class="acts" style="margin-inline-start:auto;"><button type="button" class="btn btn-light btn-sm" onclick="window.print()">🖨️ طباعة</button><a class="btn btn-light btn-sm" href="<?php echo invl_h($qs(['csv' => 1])); ?>">⬇️ Excel</a></span></div>
+<?php endif; ?>
+
+<?php if (!$tables): ?><div class="card"><div class="empty"><span class="e-ic">🗂️</span>لا توجد قيود في هذه الفترة.</div></div><?php endif; ?>
+<?php foreach ($tables as $i => $T): ?>
+<div class="card">
+    <div class="card-title"><?php echo invl_h($T['title']); ?> <span class="muted"><?php echo count($T['rows']); ?> سطر</span>
+        <?php if ($i === 0 && ($accSel !== '' || $mode === 'detail')): ?><span class="acts" style="margin-inline-start:auto;"><button type="button" class="btn btn-light btn-sm" onclick="window.print()">🖨️ طباعة</button><a class="btn btn-light btn-sm" href="<?php echo invl_h($qs(['csv' => 1])); ?>">⬇️ Excel</a></span><?php endif; ?></div>
+    <?php if (!empty($T['note'])): ?><p class="muted" style="margin-bottom:10px;">💡 <?php echo invl_h($T['note']); ?></p><?php endif; ?>
+    <?php if (!$T['rows']): ?><div class="empty"><span class="e-ic">🗂️</span>لا توجد قيود.</div><?php else: ?>
+    <div class="tbl-wrap"><table class="tbl rpt-tbl">
+        <thead><tr><?php foreach ($T['cols'] as [$l, $f]): ?><th><?php echo invl_h($l); ?><?php echo in_array($f, ['money', 'smoney'], true) ? ' <span class="omr"></span>' : ''; ?></th><?php endforeach; ?></tr></thead>
+        <tbody><?php foreach ($T['rows'] as $r): ?><tr>
+            <?php foreach ($T['cols'] as $k => [$l, $f]): $v = $r[$k] ?? null; ?>
+            <td class="<?php echo $f === 'wrap' ? 'wrap' : ''; ?><?php echo in_array($f, ['money', 'smoney', 'date'], true) ? ' num' : ''; ?><?php echo $f === 'smoney' && (float)$v < -0.0005 ? ' neg' : ''; ?>"><?php
+                if ($f === 'acc' && is_array($v)) echo '<a href="' . invl_h($v['u']) . '">' . invl_h($v['t']) . '</a>';
+                else echo invl_h($cellText($v, $f));
+            ?></td>
+            <?php endforeach; ?></tr><?php endforeach; ?></tbody>
+        <?php if (!empty($T['tot'])): ?><tfoot><tr><?php $first = true; foreach ($T['cols'] as $k => [$l, $f]): ?><td class="num <?php echo $f === 'smoney' && (float)($T['tot'][$k] ?? 0) < -0.0005 ? 'neg' : ''; ?>"><?php echo $first ? 'الإجمالي' : (isset($T['tot'][$k]) ? $money($T['tot'][$k]) : ''); $first = false; ?></td><?php endforeach; ?></tr></tfoot><?php endif; ?>
+    </table></div>
+    <?php endif; ?>
 </div>
+<?php endforeach; ?>
 
-<div class="page-wrapper">
-    <?php if (file_exists('sidebar.php')) { include 'sidebar.php'; } ?>
+<?php elseif ($tab === 'jv'):
+    $manual = array_filter($A, fn($a) => $a['manual'] && $a['active']);
+    $opts = function (string $name) use ($manual) {
+        $h = '<select class="inp" name="' . $name . '" id="' . $name . '" required><option value="">— اختر الحساب —</option>';
+        foreach (GL_TYPES as $t => [$tl]) {
+            $g = ''; foreach ($manual as $k => $a) if ($a['type'] === $t) $g .= '<option value="' . invl_h($k) . '">' . invl_h($a['name']) . '</option>';
+            if ($g !== '') $h .= '<optgroup label="' . invl_h($tl) . '">' . $g . '</optgroup>';
+        }
+        return $h . '</select>';
+    };
+    $find = function (string $n) use ($A) { foreach ($A as $k => $a) if (!$a['sys'] && $a['name'] === $n && $a['active']) return $k; return ''; };
+    $bankK = ''; foreach ($manual as $k => $a) if (str_starts_with($k, 'bank')) { $bankK = $k; break; }
+    $tpls = [
+        ['💰 إيداع رأس مال في البنك', $bankK, $find('رأس المال'), 'إيداع رأس مال'],
+        ['🏦 إيداع نقد الإدارة في البنك', $bankK, 'hqcash', 'إيداع النقد المستلم من الفروع في البنك'],
+        ['👤 مسحوبات المالك من خزينة الإدارة', $find('مسحوبات المالك'), 'hqcash', 'مسحوبات المالك'],
+        ['👤 مسحوبات المالك من البنك', $find('مسحوبات المالك'), $bankK, 'مسحوبات المالك'],
+    ];
+    $recent = [];
+    try { $recent = $pdo->query("SELECT e.*, u.username, vu.username vname FROM gl_entries e LEFT JOIN users u ON u.id = e.created_by LEFT JOIN users vu ON vu.id = e.void_by ORDER BY e.id DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC); } catch (\Throwable $e) {}
+?>
+<?php if ($canPost): ?>
+<div class="card">
+    <div class="card-title">✍️ قيد جديد</div>
+    <p class="muted" style="margin-bottom:10px; font-size:12.5px;">المبلغ يدخل <b>إلى</b> حساب (مدين) ويخرج <b>من</b> حساب آخر (دائن). مثال: إيداع رأس مال ← من «رأس المال» إلى «البنك».</p>
+    <div class="tpl"><?php foreach ($tpls as [$l, $dr, $cr, $nt]): if ($dr === '' || $cr === '') continue; ?><button type="button" data-dr="<?php echo invl_h($dr); ?>" data-cr="<?php echo invl_h($cr); ?>" data-note="<?php echo invl_h($nt); ?>"><?php echo invl_h($l); ?></button><?php endforeach; ?></div>
+    <form method="post" class="fgrid" onsubmit="return confirm('تسجيل القيد؟');">
+        <input type="hidden" name="csrf_token" value="<?php echo invl_h(invl_csrf()); ?>"><input type="hidden" name="act" value="add_entry">
+        <div class="fg"><label>من حساب (يخرج منه المبلغ)</label><?php echo $opts('cr'); ?></div>
+        <div class="fg"><label>إلى حساب (يدخل إليه المبلغ)</label><?php echo $opts('dr'); ?></div>
+        <div class="fg"><label>المبلغ <span class="omr"></span></label><input class="inp num" type="number" name="amount" step="0.001" min="0.001" inputmode="decimal" required placeholder="0.000"></div>
+        <div class="fg"><label>التاريخ</label><input class="inp" type="date" name="entry_date" value="<?php echo date('Y-m-d'); ?>" max="<?php echo date('Y-m-d'); ?>" required></div>
+        <div class="fg" style="grid-column:1/-1;"><label>البيان (سبب القيد)</label><input class="inp" name="note" id="jvNote" maxlength="255" required placeholder="مثال: إيداع رأس مال من الشريك أحمد / رقم الإيصال"></div>
+        <button class="btn btn-green" style="grid-column:1/-1;">💾 تسجيل القيد</button>
+    </form>
+</div>
+<?php endif; ?>
 
-    <div class="content-area">
-        <div class="header-title-row">
-            <div style="display: flex; align-items: center; gap: 12px;">
-                <div class="cup-toggle-btn" id="cupToggle" title="القائمة الجانبية">
-                    <?php if (file_exists('logo_cup.png')): ?>
-                        <img src="logo_cup.png" alt="الشعار">
-                    <?php else: ?>
-                        <i class="bi bi-cup-hot-fill" style="color: var(--gl-red); font-size: 20px;"></i>
-                    <?php endif; ?>
-                </div>
-                <div>
-                    <h1 class="brand-title">حساب الأستاذ العام الملخص (General Ledger)</h1>
-                    <p style="font-size:12px; color:#666; margin-top:2px;">الرصد المالي الموحد وحساب الشركة الرئيسي - خاص بالمدير التنفيذي</p>
-                </div>
-            </div>
-            <div style="display:flex; gap:8px;">
-                <button type="button" class="btn-transfer" onclick="document.getElementById('transferToHqModal').style.display='flex'"><i class="bi bi-bank2"></i> تحويل أرباح فرع للشركة 🏛️</button>
-                <button type="button" class="btn-print" onclick="executeSummarizedLedgerPrint()"><i class="bi bi-printer-fill"></i> طباعة الكشف الملخص 🖨️</button>
-            </div>
+<div class="card">
+    <div class="card-title">🗂️ سجل القيود اليدوية <span class="muted">آخر 100</span></div>
+    <?php if (!$recent): ?><div class="empty"><span class="e-ic">✍️</span>لا توجد قيود يدوية بعد.</div><?php endif; ?>
+    <?php foreach ($recent as $e): $v = $e['void_status'] === 'voided'; ?>
+    <div class="jv-row <?php echo $v ? 'void' : ''; ?>">
+        <div><b><?php echo invl_h($e['note']); ?></b>
+            <div class="ac">⬅️ من: <?php echo invl_h($A[$e['credit_acc']]['name'] ?? $e['credit_acc']); ?></div>
+            <div class="ac">➡️ إلى: <?php echo invl_h($A[$e['debit_acc']]['name'] ?? $e['debit_acc']); ?></div>
+            <div class="ac"><?php echo invl_h($e['voucher_no']); ?> · <?php echo date('d/m/Y', strtotime($e['entry_date'])); ?> · <?php echo invl_h($e['username'] ?? ''); ?>
+                <?php if ($v): ?> · <span style="color:#B42318;">ملغى: <?php echo invl_h($e['void_reason']); ?> (<?php echo invl_h($e['vname'] ?? ''); ?>)</span><?php endif; ?></div>
         </div>
-
-        <?php if (!empty($success_message)): ?>
-            <div style="background:#D1FAE5; color:var(--gl-green); padding:12px; border-radius:8px; margin-bottom:20px; font-weight:bold; border:1px solid #A7F3D0;"><i class="bi bi-check-circle-fill"></i> <?php echo htmlspecialchars($success_message); ?></div>
-        <?php endif; ?>
-        <?php if (!empty($error_message)): ?>
-            <div style="background:#FEE2E2; color:var(--gl-red); padding:12px; border-radius:8px; margin-bottom:20px; font-weight:bold; border:1px solid #FCA5A5;"><i class="bi bi-exclamation-triangle-fill"></i> <?php echo htmlspecialchars($error_message); ?></div>
-        <?php endif; ?>
-
-        <!-- 🔍 كرت الفلترة المتقدمة -->
-        <div class="filter-card">
-            <form method="GET" action="general_ledger.php" class="filter-grid">
-                <div class="filter-item">
-                    <label>من تاريخ:</label>
-                    <input type="date" name="start_date" id="glStartDate" value="<?php echo htmlspecialchars($start_date); ?>">
-                </div>
-                <div class="filter-item">
-                    <label>إلى تاريخ:</label>
-                    <input type="date" name="end_date" id="glEndDate" value="<?php echo htmlspecialchars($end_date); ?>">
-                </div>
-                <div class="filter-item">
-                    <label>عرض فرع معين أو كافة الفروع:</label>
-                    <select name="target_branch">
-                        <option value="0" <?php echo $target_branch === 0 ? 'selected' : ''; ?>>🌐 كافة الفروع والحساب المركزي</option>
-                        <?php foreach ($branches_list as $b): ?>
-                            <option value="<?php echo $b['id']; ?>" <?php echo $target_branch == $b['id'] ? 'selected' : ''; ?>>📍 <?php echo htmlspecialchars($b['branch_name']); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <button type="submit" class="btn-submit-filter"><i class="bi bi-search"></i> استخلاص الميزانية الملخصة</button>
-            </form>
-        </div>
-
-        <!-- 📊 كروت مؤشرات حساب الشركة الرئيسي والسيولة المركزية -->
-        <div class="kpi-grid">
-            <div class="kpi-box" style="border-right-color: var(--gl-green);">
-                <h4>إجمالي مبيعات الفروع</h4>
-                <div class="val" style="color:var(--gl-green);"><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_pos_sales'], 3); ?></div>
-            </div>
-            <div class="kpi-box" style="border-right-color: var(--gl-blue);">
-                <h4>السيولة المحولة للشركة</h4>
-                <div class="val" style="color:var(--gl-blue);"><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_transfers_received'], 3); ?></div>
-            </div>
-            <div class="kpi-box" style="border-right-color: var(--gl-orange);">
-                <h4>المصاريف التشغيلية</h4>
-                <div class="val" style="color:var(--gl-orange);"><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_operating_expenses'], 3); ?></div>
-            </div>
-            <div class="kpi-box" style="border-right-color: var(--gl-red);">
-                <h4>مصروف المشتريات</h4>
-                <div class="val" style="color:var(--gl-red);"><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_purchases'], 3); ?></div>
-            </div>
-            <!-- 💰 مؤشر صافي سيولة الشركة الفعلي -->
-            <div class="kpi-box" style="border-right-color: #8B5CF6; background-color:#F5F3FF;">
-                <h4 style="color:#5B21B6;"><i class="bi bi-safe2-fill"></i> صافي سيولة الشركة (الخزنة)</h4>
-                <div class="val" style="color:#6D28D9; font-size:20px;"><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['net_company_cash'], 3); ?></div>
-            </div>
-        </div>
-
-        <!-- 📜 جدول كشف الأستاذ العام الملخص حسب الفروع -->
-        <div class="section-card">
-            <h3 style="font-size:15px; color:var(--gl-red); border-bottom:1px dashed #DDD; padding-bottom:8px; margin-bottom:15px;">
-                <i class="bi bi-journal-check"></i> ملخص حركة الحسابات لكل فرع والتحويلات المباشرة لـ حساب الشركة
-            </h3>
-            <div class="table-responsive">
-                <table id="printableGlSummarizedTable">
-                    <thead>
-                        <tr>
-                            <th>الفرع / الحساب</th>
-                            <th>إجمالي مبيعات الفرع</th>
-                            <th>خصومات الولاء والمحفظة</th>
-                            <th>المصاريف التشغيلية والرواتب</th>
-                            <th>المبالغ المحولة لحساب الشركة</th>
-                            <th>المتبقي بخزينة الفرع</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (empty($branch_summaries)): ?>
-                            <tr><td colspan="6" style="text-align:center; padding:20px; color:#888;">لا توجد بيانات مسجلة لهذه الفترة.</td></tr>
-                        <?php else: ?>
-                            <?php foreach ($branch_summaries as $b_id => $bs): ?>
-                                <tr>
-                                    <td><strong>📍 <?php echo htmlspecialchars($bs['branch_name']); ?></strong></td>
-                                    <td style="color:var(--gl-green); font-weight:bold;"><?php echo get_omr_symbol() . ' ' . number_format($bs['total_sales'], 3); ?></td>
-                                    <td style="color:var(--gl-orange); font-weight:bold;"><?php echo get_omr_symbol() . ' ' . number_format($bs['loyalty_discount'], 3); ?></td>
-                                    <td style="color:var(--gl-red); font-weight:bold;"><?php echo get_omr_symbol() . ' ' . number_format($bs['operating_expenses'], 3); ?></td>
-                                    <td style="color:var(--gl-blue); font-weight:bold;"><?php echo get_omr_symbol() . ' ' . number_format($bs['transfers_sent'], 3); ?></td>
-                                    <td style="font-weight:bold;"><?php echo get_omr_symbol() . ' ' . number_format($bs['net_branch_balance'], 3); ?></td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php endif; ?>
-                    </tbody>
-                    <tfoot style="background:#FAF8F4; font-weight:bold;">
-                        <tr>
-                            <td>👑 إجمالي حساب الشركة الرئيسي (HQ):</td>
-                            <td><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_pos_sales'], 3); ?></td>
-                            <td><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_loyalty_covered'], 3); ?></td>
-                            <td><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_operating_expenses'], 3); ?></td>
-                            <td><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['total_transfers_received'], 3); ?></td>
-                            <td style="color:#6D28D9;"><?php echo get_omr_symbol() . ' ' . number_format($company_hq_summary['net_company_cash'], 3); ?> (صافي السيولة)</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
+        <div style="text-align:left;"><div class="amt num"><?php echo $money($e['amount']); ?> <span class="omr"></span></div>
+            <?php if (!$v && $canPost): ?><form method="post" onsubmit="var r=prompt('سبب إلغاء القيد:'); if(!r) return false; this.reason.value=r; return true;">
+                <input type="hidden" name="csrf_token" value="<?php echo invl_h(invl_csrf()); ?>"><input type="hidden" name="act" value="void_entry"><input type="hidden" name="id" value="<?php echo (int)$e['id']; ?>"><input type="hidden" name="reason">
+                <button class="btn btn-light btn-sm" style="margin-top:6px;">↩️ إلغاء</button></form><?php endif; ?>
         </div>
     </div>
+    <?php endforeach; ?>
 </div>
 
-<script>
-function executeSummarizedLedgerPrint() {
-    const sDate = document.getElementById('glStartDate').value;
-    const eDate = document.getElementById('glEndDate').value;
-    const cleanLogoPath = window.CAFE_OWN_LOGO === false ? '' : new URL('logo_cup.png', window.location.href).href;
-    const tableHtml = document.getElementById('printableGlSummarizedTable').outerHTML;
+<?php else: /* دليل الحسابات */ ?>
+<?php if ($canPost): ?>
+<div class="card">
+    <div class="card-title">➕ إضافة حساب</div>
+    <form method="post" class="fgrid">
+        <input type="hidden" name="csrf_token" value="<?php echo invl_h(invl_csrf()); ?>"><input type="hidden" name="act" value="add_account">
+        <div class="fg"><label>اسم الحساب</label><input class="inp" name="name" maxlength="150" required placeholder="مثال: قرض بنك مسقط، أثاث ومعدات، رأس مال الشريك"></div>
+        <div class="fg"><label>النوع</label><select class="inp" name="acc_type" required>
+            <option value="equity">👑 حقوق ملكية (رأس مال، مسحوبات، أرباح محتجزة)</option>
+            <option value="liability">📄 التزام (قرض، دائنون، رواتب مستحقة)</option>
+            <option value="asset">🏦 أصل (معدات، أثاث، سلفة، بنك آخر، تأمين مسترد)</option>
+            <option value="revenue">💵 إيراد (إيجار مستلم، إيرادات أخرى)</option>
+            <option value="expense">🧾 مصروف (رسوم بنكية، تسويق، استهلاك)</option>
+        </select></div>
+        <div class="fg"><label>الرصيد الافتتاحي (اختياري) <span class="omr"></span></label><input class="inp num" type="number" name="opening" step="0.001" inputmode="decimal" placeholder="0.000"></div>
+        <div class="fg"><label>تاريخ الرصيد الافتتاحي</label><input class="inp" type="date" name="opening_date" value="<?php echo date('Y-m-d'); ?>"></div>
+        <div class="fg" style="grid-column:1/-1;"><label>ملاحظة</label><input class="inp" name="note" maxlength="255"></div>
+        <button class="btn btn-green" style="grid-column:1/-1;">➕ إضافة الحساب</button>
+    </form>
+    <p class="muted" style="margin-top:8px; font-size:12px;">💡 الرصيد الافتتاحي يُسجَّل كقيد مقابل «الأرصدة الافتتاحية». لنقل مال حقيقي (مثل إيداع رأس المال في البنك) استخدم «القيود اليدوية».</p>
+</div>
+<?php endif; ?>
 
-    const printWindow = window.open('', '_blank', 'width=1000,height=800');
-    
-    let docContent = `
-        <!DOCTYPE html>
-        <html lang="ar" dir="rtl">
-        <head>
-            <meta charset="UTF-8">
-            <title>كشف حساب الأستاذ العام الملخص - شاي سيار</title>
-            <style>
-                * { box-sizing: border-box; font-family: 'Tajawal', sans-serif; }
-                body { padding: 30px; color: #222; background: #fff; direction: rtl; text-align: right; }
-                .print-header-container { border-bottom: 4px double #B82929; padding-bottom: 15px; margin-bottom: 25px; width: 100%; }
-                .top-meta-grid { display: table; width: 100%; text-align: center; }
-                .meta-column { display: table-cell; width: 33.33%; vertical-align: middle; font-size: 11px; color: #333; line-height: 1.6; }
-                .logo-column { display: table-cell; width: 33.33%; vertical-align: middle; text-align: center; }
-                .logo-circle { width: 65px; height: 65px; display: inline-block; object-fit: contain; }
-                .brand-main-title { font-size: 24px; font-weight: 700; color: #B82929; margin-top: 5px; }
-                .report-badge-title { text-align: center; font-size: 15px; font-weight: bold; background: #F5F4F0; padding: 10px; border-radius: 6px; margin-bottom: 20px; color: #222; border: 1px solid #CBD5E0; }
-                table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
-                th { background-color: #ECEAE4; color: #222; padding: 10px; border: 1px solid #A0AEC0; font-weight: 700; text-align: right; }
-                td { padding: 10px; border: 1px solid #CBD5E0; text-align: right; vertical-align: middle; }
-                tfoot tr td { background-color: #F8FAFC; }
-            </style>
-        </head>
-        <body>
-            <div class="print-header-container">
-                <div class="top-meta-grid">
-                    <div class="meta-column" style="text-align: right;">
-                        <div><strong>شاي سيّار - الإدارة العامة للشركة</strong></div>
-                        <div>رقم السجل التجاري: CR 1490234</div>
-                        <div>الرقم الضريبي: VAT 80923412</div>
-                    </div>
-                    <div class="logo-column">
-                        <img src="${cleanLogoPath}" class="logo-circle" onerror="this.style.display='none';">
-                        <div class="brand-main-title">شاي سيّار</div>
-                    </div>
-                    <div class="meta-column" style="text-align: left; direction: ltr;">
-                        <div><strong>SAYYAR TEA - Head Office</strong></div>
-                        <div>Commercial Reg: CR 1490234</div>
-                        <div>VAT Number: VAT 80923412</div>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="report-badge-title">📋 ملخص حساب الأستاذ العام وتحويلات الفروع والمصاريف <br> <span style="font-size:11px; font-weight:normal;">الفترة المالية: من (${sDate}) إلى (${eDate})</span></div>
-            
-            ${tableHtml}
-            
-            <div style="margin-top: 60px; display: table; width: 100%; font-size: 12px; font-weight: bold;">
-                <div style="display: table-cell; width: 50%; text-align: right;">توقيع المحاسب الرئيسي: ........................</div>
-                <div style="display: table-cell; width: 50%; text-align: left;">اعتماد المدير التنفيذي لـ شاي سيّار: ........................</div>
-            </div>
-        </body>
-        </html>
-    `;
-    
-    printWindow.document.write(docContent);
-    
-    let scriptInject = printWindow.document.createElement('script');
-    scriptInject.text = "window.onload = function() { setTimeout(function() { window.print(); }, 300); };";
-    printWindow.document.head.appendChild(scriptInject);
-    
-    printWindow.document.close();
-}
-
-document.addEventListener("DOMContentLoaded", function() {
-    document.body.classList.remove("sidebar-show");
-    
-    const cupToggle = document.getElementById("cupToggle");
-    if (cupToggle) {
-        cupToggle.addEventListener("click", function(e) {
-            e.stopPropagation();
-            document.body.classList.toggle("sidebar-show");
-        });
-    }
-});
-</script>
-</body>
-</html>
+<?php foreach (GL_TYPES as $t => [$tl, $te]): $list = array_filter($A, fn($a) => $a['type'] === $t); if (!$list) continue; ?>
+<div class="card">
+    <div class="card-title"><?php echo $te . ' ' . invl_h($tl); ?> <span class="muted"><?php echo count($list); ?></span></div>
+    <?php foreach ($list as $k => $a): $bal = $S[$k]['close'] ?? 0; ?>
+    <div class="coa-row" style="flex-wrap:wrap;">
+        <span class="nm"><a href="<?php echo invl_h($qs(['tab' => 'bal', 'acc' => $k])); ?>" style="color:inherit; text-decoration:none;"><?php echo invl_h($a['name']); ?></a>
+            <small><?php echo $a['sys'] ? '🔒 حساب نظام — يتحدث تلقائياً' : '✏️ حساب مضاف' . (!empty($a['note']) ? ' · ' . invl_h($a['note']) : ''); ?><?php echo !$a['active'] ? ' · ⏸️ موقوف' : ''; ?></small></span>
+        <b class="num <?php echo $bal < -0.0005 ? 'neg' : ''; ?>" style="<?php echo $bal < -0.0005 ? 'color:#B42318' : ''; ?>"><?php echo $money($bal); ?> <span class="omr"></span></b>
+        <?php if (!$a['sys'] && $canPost): ?>
+        <details><summary class="muted" style="cursor:pointer; font-size:12px;">✏️ تعديل</summary>
+            <form method="post" class="fgrid" style="margin-top:8px;">
+                <input type="hidden" name="csrf_token" value="<?php echo invl_h(invl_csrf()); ?>"><input type="hidden" name="act" value="edit_account"><input type="hidden" name="id" value="<?php echo (int)$a['id']; ?>">
+                <div class="fg"><label>الاسم</label><input class="inp" name="name" value="<?php echo invl_h($a['name']); ?>" maxlength="150" required></div>
+                <div class="fg"><label>ملاحظة</label><input class="inp" name="note" value="<?php echo invl_h($a['note'] ?? ''); ?>" maxlength="255"></div>
+                <label style="font-size:13px; font-weight:700;"><input type="checkbox" name="inactive" value="1" <?php echo !$a['active'] ? 'checked' : ''; ?>> إيقاف الحساب (لا يظهر في القيود الجديدة)</label>
+                <button class="btn btn-light btn-sm">💾 حفظ</button>
+            </form></details>
+        <?php endif; ?>
+    </div>
+    <?php endforeach; ?>
+</div>
+<?php endforeach; ?>
+<p class="muted" style="font-size:12px; padding:0 4px 20px;">الرصيد المعروض حتى <?php echo date('d/m/Y', strtotime($to)); ?> — <?php echo invl_h($brLabel); ?>.</p>
+<?php endif; ?>
+<?php invl_foot("document.querySelectorAll('.tpl button').forEach(function(b){ b.addEventListener('click', function(){ document.getElementById('dr').value=b.dataset.dr; document.getElementById('cr').value=b.dataset.cr; var n=document.getElementById('jvNote'); if(!n.value) n.value=b.dataset.note; }); });"); ?>
