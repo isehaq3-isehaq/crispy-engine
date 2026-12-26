@@ -309,6 +309,91 @@ if (!function_exists('invp_ensure')) {
         }
     }
 
+    /** أعمدة إلغاء التحضير (مرة واحدة لكل عميل) */
+    function invp_void_ensure(PDO $pdo): void {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        try { if ($pdo->query("SELECT setting_value FROM system_settings WHERE setting_key = 'invp_void_schema'")->fetchColumn() === '1') return; } catch (\Throwable $e) {}
+        invp_ensure($pdo);
+        $cols = array_column($pdo->query("SHOW COLUMNS FROM inv_productions")->fetchAll(PDO::FETCH_ASSOC), 'Field');
+        $add = [];
+        if (!in_array('void_status', $cols, true)) $add[] = "ADD COLUMN void_status VARCHAR(12) NOT NULL DEFAULT ''";
+        if (!in_array('void_reason', $cols, true)) $add[] = "ADD COLUMN void_reason VARCHAR(255) NOT NULL DEFAULT ''";
+        if (!in_array('void_by', $cols, true))     $add[] = "ADD COLUMN void_by INT NULL";
+        if (!in_array('void_at', $cols, true))     $add[] = "ADD COLUMN void_at DATETIME NULL";
+        if (!in_array('void_ratio', $cols, true))  $add[] = "ADD COLUMN void_ratio DECIMAL(7,4) NOT NULL DEFAULT 0";
+        if ($add) $pdo->exec("ALTER TABLE inv_productions " . implode(', ', $add));
+        $pdo->prepare("REPLACE INTO system_settings (setting_key, setting_value) VALUES ('invp_void_schema', '1')")->execute();
+    }
+
+    /**
+     * إلغاء تحضير (للمدير): يُسحب المتبقي من الناتج، وتُعاد المكونات للمخزون بنسبة المتبقي.
+     * ما بيع من الدفعة لا يُلغى (استُهلكت مكوناته فعلاً). الدفعة المنتهية أو المستبعدة لا تُلغى.
+     * يعيد ['ratio' => نسبة الإلغاء، 'back' => المسحوب من الناتج، 'voucher' => السند]
+     */
+    function invp_void_production(PDO $pdo, int $branch, int $pid, string $reason, int $uid): array {
+        invp_void_ensure($pdo);
+        $reason = mb_substr(trim($reason), 0, 255);
+        if ($reason === '') throw new RuntimeException('اكتب سبب إلغاء التحضير.');
+        $own = !$pdo->inTransaction();
+        if ($own) $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare("SELECT * FROM inv_productions WHERE id = ? AND branch_id = ? FOR UPDATE");
+            $st->execute([$pid, $branch]);
+            $p = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$p) throw new RuntimeException('التحضير غير موجود في هذا الفرع.');
+            if ((string)$p['void_status'] !== '') throw new RuntimeException('هذا التحضير مُلغى مسبقاً.');
+            $outQty = (float)$p['output_qty'];
+            $back = $outQty; $ratio = 1.0; $batch = null;
+            if ((int)$p['batch_id'] > 0) {
+                $b = $pdo->prepare("SELECT * FROM inv_batches WHERE id = ? FOR UPDATE"); $b->execute([(int)$p['batch_id']]);
+                $batch = $b->fetch(PDO::FETCH_ASSOC);
+                if (!$batch || $batch['status'] !== 'open') throw new RuntimeException('الدفعة انتهت صلاحيتها أو استُبعدت، فلا يمكن إلغاء التحضير (سُجّل المتبقي هالكاً).');
+                $back = max(0, min($outQty, (float)$batch['qty_left']));
+                if ($back <= 0.0005) throw new RuntimeException('بيعت الدفعة كلها، فلا يوجد ما يُلغى.');
+                $ratio = $outQty > 0 ? $back / $outQty : 0;
+            }
+            $voucher = inv_next_voucher_no($pdo, $branch, 'production');
+            $lock = $pdo->prepare("SELECT * FROM inventory WHERE id = ? FOR UPDATE");
+            $label = 'إلغاء تحضير ' . $p['voucher_no'] . ' — ' . $reason;
+            // 1) سحب المتبقي من الصنف الناتج
+            $lock->execute([(int)$p['output_item_id'] > 0 ? invm_stock_row($pdo, (int)$p['output_item_id'], $branch, $p['output_store']) : 0]);
+            $o = $lock->fetch(PDO::FETCH_ASSOC);
+            if ($o) {
+                $pdo->prepare("UPDATE inventory SET quantity = quantity - ? WHERE id = ?")->execute([$back, (int)$o['id']]);
+                inv_log_movement($pdo, [
+                    'branch_id' => $branch, 'voucher_no' => $voucher, 'movement_type' => 'production',
+                    'item_id' => (int)$o['id'], 'item_name' => $o['item_name'], 'from_store' => $p['output_store'], 'to_store' => null,
+                    'qty' => -$back, 'unit' => $o['unit'], 'unit_cost' => (float)$p['unit_cost'], 'balance_after' => (float)$o['quantity'] - $back,
+                    'reason' => 'production_void', 'note' => $label, 'created_by' => $uid,
+                ]);
+            }
+            if ($batch) $pdo->prepare("UPDATE inv_batches SET qty_left = 0, status = 'voided', closed_at = NOW() WHERE id = ?")->execute([(int)$batch['id']]);
+            // 2) إعادة المكونات بنسبة المتبقي
+            $li = $pdo->prepare("SELECT * FROM inv_production_lines WHERE production_id = ? ORDER BY id"); $li->execute([$pid]);
+            foreach ($li->fetchAll(PDO::FETCH_ASSOC) as $l) {
+                $q = round((float)$l['qty'] * $ratio, 4);
+                if ($q <= 0) continue;
+                $lock->execute([(int)$l['inv_id']]); $row = $lock->fetch(PDO::FETCH_ASSOC);
+                if (!$row) continue;
+                $pdo->prepare("UPDATE inventory SET quantity = quantity + ? WHERE id = ?")->execute([$q, (int)$row['id']]);
+                inv_log_movement($pdo, [
+                    'branch_id' => $branch, 'voucher_no' => $voucher, 'movement_type' => 'production',
+                    'item_id' => (int)$row['id'], 'item_name' => $row['item_name'], 'from_store' => null, 'to_store' => $l['store'],
+                    'qty' => $q, 'unit' => $row['unit'], 'unit_cost' => (float)$l['unit_cost'], 'balance_after' => (float)$row['quantity'] + $q,
+                    'reason' => 'production_void', 'note' => $label, 'created_by' => $uid,
+                ]);
+            }
+            $pdo->prepare("UPDATE inv_productions SET void_status = 'voided', void_reason = ?, void_by = ?, void_at = NOW(), void_ratio = ? WHERE id = ?")->execute([$reason, $uid, $ratio, $pid]);
+            if ($own) $pdo->commit();
+            return ['ratio' => $ratio, 'back' => $back, 'voucher' => $voucher, 'unit' => $p['unit']];
+        } catch (\Throwable $e) {
+            if ($own && $pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+    }
+
     /** استبعاد الدفعات المنتهية: يُخصم المتبقي هالكاً «منتهي الصلاحية». يعيد عدد الدفعات */
     function invp_expire(PDO $pdo, int $branch = 0): int {
         try {

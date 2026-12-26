@@ -25,6 +25,7 @@ $canSecret = $isMgr || cafe_action_allowed('secret_blends');
 $canRequest = $isMgr || cafe_action_allowed('prep_request');
 $csrf      = invl_csrf();
 try { invm_ensure($pdo); invp_ensure($pdo); inva_ensure($pdo); } catch (\Throwable $e) { error_log('invp_ensure: ' . $e->getMessage()); exit('تعذر تهيئة الإنتاج.'); }
+try { inva_req_ensure($pdo); invp_void_ensure($pdo); } catch (\Throwable $e) { error_log('production void/req ensure: ' . $e->getMessage()); }
 [$branchId, $branches] = invl_branch($pdo);
 $stores = inv_store_types();
 $kinds  = invp_kinds();
@@ -73,10 +74,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             invl_flash('ok', '📣 أُرسل الطلب لموظفي المطبخ المداومين، كلٌّ بلغته. يصلك إشعار عند التجهيز.');
             header('Location: production.php?tab=run'); exit;
         }
-        if ($act === 'cancel_request' && $canRequest) {
-            inva_request_cancel($pdo, intval($_POST['req_id'] ?? 0));
-            invl_flash('ok', 'أُلغي الطلب.');
+        if ($act === 'cancel_request') { // للمدير أو لصاحب الطلب فقط
+            $ok = inva_request_cancel($pdo, intval($_POST['req_id'] ?? 0), $uid, $isMgr, $branchId);
+            invl_flash($ok ? 'ok' : 'err', $ok ? 'أُلغي الطلب.' : 'لا يمكنك إلغاء هذا الطلب (الإلغاء للمدير أو لصاحب الطلب)، أو أنه أُغلق.');
             header('Location: production.php?tab=run'); exit;
+        }
+        if ($act === 'start_request') { // 👨‍🍳 موظف المطبخ: بدأت التحضير
+            $ok = inva_request_start($pdo, intval($_POST['req_id'] ?? 0), $uid, $branchId);
+            invl_flash($ok ? 'ok' : 'err', $ok ? '👨‍🍳 الطلب الآن «جاري التحضير»، وأُبلغ صاحب الطلب. اضغط «جاهز» عند الانتهاء.' : 'الطلب غير متاح (بدأه غيرك أو أُغلق).');
+            header('Location: production.php?tab=run'); exit;
+        }
+        if ($act === 'quick_ready') { // ✅ جاهز: تحضير الطلب بالكميات المقترحة من التركيبة
+            $r = inva_request_get($pdo, intval($_POST['req_id'] ?? 0));
+            if (!$r || (int)$r['branch_id'] !== $branchId || !in_array($r['status'], ['open', 'preparing'], true)) throw new RuntimeException('الطلب غير متاح أو أُغلق.');
+            $f = invp_formula($pdo, (int)$r['formula_id']);
+            if (!$f || !pr_can_formula($f, $canSecret)) throw new RuntimeException('لا تملك صلاحية هذه التركيبة.');
+            if ($f['kind'] === 'tea' && (int)$f['uses_blend'] === 1) { header('Location: production.php?tab=run&f=' . (int)$f['id'] . '&req=' . (int)$r['id']); exit; }
+            $q = (float)$r['qty'];
+            $outQty = $f['kind'] === 'tea' ? $q * (invp_liter_factor($f['output_unit']) ?? 1) : $q;
+            $pr = invp_produce($pdo, $branchId, (int)$f['id'], $outQty, [], 0, $uid, 'طلب تحضير #' . (int)$r['id']);
+            try { inva_request_done($pdo, (int)$r['id'], $uid, $q, (int)$pr['id']); } catch (\Throwable $e) { error_log('inva_request_done: ' . $e->getMessage()); }
+            inva_tick_later($pdo, true);
+            $msg = '✅ ' . pr_fmt($outQty, $f['output_unit']) . ' «' . $f['output_name'] . '» جاهزة وأُضيفت إلى ' . $stores[$f['output_store']]['label'] . '، وأُبلغ صاحب الطلب.';
+            if ($pr['short']) $msg .= ' ⚠️ رصيد النظام لم يكفِ لـ: ' . implode('، ', $pr['short']) . ' (صار سالباً، يُسوّى بالجرد).';
+            invl_flash('ok', $msg);
+            header('Location: production.php?tab=run'); exit;
+        }
+        if ($act === 'void_production') { // ↩️ إلغاء تحضير مكتمل: للمدير التنفيذي ومدير الفرع فقط
+            if (!$isMgr) throw new RuntimeException('إلغاء التحضير للمدير التنفيذي ومدير الفرع فقط.');
+            $v = invp_void_production($pdo, $branchId, intval($_POST['production_id'] ?? 0), (string)($_POST['reason'] ?? ''), $uid);
+            inva_tick_later($pdo, true);
+            invl_flash('ok', '↩️ أُلغي التحضير (سند ' . $v['voucher'] . '): سُحب ' . pr_fmt($v['back'], (string)$v['unit']) . ' من الناتج وأُعيدت المكونات للمخزون'
+                . ($v['ratio'] < 0.9995 ? ' بنسبة ' . round($v['ratio'] * 100) . '٪ (ما بيع قبل الإلغاء لا يُعاد).' : '.'));
+            header('Location: production.php?tab=log'); exit;
         }
         if ($act === 'discard_batch' && ($canManage || $role === 'kitchen_staff')) {
             $bid = intval($_POST['batch_id'] ?? 0);
@@ -209,7 +239,7 @@ if ($tab === 'run'):
         foreach ($blends as $b) $bjs[(int)$b['id']] = ['name' => $b['name_ar'], 'unit' => $b['base_unit'], 'per' => (float)$b['g_per_liter'] * (invm_unit_factor('جرام', $b['base_unit']) ?? 1)];
         $defQty = $isTea ? 3 : (float)$f['yield_qty'];
         $req = intval($_GET['req'] ?? 0) ? inva_request_get($pdo, intval($_GET['req'])) : null;
-        if ($req && ($req['status'] !== 'open' || (int)$req['formula_id'] !== (int)$f['id'] || (int)$req['branch_id'] !== $branchId)) $req = null;
+        if ($req && (!in_array($req['status'], ['open', 'preparing'], true) || (int)$req['formula_id'] !== (int)$f['id'] || (int)$req['branch_id'] !== $branchId)) $req = null;
         if ($req) $defQty = (float)$req['qty'];
         $sug = invp_suggest($pdo, $f, $defQty * $lf, 0);
         ?>
@@ -300,10 +330,20 @@ JS;
                 <span class="em"><?php echo $kinds[$r['kind']]['emoji'] ?? '🍳'; ?></span>
                 <span class="tx"><b><?php echo invl_h($r['formula_name']); ?> — <?php echo invm_fmt((float)$r['qty']) . ' ' . ($tea ? 'لتر' : invl_h($r['output_unit'])); ?></b>
                     <small>👤 <?php echo invl_h((string)$r['req_name']); ?> · قبل <?php echo $ago < 60 ? $ago . ' د' : intdiv($ago, 60) . ' س'; ?></small>
+                    <?php if ($r['status'] === 'preparing'): $sm = max(0, (int)round((time() - strtotime((string)$r['started_at'])) / 60)); ?><div class="nt" style="color:#0F754C; font-weight:800;">👨‍🍳 جاري التحضير — <?php echo invl_h(inva_user_name($pdo, (int)$r['started_by'])); ?> · منذ <?php echo $sm < 60 ? $sm . ' د' : intdiv($sm, 60) . ' س'; ?></div><?php endif; ?>
                     <?php if (trim($r['note']) !== ''): ?><div class="nt" dir="auto">💬 <?php echo invl_h(inva_translate($pdo, $r['note'], $myLang)); ?></div><?php endif; ?></span>
                 <span class="ac">
-                    <a class="btn btn-green btn-sm" href="production.php?tab=run&f=<?php echo (int)$r['formula_id']; ?>&req=<?php echo (int)$r['id']; ?>">ابدأ ▶</a>
-                    <?php if ($canRequest): ?><form method="post" onsubmit="return confirm('إلغاء الطلب؟')"><input type="hidden" name="csrf_token" value="<?php echo invl_h($csrf); ?>"><input type="hidden" name="act" value="cancel_request"><input type="hidden" name="req_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-light btn-sm" style="width:100%;">إلغاء</button></form><?php endif; ?>
+                    <?php $rf = invp_formula($pdo, (int)$r['formula_id']); $needForm = $rf && $rf['kind'] === 'tea' && (int)$rf['uses_blend'] === 1;
+                          $hid = '<input type="hidden" name="csrf_token" value="' . invl_h($csrf) . '"><input type="hidden" name="req_id" value="' . (int)$r['id'] . '">'; ?>
+                    <?php if ($r['status'] === 'open'): ?>
+                        <form method="post"><?php echo $hid; ?><input type="hidden" name="act" value="start_request"><button class="btn btn-green btn-sm" style="width:100%;">👨‍🍳 بدأت التحضير</button></form>
+                    <?php elseif ($needForm): ?>
+                        <a class="btn btn-green btn-sm" href="production.php?tab=run&f=<?php echo (int)$r['formula_id']; ?>&req=<?php echo (int)$r['id']; ?>">✅ جاهز (اختر الخلطة)</a>
+                    <?php else: ?>
+                        <form method="post" onsubmit="return confirm('تأكيد: <?php echo invl_h(addslashes($r['formula_name'])); ?> جاهزة بالكميات المقترحة؟')"><?php echo $hid; ?><input type="hidden" name="act" value="quick_ready"><button class="btn btn-green btn-sm" style="width:100%;">✅ جاهز</button></form>
+                    <?php endif; ?>
+                    <a class="btn btn-light btn-sm" href="production.php?tab=run&f=<?php echo (int)$r['formula_id']; ?>&req=<?php echo (int)$r['id']; ?>" title="تعديل كميات المكونات قبل «جاهز»">✏️ الكميات</a>
+                    <?php if ($isMgr || (int)$r['requested_by'] === $uid): ?><form method="post" onsubmit="return confirm('إلغاء الطلب؟')"><?php echo $hid; ?><input type="hidden" name="act" value="cancel_request"><button class="btn btn-light btn-sm" style="width:100%;">إلغاء</button></form><?php endif; ?>
                 </span>
             </div>
         <?php endforeach;
@@ -556,10 +596,10 @@ $lq = $pdo->prepare("SELECT l.*, m.name_ar, m.is_blend FROM inv_production_lines
     <div class="card-title">🧾 سجل الإنتاج (آخر 100)</div>
     <?php if (!$rows): ?><p class="muted">لا يوجد إنتاج بعد.</p><?php else: ?>
     <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>الوقت</th><th>السند</th><th>التركيبة</th><th>الناتج</th><th>التكلفة</th><th>بواسطة</th><th>المكونات (المقترح ← الفعلي)</th></tr></thead>
+        <thead><tr><th>الوقت</th><th>السند</th><th>التركيبة</th><th>الناتج</th><th>التكلفة</th><th>بواسطة</th><th>المكونات (المقترح ← الفعلي)</th><th></th></tr></thead>
         <tbody>
-        <?php foreach ($rows as $r): $secret = $r['kind'] === 'blend' && !$canSecret; ?>
-            <tr>
+        <?php foreach ($rows as $r): $secret = $r['kind'] === 'blend' && !$canSecret; $voided = (string)($r['void_status'] ?? '') !== ''; ?>
+            <tr style="<?php echo $voided ? 'opacity:.6;' : ''; ?>">
                 <td class="num" style="white-space:nowrap;"><?php echo date('m-d H:i', strtotime($r['created_at'])); ?></td>
                 <td class="num"><?php echo invl_h($r['voucher_no']); ?></td>
                 <td><?php echo ($kinds[$r['kind']]['emoji'] ?? '') . ' ' . invl_h($r['fname'] ?? '—'); ?><?php echo $r['blend_name'] ? '<br><span class="muted">🔒 ' . invl_h($r['blend_name']) . '</span>' : ''; ?></td>
@@ -574,6 +614,16 @@ $lq = $pdo->prepare("SELECT l.*, m.name_ar, m.is_blend FROM inv_production_lines
                             $parts[] = invl_h($l['name_ar']) . ' ' . ($d ? '<s>' . invm_fmt((float)$l['suggested_qty']) . '</s> <b style="color:#92400E">' . invm_fmt((float)$l['qty']) . '</b>' : invm_fmt((float)$l['qty'])) . ' ' . invl_h($l['unit']);
                         }
                         echo implode(' · ', $parts); } ?></td>
+                <td style="min-width:120px;">
+                    <?php if ($voided): ?><span class="pill" style="background:#FEE2E2;color:#991B1B;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;">مُلغى</span>
+                        <div class="muted" style="font-size:11px;"><?php echo invl_h($r['void_reason']); ?><?php echo (float)($r['void_ratio'] ?? 1) < 0.9995 ? ' · أُعيد ' . round((float)$r['void_ratio'] * 100) . '٪' : ''; ?></div>
+                    <?php elseif ($isMgr && !$secret): ?>
+                        <form method="post" onsubmit="var x=prompt('سبب إلغاء التحضير؟\nيُسحب المتبقي من الناتج وتُعاد المكونات للمخزون (ما بيع لا يُعاد).'); if(!x||!x.trim()) return false; this.reason.value=x; return true;">
+                            <input type="hidden" name="csrf_token" value="<?php echo invl_h($csrf); ?>"><input type="hidden" name="act" value="void_production"><input type="hidden" name="production_id" value="<?php echo (int)$r['id']; ?>"><input type="hidden" name="reason" value="">
+                            <button class="btn btn-ghost-red btn-sm">↩️ إلغاء التحضير</button>
+                        </form>
+                    <?php endif; ?>
+                </td>
             </tr>
         <?php endforeach; ?>
         </tbody></table></div>

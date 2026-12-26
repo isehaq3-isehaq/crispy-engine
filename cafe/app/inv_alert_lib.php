@@ -55,42 +55,48 @@ if (!function_exists('inva_ensure')) {
     /** القوالب المكتوبة يدوياً. المفاتيح: *_t عنوان، *_b نص */
     function inva_builtin_tpl(): array {
         return [
-            'ar' => ['low_t' => '⚠️ {item} قارب على النفاد', 'low_b' => '{store}: الباقي {qty} (الحد الأدنى {min})',
+            'ar' => ['start_t' => '👨‍🍳 جاري تحضير: {item} {qty}', 'start_b' => 'بدأ {who} التحضير', 'canc_t' => '✖️ أُلغي طلب التحضير: {item} {qty}', 'canc_b' => 'ألغاه {who}',
+                'low_t' => '⚠️ {item} قارب على النفاد', 'low_b' => '{store}: الباقي {qty} (الحد الأدنى {min})',
                 'out_t' => '🔴 {item} نفد', 'out_b' => '{store}: الرصيد {qty}',
                 'req_t' => '🫖 مطلوب تحضير: {item} {qty}', 'req_b' => 'طلب من {who}',
                 'done_t' => '✅ جاهز: {item} {qty}', 'done_b' => 'حضّره {who}',
                 'exp_t' => '⏱ {item} تنتهي صلاحيته خلال {min} دقيقة', 'exp_b' => '{store}: الباقي {qty}',
                 'expd_t' => '🗑 انتهت صلاحية {item}', 'expd_b' => 'استُبعد الباقي {qty} هالكاً',
                 'note' => 'ملاحظة: ', 'open' => 'فتح'],
-            'en' => ['low_t' => '⚠️ {item} running low', 'low_b' => '{store}: {qty} left (minimum {min})',
+            'en' => ['start_t' => '👨‍🍳 Preparing: {item} {qty}', 'start_b' => '{who} started preparing', 'canc_t' => '✖️ Prep request cancelled: {item} {qty}', 'canc_b' => 'Cancelled by {who}',
+                'low_t' => '⚠️ {item} running low', 'low_b' => '{store}: {qty} left (minimum {min})',
                 'out_t' => '🔴 {item} is out', 'out_b' => '{store}: balance {qty}',
                 'req_t' => '🫖 Please prepare: {item} {qty}', 'req_b' => 'Requested by {who}',
                 'done_t' => '✅ Ready: {item} {qty}', 'done_b' => 'Prepared by {who}',
                 'exp_t' => '⏱ {item} expires in {min} min', 'exp_b' => '{store}: {qty} left',
                 'expd_t' => '🗑 {item} expired', 'expd_b' => '{qty} discarded',
                 'note' => 'Note: ', 'open' => 'Open'],
-            'hi' => ['low_t' => '⚠️ {item} कम हो रहा है', 'low_b' => '{store}: {qty} बचा है (न्यूनतम {min})',
+            'hi' => ['start_t' => '👨‍🍳 तैयार हो रहा है: {item} {qty}', 'start_b' => '{who} ने तैयारी शुरू की', 'canc_t' => '✖️ तैयारी अनुरोध रद्द: {item} {qty}', 'canc_b' => '{who} ने रद्द किया',
+                'low_t' => '⚠️ {item} कम हो रहा है', 'low_b' => '{store}: {qty} बचा है (न्यूनतम {min})',
                 'out_t' => '🔴 {item} खत्म हो गया', 'out_b' => '{store}: बैलेंस {qty}',
                 'req_t' => '🫖 कृपया तैयार करें: {item} {qty}', 'req_b' => '{who} का अनुरोध',
                 'done_t' => '✅ तैयार: {item} {qty}', 'done_b' => '{who} ने तैयार किया',
                 'exp_t' => '⏱ {item} {min} मिनट में एक्सपायर होगा', 'exp_b' => '{store}: {qty} बचा है',
                 'expd_t' => '🗑 {item} एक्सपायर हो गया', 'expd_b' => '{qty} फेंक दिया गया',
                 'note' => 'नोट: ', 'open' => 'खोलें'],
-            'ur' => ['low_t' => '⚠️ {item} کم ہو رہا ہے', 'low_b' => '{store}: {qty} باقی ہے (کم از کم {min})',
+            'ur' => ['start_t' => '👨‍🍳 تیار ہو رہا ہے: {item} {qty}', 'start_b' => '{who} نے تیاری شروع کی', 'canc_t' => '✖️ تیاری کی درخواست منسوخ: {item} {qty}', 'canc_b' => '{who} نے منسوخ کی',
+                'low_t' => '⚠️ {item} کم ہو رہا ہے', 'low_b' => '{store}: {qty} باقی ہے (کم از کم {min})',
                 'out_t' => '🔴 {item} ختم ہو گیا', 'out_b' => '{store}: بیلنس {qty}',
                 'req_t' => '🫖 براہ کرم تیار کریں: {item} {qty}', 'req_b' => '{who} کی درخواست',
                 'done_t' => '✅ تیار: {item} {qty}', 'done_b' => '{who} نے تیار کیا',
                 'exp_t' => '⏱ {item} کی میعاد {min} منٹ میں ختم ہوگی', 'exp_b' => '{store}: {qty} باقی ہے',
                 'expd_t' => '🗑 {item} کی میعاد ختم ہو گئی', 'expd_b' => '{qty} ضائع کر دیا گیا',
                 'note' => 'نوٹ: ', 'open' => 'کھولیں'],
-            'bn' => ['low_t' => '⚠️ {item} কমে যাচ্ছে', 'low_b' => '{store}: {qty} বাকি আছে (সর্বনিম্ন {min})',
+            'bn' => ['start_t' => '👨‍🍳 তৈরি হচ্ছে: {item} {qty}', 'start_b' => '{who} তৈরি শুরু করেছেন', 'canc_t' => '✖️ তৈরির অনুরোধ বাতিল: {item} {qty}', 'canc_b' => '{who} বাতিল করেছেন',
+                'low_t' => '⚠️ {item} কমে যাচ্ছে', 'low_b' => '{store}: {qty} বাকি আছে (সর্বনিম্ন {min})',
                 'out_t' => '🔴 {item} শেষ হয়ে গেছে', 'out_b' => '{store}: ব্যালেন্স {qty}',
                 'req_t' => '🫖 অনুগ্রহ করে তৈরি করুন: {item} {qty}', 'req_b' => '{who} অনুরোধ করেছেন',
                 'done_t' => '✅ তৈরি: {item} {qty}', 'done_b' => '{who} তৈরি করেছেন',
                 'exp_t' => '⏱ {item} {min} মিনিটের মধ্যে মেয়াদ শেষ হবে', 'exp_b' => '{store}: {qty} বাকি আছে',
                 'expd_t' => '🗑 {item} এর মেয়াদ শেষ', 'expd_b' => '{qty} ফেলে দেওয়া হয়েছে',
                 'note' => 'নোট: ', 'open' => 'খুলুন'],
-            'ml' => ['low_t' => '⚠️ {item} കുറഞ്ഞുവരുന്നു', 'low_b' => '{store}: {qty} ബാക്കി (കുറഞ്ഞത് {min})',
+            'ml' => ['start_t' => '👨‍🍳 തയ്യാറാക്കുന്നു: {item} {qty}', 'start_b' => '{who} തയ്യാറാക്കൽ തുടങ്ങി', 'canc_t' => '✖️ തയ്യാറാക്കൽ അഭ്യർത്ഥന റദ്ദാക്കി: {item} {qty}', 'canc_b' => '{who} റദ്ദാക്കി',
+                'low_t' => '⚠️ {item} കുറഞ്ഞുവരുന്നു', 'low_b' => '{store}: {qty} ബാക്കി (കുറഞ്ഞത് {min})',
                 'out_t' => '🔴 {item} തീർന്നു', 'out_b' => '{store}: ബാലൻസ് {qty}',
                 'req_t' => '🫖 ദയവായി തയ്യാറാക്കുക: {item} {qty}', 'req_b' => '{who} ആവശ്യപ്പെട്ടു',
                 'done_t' => '✅ തയ്യാർ: {item} {qty}', 'done_b' => '{who} തയ്യാറാക്കി',
@@ -367,6 +373,37 @@ if (!function_exists('inva_ensure')) {
 
     /* ═════════════ طلبات التحضير ═════════════ */
 
+    /** حالة «جاري التحضير»: من بدأ ومتى (مرة واحدة لكل عميل) */
+    function inva_req_ensure(PDO $pdo): void {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        if (ss_setting_get($pdo, 'inva_req_schema') === '1') return;
+        $cols = array_column($pdo->query("SHOW COLUMNS FROM inv_prep_requests")->fetchAll(PDO::FETCH_ASSOC), 'Field');
+        $add = [];
+        if (!in_array('started_by', $cols, true)) $add[] = "ADD COLUMN started_by INT NULL";
+        if (!in_array('started_at', $cols, true)) $add[] = "ADD COLUMN started_at DATETIME NULL";
+        if (!in_array('cancelled_by', $cols, true)) $add[] = "ADD COLUMN cancelled_by INT NULL";
+        if ($add) $pdo->exec("ALTER TABLE inv_prep_requests " . implode(', ', $add));
+        ss_setting_set($pdo, 'inva_req_schema', '1');
+    }
+
+    /** موظف المطبخ يبدأ التحضير: يصبح الطلب «جاري التحضير» ويُبلَّغ صاحب الطلب */
+    function inva_request_start(PDO $pdo, int $rid, int $uid, int $branch): bool {
+        inva_req_ensure($pdo);
+        $u = $pdo->prepare("UPDATE inv_prep_requests SET status = 'preparing', started_by = ?, started_at = NOW() WHERE id = ? AND branch_id = ? AND status = 'open'");
+        $u->execute([$uid, $rid, $branch]);
+        if (!$u->rowCount()) return false;
+        $r = inva_request_get($pdo, $rid);
+        $f = $r ? invp_formula($pdo, (int)$r['formula_id']) : null;
+        if ($f && (int)$r['requested_by'] !== $uid) {
+            $vars = inva_request_vars($pdo, $f, (float)$r['qty']) + ['who' => inva_user_name($pdo, $uid)];
+            try { inva_send($pdo, [(int)$r['requested_by']], $branch, 'prep', 'start', $vars, 'production.php', 'invreqs:' . $rid); } catch (\Throwable $e) { error_log('inva start notify: ' . $e->getMessage()); }
+        }
+        return true;
+    }
+
+
     function inva_request_create(PDO $pdo, int $branch, int $formulaId, float $qty, string $note, int $uid): int {
         $f = invp_formula($pdo, $formulaId);
         if (!$f || (int)$f['is_active'] !== 1) throw new RuntimeException('التركيبة غير موجودة.');
@@ -391,7 +428,7 @@ if (!function_exists('inva_ensure')) {
     function inva_requests(PDO $pdo, int $branch, bool $openOnly = true, int $limit = 30): array {
         $st = $pdo->prepare("SELECT r.*, f.name formula_name, f.kind, COALESCE(m.base_unit, '') output_unit, COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) req_name, COALESCE(NULLIF(TRIM(d.full_name), ''), d.username) done_name
             FROM inv_prep_requests r JOIN inv_formulas f ON f.id = r.formula_id LEFT JOIN inv_items m ON m.id = f.output_item_id LEFT JOIN users u ON u.id = r.requested_by LEFT JOIN users d ON d.id = r.done_by
-            WHERE r.branch_id = ?" . ($openOnly ? " AND r.status = 'open'" : '') . " ORDER BY r.status = 'open' DESC, r.id DESC LIMIT " . (int)$limit);
+            WHERE r.branch_id = ?" . ($openOnly ? " AND r.status IN ('open', 'preparing')" : '') . " ORDER BY r.status IN ('open', 'preparing') DESC, r.id DESC LIMIT " . (int)$limit);
         $st->execute([$branch]);
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -404,16 +441,28 @@ if (!function_exists('inva_ensure')) {
     /** يُغلق الطلب بعد التحضير ويُبلغ صاحب الطلب */
     function inva_request_done(PDO $pdo, int $rid, int $uid, float $madeQty, ?int $productionId = null): void {
         $r = inva_request_get($pdo, $rid);
-        if (!$r || $r['status'] !== 'open') return;
-        $pdo->prepare("UPDATE inv_prep_requests SET status = 'done', done_by = ?, production_id = ?, done_at = NOW() WHERE id = ? AND status = 'open'")->execute([$uid, $productionId, $rid]);
+        if (!$r || !in_array($r['status'], ['open', 'preparing'], true)) return;
+        $pdo->prepare("UPDATE inv_prep_requests SET status = 'done', done_by = ?, production_id = ?, done_at = NOW() WHERE id = ? AND status IN ('open', 'preparing')")->execute([$uid, $productionId, $rid]);
         $f = invp_formula($pdo, (int)$r['formula_id']);
         if (!$f) return;
         $vars = inva_request_vars($pdo, $f, $madeQty) + ['who' => inva_user_name($pdo, $uid)];
         inva_send($pdo, [(int)$r['requested_by']], (int)$r['branch_id'], 'prep_done', 'done', $vars, 'production.php', 'invreqd:' . $rid);
     }
 
-    function inva_request_cancel(PDO $pdo, int $rid): void {
-        $pdo->prepare("UPDATE inv_prep_requests SET status = 'cancelled', done_at = NOW() WHERE id = ? AND status = 'open'")->execute([$rid]);
+    /** إلغاء طلب التحضير: للمدير أو لصاحب الطلب فقط. يُبلَّغ من بدأ تحضيره */
+    function inva_request_cancel(PDO $pdo, int $rid, int $uid, bool $isMgr, int $branch): bool {
+        inva_req_ensure($pdo);
+        $r = inva_request_get($pdo, $rid);
+        if (!$r || (int)$r['branch_id'] !== $branch || !in_array($r['status'], ['open', 'preparing'], true)) return false;
+        if (!$isMgr && (int)$r['requested_by'] !== $uid) return false;
+        $u = $pdo->prepare("UPDATE inv_prep_requests SET status = 'cancelled', cancelled_by = ?, done_at = NOW() WHERE id = ? AND status IN ('open', 'preparing')");
+        $u->execute([$uid, $rid]);
+        if (!$u->rowCount()) return false;
+        if (!empty($r['started_by']) && (int)$r['started_by'] !== $uid && ($f = invp_formula($pdo, (int)$r['formula_id']))) {
+            $vars = inva_request_vars($pdo, $f, (float)$r['qty']) + ['who' => inva_user_name($pdo, $uid)];
+            try { inva_send($pdo, [(int)$r['started_by']], $branch, 'prep', 'canc', $vars, 'production.php', 'invreqc:' . $rid); } catch (\Throwable $e) { error_log('inva cancel notify: ' . $e->getMessage()); }
+        }
+        return true;
     }
 
     /** متوسط الصرف اليومي لصف مخزون خلال 14 يوماً (لاقتراح الحد الأدنى) */

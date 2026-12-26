@@ -46,7 +46,7 @@ $dFrom = $from . ' 00:00:00'; $dTo = $to . ' 23:59:59';
 
 $typeAr = ['purchase' => 'شراء', 'production' => 'إنتاج', 'sale' => 'بيع', 'sale_return' => 'مرتجع بيع', 'consumption' => 'استهلاك', 'waste' => 'هالك',
     'count_adjust' => 'تسوية جرد', 'manual_edit' => 'تعديل يدوي', 'transfer' => 'تحويل'];
-$reasonAr = ['expired' => 'انتهاء صلاحية', 'sale' => 'بيع', 'production' => 'إنتاج'];
+$reasonAr = ['expired' => 'انتهاء صلاحية', 'sale' => 'بيع', 'production' => 'إنتاج', 'production_void' => 'إلغاء تحضير'];
 
 // اسم الصنف الموحّد لحركة المخزون
 $J = "FROM inventory_movements mv LEFT JOIN inventory i ON i.id = mv.item_id LEFT JOIN inv_items m ON m.id = i.master_id";
@@ -162,6 +162,7 @@ case 'waste':
 
 case 'production':
     $pW = "p.branch_id IN ($bIn) AND p.created_at BETWEEN ? AND ?" . ($canSecret ? '' : " AND p.kind <> 'blend'");
+    try { invp_void_ensure($pdo); $pW .= " AND p.void_status = ''"; } catch (\Throwable $e) {} // التحضير المُلغى لا يُحسب
     $pBr = $allBr ? 'p.branch_id br,' : '';
     if ($mode === 'summary') {
         $rows = rq($pdo, "SELECT $pBr COALESCE(f.name, m.name_ar) name, p.kind, p.unit, COUNT(*) n, SUM(p.output_qty) q, SUM(p.total_cost) cost
