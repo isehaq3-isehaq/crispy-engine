@@ -2,6 +2,9 @@
 // kitchen_production.php
 // واجهة إنتاج وتصنيع الخلطات والأصناف المجهزة (Batch Production) - محصن أمنياً ومعمارياً - شاي سيّار
 
+// ↪️ استُبدلت هذه الصفحة بـ production.php (فوق بطاقات الأصناف). الطلبات القديمة تُحوَّل إليها.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') { header('Location: production.php'); exit; }
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }

@@ -98,18 +98,22 @@ if (!function_exists('invm_ensure')) {
         if (!in_array('master_id', $cols, true)) {
             $pdo->exec("ALTER TABLE inventory ADD COLUMN master_id INT NULL DEFAULT NULL, ADD KEY idx_master (master_id)");
         }
-        // توحيد ترتيب النصوص (Collation) مع جدول المخزون حتى تعمل المقارنات بالاسم
-        try {
-            $coll = $pdo->query("SHOW TABLE STATUS LIKE 'inventory'")->fetch(PDO::FETCH_ASSOC)['Collation'] ?? '';
-            if ($coll !== '' && preg_match('/^utf8mb4_[a-z0-9_]+$/', $coll)) {
-                foreach (['inv_items', 'inv_item_units', 'inv_item_aliases', 'inv_merge_map', 'inv_counts', 'inv_count_lines'] as $t) {
-                    $c = $pdo->query("SHOW TABLE STATUS LIKE '$t'")->fetch(PDO::FETCH_ASSOC)['Collation'] ?? '';
-                    if ($c !== '' && $c !== $coll) $pdo->exec("ALTER TABLE `$t` CONVERT TO CHARACTER SET utf8mb4 COLLATE $coll");
-                }
-            }
-        } catch (\Throwable $e) { error_log('invm collation: ' . $e->getMessage()); }
+        invm_match_collation($pdo, ['inv_items', 'inv_item_units', 'inv_item_aliases', 'inv_merge_map', 'inv_counts', 'inv_count_lines']);
         invm_sync($pdo);
         invm_consolidate($pdo);
+    }
+
+    /** توحيد ترتيب النصوص (Collation) للجداول الجديدة مع جدول المخزون حتى تعمل المقارنات بالاسم */
+    function invm_match_collation(PDO $pdo, array $tables): void {
+        try {
+            $coll = $pdo->query("SHOW TABLE STATUS LIKE 'inventory'")->fetch(PDO::FETCH_ASSOC)['Collation'] ?? '';
+            if ($coll === '' || !preg_match('/^utf8mb4_[a-z0-9_]+$/', $coll)) return;
+            foreach ($tables as $t) {
+                if (!preg_match('/^[a-z_]+$/', $t)) continue;
+                $c = $pdo->query("SHOW TABLE STATUS LIKE '$t'")->fetch(PDO::FETCH_ASSOC)['Collation'] ?? '';
+                if ($c !== '' && $c !== $coll) $pdo->exec("ALTER TABLE `$t` CONVERT TO CHARACTER SET utf8mb4 COLLATE $coll");
+            }
+        } catch (\Throwable $e) { error_log('invm collation: ' . $e->getMessage()); }
     }
 
     /** ربط كل سطر مخزون بلا بطاقة ببطاقة بنفس الاسم (وتُنشأ البطاقة إن لم توجد) */
@@ -177,6 +181,7 @@ if (!function_exists('invm_ensure')) {
                 foreach ($ids as $rid) invm_rewrite_refs($pdo, (int)$rid, (int)$rid, $f);
                 $pdo->prepare("UPDATE inv_item_aliases SET factor = factor * ? WHERE item_id = ?")->execute([$f, $id]);
                 $pdo->prepare("UPDATE inv_item_units SET factor = factor * ? WHERE item_id = ?")->execute([$f, $id]);
+                invm_rewrite_master_refs($pdo, $id, $id, $f);
             }
             $pdo->prepare("UPDATE inventory SET item_name = ?, unit = ?, main_category = ? WHERE master_id = ?")->execute([mb_substr($name, 0, 150), $unit, (string)($d['category'] ?? $cur['category']), $id]);
             if ($name !== $cur['name_ar']) invm_add_alias($pdo, $id, $cur['name_ar'], '', $f, '', false);
@@ -352,7 +357,9 @@ if (!function_exists('invm_ensure')) {
         if (!$same) {
             try { $pdo->prepare("UPDATE purchase_items SET inv_item_id = ? WHERE inv_item_id = ?")->execute([$to, $from]); } catch (\Throwable $e) {}
             $pdo->prepare("UPDATE inventory_movements SET item_id = ? WHERE item_id = ?")->execute([$to, $from]);
+            try { $pdo->prepare("UPDATE inv_product_recipes SET vessel_id = ? WHERE vessel_id = ?")->execute([$to, $from]); } catch (\Throwable $e) {}
         }
+        try { $pdo->prepare("UPDATE inv_batches SET inv_id = ?, qty_initial = qty_initial * ?, qty_left = qty_left * ? WHERE inv_id = ?")->execute([$to, $f, $f, $from]); } catch (\Throwable $e) {}
         try {
             static $pcols = null;
             if ($pcols === null) $pcols = array_values(array_intersect(['vessels_json', 'addons_json', 'variants_json'], array_column($pdo->query("SHOW COLUMNS FROM system_products")->fetchAll(PDO::FETCH_ASSOC), 'Field')));
@@ -384,6 +391,22 @@ if (!function_exists('invm_ensure')) {
                 }
             }
         } catch (\Throwable $e) { error_log('invm_rewrite_refs products: ' . $e->getMessage()); }
+    }
+
+    /** إشارات البطاقة نفسها (تركيبات الإنتاج، وصفات المنتجات، الدفعات): 1 من $from = $f من $to */
+    function invm_rewrite_master_refs(PDO $pdo, int $from, int $to, float $f): void {
+        $q = [
+            "UPDATE inv_formula_lines SET item_id = ?, qty = qty * ? WHERE item_id = ?",
+            "UPDATE inv_formulas SET output_item_id = ?, yield_qty = yield_qty * ? WHERE output_item_id = ?",
+            "UPDATE inv_product_recipes SET item_id = ?, qty = qty * ? WHERE item_id = ?",
+        ];
+        foreach ($q as $sql) { try { $pdo->prepare($sql)->execute([$to, $f, $from]); } catch (\Throwable $e) {} }
+        if ($from !== $to) {
+            foreach (["UPDATE inv_batches SET item_id = ? WHERE item_id = ?", "UPDATE inv_productions SET output_item_id = ? WHERE output_item_id = ?",
+                      "UPDATE inv_productions SET blend_item_id = ? WHERE blend_item_id = ?", "UPDATE inv_production_lines SET item_id = ? WHERE item_id = ?"] as $sql) {
+                try { $pdo->prepare($sql)->execute([$to, $from]); } catch (\Throwable $e) {}
+            }
+        }
     }
 
     /**
@@ -418,6 +441,8 @@ if (!function_exists('invm_ensure')) {
             $pdo->prepare("UPDATE inv_item_aliases SET item_id = ?, factor = factor * ? WHERE item_id = ?")->execute([$dst, $factor, $src]);
             $pdo->prepare("INSERT IGNORE INTO inv_item_units (item_id, unit_name, factor) SELECT ?, unit_name, factor * ? FROM inv_item_units WHERE item_id = ?")->execute([$dst, $factor, $src]);
             $pdo->prepare("DELETE FROM inv_item_units WHERE item_id = ?")->execute([$src]);
+            invm_rewrite_master_refs($pdo, $src, $dst, $factor);
+            try { if ((int)($S['is_blend'] ?? 0) === 1) $pdo->prepare("UPDATE inv_items SET is_blend = 1, g_per_liter = IF(g_per_liter > 0, g_per_liter, ?) WHERE id = ?")->execute([(float)($S['g_per_liter'] ?? 0), $dst]); } catch (\Throwable $e) {}
             $pdo->prepare("DELETE FROM inv_items WHERE id = ?")->execute([$src]);
             invm_add_alias($pdo, $dst, $S['name_ar'], '', $factor, '', false); // اسم قديم: الصنف معروف والمعامل يُقترح من حجم الاسم عند الشراء
             if ((float)$D['min_limit'] <= 0 && (float)$S['min_limit'] > 0) $pdo->prepare("UPDATE inv_items SET min_limit = ? WHERE id = ?")->execute([(float)$S['min_limit'] * $factor, $dst]);
@@ -498,6 +523,12 @@ if (!function_exists('invm_ensure')) {
         $out = [];
         foreach ($s->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(int)$r['branch_id']][$r['inventory_type']] = $r;
         return $out;
+    }
+
+    /** رقم من خانة إدخال (يقبل الأرقام العربية والفاصلة العشرية العربية) */
+    function invm_num_in($v): float {
+        $s = strtr(trim((string)$v), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', ',' => '']);
+        return is_numeric($s) ? (float)$s : 0.0;
     }
 
     /** رقم لخانة إدخال (بدون فاصلة آلاف) */

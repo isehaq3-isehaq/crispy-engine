@@ -300,13 +300,10 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
 
                 <li class="sidebar-section-label">🍳 المطبخ والإنتاج</li>
                 <li class="sidebar-menu-item">
-                    <a href="kitchen_production.php"><i class="bi bi-egg-fried"></i> <span>واجهة إعداد المنتجات</span></a>
+                    <a href="production.php"><i class="bi bi-egg-fried"></i> <span>الإنتاج والتحضير</span></a>
                 </li>
                 <li class="sidebar-menu-item">
-                    <a href="kitchen_prep.php"><i class="bi bi-mortarboard-fill"></i> <span>تحضيرات وتجهيز المطبخ</span></a>
-                </li>
-                <li class="sidebar-menu-item">
-                    <a href="recipe_management.php"><i class="bi bi-journal-plus"></i> <span>تأسيس المكونات والوصفات</span></a>
+                    <a href="menu_recipes.php"><i class="bi bi-journal-plus"></i> <span>وصفات المنتجات</span></a>
                 </li>
 
                 <li class="sidebar-section-label">📦 المخزون</li>
@@ -410,13 +407,10 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
 
                 <li class="sidebar-section-label">🍳 المطبخ والإنتاج</li>
                 <li class="sidebar-menu-item">
-                    <a href="kitchen_production.php"><i class="bi bi-egg-fried"></i> <span>واجهة إعداد المنتجات</span></a>
+                    <a href="production.php"><i class="bi bi-egg-fried"></i> <span>الإنتاج والتحضير</span></a>
                 </li>
                 <li class="sidebar-menu-item">
-                    <a href="kitchen_prep.php"><i class="bi bi-mortarboard-fill"></i> <span>تحضيرات وتجهيز المطبخ</span></a>
-                </li>
-                <li class="sidebar-menu-item">
-                    <a href="recipe_management.php"><i class="bi bi-journal-plus"></i> <span>تأسيس المكونات والوصفات</span></a>
+                    <a href="menu_recipes.php"><i class="bi bi-journal-plus"></i> <span>وصفات المنتجات</span></a>
                 </li>
 
                 <li class="sidebar-section-label">📦 المخزون</li>
@@ -501,7 +495,7 @@ $video_version_param = file_exists($video_path) ? filemtime($video_path) : time(
                     <a href="kitchen_prep.php"><i class="bi bi-mortarboard-fill"></i> <span>تحضيرات المطبخ</span></a>
                 </li>
                 <li class="sidebar-menu-item">
-                    <a href="kitchen_production.php"><i class="bi bi-gear-wide-connected"></i> <span>تصنيع الدفعات والخلطات</span></a>
+                    <a href="production.php"><i class="bi bi-egg-fried"></i> <span>الإنتاج والتحضير</span></a>
                 </li>
             <?php endif; ?>
         </ul>

@@ -3,6 +3,9 @@
 // تأسيس خلطات ومكونات الأوعية والهيكلة المخزنية (BOM) - شاي سيّار
 // نسخة محسّنة أمنياً ومعمارياً (CSRF/IDOR/N+1/Validation Protected)
 
+// ↪️ استُبدلت هذه الصفحة بـ menu_recipes.php (فوق بطاقات الأصناف). الطلبات القديمة تُحوَّل إليها.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') { header('Location: menu_recipes.php'); exit; }
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }

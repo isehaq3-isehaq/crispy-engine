@@ -188,6 +188,14 @@ echo invl_flash_html();
     $aliases = $pdo->prepare("SELECT * FROM inv_item_aliases WHERE item_id = ? ORDER BY created_at DESC"); $aliases->execute([$viewId]); $aliases = $aliases->fetchAll(PDO::FETCH_ASSOC);
     $rowIds = []; foreach ($bal as $bs) foreach ($bs as $r) $rowIds[] = (int)$r['id'];
     $uses = []; foreach ($rowIds as $rid) foreach (inv_item_usage($pdo, $branchId, $rid) as $u) $uses[$u] = true;
+    try { // 🍳 الوصفات وتركيبات الإنتاج الجديدة (على مستوى البطاقة)
+        $q = $pdo->prepare("SELECT DISTINCT sp.name_ar FROM inv_product_recipes r JOIN system_products sp ON sp.id = r.product_id WHERE r.item_id = ?"); $q->execute([$viewId]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $n) $uses['وصفة منتج «' . $n . '»'] = true;
+        $q = $pdo->prepare("SELECT DISTINCT f.name, f.kind FROM inv_formula_lines l JOIN inv_formulas f ON f.id = l.formula_id WHERE l.item_id = ?"); $q->execute([$viewId]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['kind'] !== 'blend' || in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)) $uses['مكوّن في تركيبة «' . $r['name'] . '»'] = true;
+        $q = $pdo->prepare("SELECT name FROM inv_formulas WHERE output_item_id = ?"); $q->execute([$viewId]);
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $n) $uses['ناتج تركيبة «' . $n . '»'] = true;
+    } catch (\Throwable $e) {}
     $moves = [];
     if ($rowIds) {
         $in = implode(',', array_map('intval', $rowIds));

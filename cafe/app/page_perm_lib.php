@@ -18,8 +18,8 @@ const CAFE_PAGE_PERMS = [
     'main_inventory'            => ['أرصدة المخازن', 'main_inventory.php', 'bi-box-seam', 'مخازن'],
     'stock_count'               => ['الجرد (عدّ الأصناف)', 'stock_count.php', 'bi-clipboard-check', 'مخازن'],
     'stock_issue'               => ['أذونات الصرف والجرد وحركات المخزون', 'stock_issue.php', 'bi-arrow-left-right', 'مخازن'],
-    'recipe_management'         => ['تأسيس المكونات والوصفات', 'recipe_management.php', 'bi-journal-plus', 'مخازن'],
-    'kitchen_production'        => ['واجهة إعداد المنتجات', 'kitchen_production.php', 'bi-egg-fried', 'مخازن'],
+    'recipe_management'         => ['وصفات المنتجات (ما يُخصم عند البيع)', 'menu_recipes.php', 'bi-journal-plus', 'مخازن'],
+    'kitchen_production'        => ['الإنتاج والتحضير (المطبخ)', 'production.php', 'bi-egg-fried', 'مخازن'],
     'product_management'        => ['إدارة وتهيئة المنتجات', 'product_management.php', 'bi-bag-plus-fill', 'تشغيل'],
     'customers'                 => ['إدارة العملاء والولاء', 'customers.php', 'bi-people-fill', 'تشغيل'],
     'offers'                    => ['إدارة العروض والمكافآت', 'offers.php', 'bi-gift-fill', 'تشغيل'],
@@ -31,6 +31,8 @@ const CAFE_ACTION_PERMS = [
     'purchases_edit'   => ['تعديل فواتير المشتريات المحفوظة', 'purchases'],
     'purchases_delete' => ['حذف فواتير المشتريات المحفوظة', 'purchases'],
     'stock_count_post' => ['اعتماد الجرد وتسوية أرصدة المخزون', 'stock_count'],
+    'production_formulas' => ['إدارة تركيبات الإنتاج (الشاي والدفعات)', 'kitchen_production'],
+    'secret_blends'    => ['الخلطات السرية: تحضيرها ورؤية مكوناتها', 'kitchen_production'],
 ];
 
 // الأدوار التي تملك كل صفحة أصلاً (لإخفاء الرابط المكرر في القائمة الجانبية)

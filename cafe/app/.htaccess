@@ -9,7 +9,7 @@
     php_value auto_prepend_file "_cafe_boot.php"
 </IfModule>
 
-<FilesMatch "^(\.env|db\.php|_cafe_boot\.php|inventory_lib\.php|loyalty_lib\.php|gift_lib\.php|table_qr_lib\.php|pay_lib\.php|invoice_lib\.php|category_perm_lib\.php|staff_table_orders_lib\.php|gift_offers_section\.php|staff_schedule_lib\.php|staff_notify_widget\.php|staff_push_cron\.php|einvoice_lib\.php|variant_mix_lib\.php|page_perm_lib\.php|purchase_edit_lib\.php|purchase_unit_lib\.php|purchase_ai_lib\.php|inv_master_lib\.php|inv_layout\.php|composer\.(json|lock)|package(-lock)?\.json)$">
+<FilesMatch "^(\.env|db\.php|_cafe_boot\.php|inventory_lib\.php|loyalty_lib\.php|gift_lib\.php|table_qr_lib\.php|pay_lib\.php|invoice_lib\.php|category_perm_lib\.php|staff_table_orders_lib\.php|gift_offers_section\.php|staff_schedule_lib\.php|staff_notify_widget\.php|staff_push_cron\.php|einvoice_lib\.php|variant_mix_lib\.php|page_perm_lib\.php|purchase_edit_lib\.php|purchase_unit_lib\.php|purchase_ai_lib\.php|inv_master_lib\.php|inv_layout\.php|inv_production_lib\.php|composer\.(json|lock)|package(-lock)?\.json)$">
     Require all denied
 </FilesMatch>
 <FilesMatch "^\.">

@@ -92,10 +92,16 @@ if (!function_exists('pos_deduct_sale_stock')) {
             $need = []; $addCache = []; $varCache = []; $varRaw = []; $stA = null;
             $stR = $pdo->prepare("SELECT inventory_item_id, required_qty FROM product_recipes WHERE menu_product_id = ? AND vessel_inventory_id = ?");
             foreach ($items as $it) {
-                $stR->execute([intval($it['product_id'] ?? 0), intval($it['vessel_inventory_id'] ?? 0)]);
-                foreach ($stR->fetchAll(PDO::FETCH_ASSOC) as $r) {
-                    $iid = intval($r['inventory_item_id']);
-                    $need[$iid] = ($need[$iid] ?? 0) + floatval($r['required_qty']) * intval($it['quantity'] ?? 1);
+                // 🍳 وصفة المنتج الجديدة (بطاقة الصنف + المخزن) إن وُجدت لهذا الوعاء، وإلا الوصفة القديمة
+                $newNeed = function_exists('invp_sale_need') ? invp_sale_need($pdo, intval($branch_id), intval($it['product_id'] ?? 0), intval($it['vessel_inventory_id'] ?? 0)) : null;
+                if ($newNeed !== null) {
+                    foreach ($newNeed as $iid => $per) $need[$iid] = ($need[$iid] ?? 0) + $per * intval($it['quantity'] ?? 1);
+                } else {
+                    $stR->execute([intval($it['product_id'] ?? 0), intval($it['vessel_inventory_id'] ?? 0)]);
+                    foreach ($stR->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                        $iid = intval($r['inventory_item_id']);
+                        $need[$iid] = ($need[$iid] ?? 0) + floatval($r['required_qty']) * intval($it['quantity'] ?? 1);
+                    }
                 }
                 // ➕ الإضافات المرتبطة بصنف مخزون ولها «خصم المخزون»: تُخصم الكمية × عدد الإضافة × كمية الصنف
                 // 🧩 والصنف المختار (جبن/لحم...): يُخصم عدده في الوعاء المختار × كمية الصنف
@@ -150,6 +156,7 @@ if (!function_exists('pos_deduct_sale_stock')) {
                 }
                 if (!$row) continue;
                 $stU->execute([$q, $iid, $branch_id]);
+                if (function_exists('inv_consume_batches')) inv_consume_batches($pdo, (int)$iid, (float)$q); // دفعات الشاي/التحضير: الأقدم أولاً
                 if (function_exists('inv_log_movement')) {
                     inv_log_movement($pdo, [
                         'branch_id' => $branch_id, 'voucher_no' => $voucher, 'movement_type' => 'sale',
@@ -502,6 +509,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (is_file(__DIR__ . '/inventory_lib.php')) {
                 require_once __DIR__ . '/inventory_lib.php';
                 try { inv_ensure_movements_table($pdo); } catch (\Throwable $e) {}
+            }
+            // 🍳 وصفات المنتجات الجديدة ودفعات الشاي: تجهيز الجداول واستبعاد الدفعات المنتهية قبل فتح المعاملة
+            if (is_file(__DIR__ . '/inv_production_lib.php')) {
+                try { require_once __DIR__ . '/inv_production_lib.php'; invp_ensure($pdo); invp_expire($pdo, intval($branch_id)); } catch (\Throwable $e) { error_log('POS invp: ' . $e->getMessage()); }
             }
             // 🏷️ خصم الموظف: تجهيز الأعمدة قبل فتح المعاملة
             $staff_disc_req = (($_POST['staff_discount'] ?? '0') === '1');
