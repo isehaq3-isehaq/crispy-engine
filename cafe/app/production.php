@@ -13,6 +13,7 @@ if (!isset($_SESSION['user_id']) || (!in_array($role, ['executive', 'branch_mana
 }
 if (file_exists(__DIR__ . '/db.php')) include_once __DIR__ . '/db.php';
 require_once __DIR__ . '/inv_production_lib.php';
+require_once __DIR__ . '/inv_alert_lib.php';
 require_once __DIR__ . '/inv_layout.php';
 if (!isset($pdo)) exit('تعذر الاتصال بقاعدة البيانات.');
 
@@ -21,8 +22,9 @@ $isExec    = $role === 'executive';
 $isMgr     = in_array($role, ['executive', 'branch_manager'], true);
 $canManage = $isMgr || cafe_action_allowed('production_formulas');
 $canSecret = $isMgr || cafe_action_allowed('secret_blends');
+$canRequest = $isMgr || cafe_action_allowed('prep_request');
 $csrf      = invl_csrf();
-try { invm_ensure($pdo); invp_ensure($pdo); } catch (\Throwable $e) { error_log('invp_ensure: ' . $e->getMessage()); exit('تعذر تهيئة الإنتاج.'); }
+try { invm_ensure($pdo); invp_ensure($pdo); inva_ensure($pdo); } catch (\Throwable $e) { error_log('invp_ensure: ' . $e->getMessage()); exit('تعذر تهيئة الإنتاج.'); }
 [$branchId, $branches] = invl_branch($pdo);
 $stores = inv_store_types();
 $kinds  = invp_kinds();
@@ -55,10 +57,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $actual = [];
             foreach ((array)($_POST['line'] ?? []) as $k => $v) if (preg_match('/^\d+\|[a-z_]+$/', (string)$k) && trim((string)$v) !== '') $actual[(string)$k] = invm_num_in($v);
             $r = invp_produce($pdo, $branchId, $fid, $outQty, $actual, intval($_POST['blend_id'] ?? 0), $uid, trim((string)($_POST['note'] ?? '')));
+            $reqId = intval($_POST['req_id'] ?? 0);
+            if ($reqId > 0) { try { inva_request_done($pdo, $reqId, $uid, $q, (int)$r['id']); } catch (\Throwable $e) { error_log('inva_request_done: ' . $e->getMessage()); } }
+            inva_tick_later($pdo, true);
             $msg = '✅ ' . pr_fmt($outQty, $f['output_unit']) . ' «' . $f['output_name'] . '» ' . ($f['kind'] === 'tea' ? 'جاهزة وانتقلت إلى ' : 'أُضيفت إلى ') . $stores[$f['output_store']]['label'] . ' (سند ' . $r['voucher'] . ')';
             if ($r['batch'] && (float)$f['shelf_hours'] > 0) $msg .= ' — صالحة حتى ' . date('H:i', time() + (int)round((float)$f['shelf_hours'] * 3600));
             if ($r['short']) $msg .= ' ⚠️ رصيد النظام لم يكفِ لـ: ' . implode('، ', $r['short']) . ' (صار سالباً، يُسوّى بالجرد).';
             invl_flash('ok', $msg);
+            header('Location: production.php?tab=run'); exit;
+        }
+        if ($act === 'request' && $canRequest) {
+            $f = invp_formula($pdo, intval($_POST['formula_id'] ?? 0));
+            if (!$f || !pr_can_formula($f, $canSecret)) throw new RuntimeException('اختر التركيبة.');
+            inva_request_create($pdo, $branchId, (int)$f['id'], invm_num_in($_POST['qty'] ?? 0), (string)($_POST['note'] ?? ''), $uid);
+            invl_flash('ok', '📣 أُرسل الطلب لموظفي المطبخ المداومين، كلٌّ بلغته. يصلك إشعار عند التجهيز.');
+            header('Location: production.php?tab=run'); exit;
+        }
+        if ($act === 'cancel_request' && $canRequest) {
+            inva_request_cancel($pdo, intval($_POST['req_id'] ?? 0));
+            invl_flash('ok', 'أُلغي الطلب.');
             header('Location: production.php?tab=run'); exit;
         }
         if ($act === 'discard_batch' && ($canManage || $role === 'kitchen_staff')) {
@@ -156,6 +173,13 @@ $css = <<<CSS
 .hero { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
 .hero .em { width:52px; height:52px; border-radius:16px; display:grid; place-items:center; font-size:28px; background:#FEF3DC; }
 .hero b { font-size:18px; font-weight:800; display:block; }
+.rq { display:flex; gap:12px; align-items:center; background:#EEF4FF; border-radius:16px; padding:13px 14px; margin-bottom:8px; }
+.rq .em { width:44px; height:44px; border-radius:13px; display:grid; place-items:center; font-size:22px; background:#fff; flex:0 0 44px; }
+.rq .tx { flex:1; min-width:0; } .rq .tx b { font-size:15px; font-weight:800; display:block; }
+.rq .tx small { color:var(--muted); font-size:11.5px; font-weight:600; }
+.rq .nt { margin-top:5px; font-size:13px; background:#fff; border-radius:10px; padding:6px 9px; color:#1E3A8A; }
+.rq .ac { display:flex; flex-direction:column; gap:6px; }
+.req-banner { background:#EEF4FF; border-radius:14px; padding:10px 12px; margin-bottom:12px; font-size:13px; color:#1E3A8A; font-weight:600; }
 CSS;
 $right = invl_branch_switcher($branchId, $branches, 'production.php?tab=' . $tab);
 invl_head('الإنتاج والتحضير', '📍 ' . invl_h($branches[$branchId] ?? '') . ' · الشاي ينتقل جاهزاً لطاولة النادل، والدفعات للثلاجة', $css, $right);
@@ -184,6 +208,9 @@ if ($tab === 'run'):
         $bjs = [];
         foreach ($blends as $b) $bjs[(int)$b['id']] = ['name' => $b['name_ar'], 'unit' => $b['base_unit'], 'per' => (float)$b['g_per_liter'] * (invm_unit_factor('جرام', $b['base_unit']) ?? 1)];
         $defQty = $isTea ? 3 : (float)$f['yield_qty'];
+        $req = intval($_GET['req'] ?? 0) ? inva_request_get($pdo, intval($_GET['req'])) : null;
+        if ($req && ($req['status'] !== 'open' || (int)$req['formula_id'] !== (int)$f['id'] || (int)$req['branch_id'] !== $branchId)) $req = null;
+        if ($req) $defQty = (float)$req['qty'];
         $sug = invp_suggest($pdo, $f, $defQty * $lf, 0);
         ?>
         <a href="production.php?tab=run" class="btn btn-light btn-sm" style="margin-bottom:10px;">→ كل التركيبات</a>
@@ -191,6 +218,10 @@ if ($tab === 'run'):
             <input type="hidden" name="csrf_token" value="<?php echo invl_h($csrf); ?>">
             <input type="hidden" name="act" value="produce">
             <input type="hidden" name="formula_id" value="<?php echo (int)$f['id']; ?>">
+            <?php if ($req): ?><input type="hidden" name="req_id" value="<?php echo (int)$req['id']; ?>">
+                <div class="req-banner">📣 طلب من <?php echo invl_h(inva_user_name($pdo, (int)$req['requested_by'])); ?>: <?php echo invm_fmt((float)$req['qty']) . ' ' . ($isTea ? 'لتر' : invl_h($f['output_unit'])); ?>
+                    <?php if (trim($req['note']) !== ''): ?><br><span dir="auto">💬 <?php echo invl_h(inva_translate($pdo, $req['note'], inva_user_lang($pdo, $uid))); ?></span><?php endif; ?></div>
+            <?php endif; ?>
             <div class="hero"><span class="em"><?php echo $kinds[$f['kind']]['emoji']; ?></span><span><b><?php echo invl_h($f['name']); ?></b>
                 <span class="muted">يدخل في <?php echo $stores[$f['output_store']]['emoji'] . ' ' . invl_h($stores[$f['output_store']]['label']); ?></span></span></div>
             <div class="fgrid" style="align-items:end;">
@@ -258,6 +289,42 @@ JS;
         invl_foot($js);
         exit;
     endif;
+
+    // 📣 طلبات التحضير المفتوحة
+    $reqs = inva_requests($pdo, $branchId);
+    $myLang = inva_user_lang($pdo, $uid);
+    if ($reqs): ?>
+        <div class="grp-t" style="margin-top:4px;">📣 مطلوب تحضيره الآن</div>
+        <?php foreach ($reqs as $r): $tea = $r['kind'] === 'tea'; $ago = max(0, (int)round((time() - strtotime($r['created_at'])) / 60)); ?>
+            <div class="rq">
+                <span class="em"><?php echo $kinds[$r['kind']]['emoji'] ?? '🍳'; ?></span>
+                <span class="tx"><b><?php echo invl_h($r['formula_name']); ?> — <?php echo invm_fmt((float)$r['qty']) . ' ' . ($tea ? 'لتر' : invl_h($r['output_unit'])); ?></b>
+                    <small>👤 <?php echo invl_h((string)$r['req_name']); ?> · قبل <?php echo $ago < 60 ? $ago . ' د' : intdiv($ago, 60) . ' س'; ?></small>
+                    <?php if (trim($r['note']) !== ''): ?><div class="nt" dir="auto">💬 <?php echo invl_h(inva_translate($pdo, $r['note'], $myLang)); ?></div><?php endif; ?></span>
+                <span class="ac">
+                    <a class="btn btn-green btn-sm" href="production.php?tab=run&f=<?php echo (int)$r['formula_id']; ?>&req=<?php echo (int)$r['id']; ?>">ابدأ ▶</a>
+                    <?php if ($canRequest): ?><form method="post" onsubmit="return confirm('إلغاء الطلب؟')"><input type="hidden" name="csrf_token" value="<?php echo invl_h($csrf); ?>"><input type="hidden" name="act" value="cancel_request"><input type="hidden" name="req_id" value="<?php echo (int)$r['id']; ?>"><button class="btn btn-light btn-sm" style="width:100%;">إلغاء</button></form><?php endif; ?>
+                </span>
+            </div>
+        <?php endforeach;
+    endif;
+    if ($canRequest):
+        $rfs = invp_formulas($pdo, $canSecret); ?>
+        <details class="card" style="padding:14px 16px;">
+            <summary style="font-weight:800; cursor:pointer; list-style:none;">📣 اطلب تحضير من المطبخ <span class="muted">(يصل للمداومين بلغتهم)</span></summary>
+            <form method="post" style="margin-top:12px;">
+                <input type="hidden" name="csrf_token" value="<?php echo invl_h($csrf); ?>"><input type="hidden" name="act" value="request">
+                <div class="fgrid">
+                    <div class="fg"><label>ماذا يُحضَّر؟</label><select class="inp" name="formula_id" id="rqF" required onchange="rqU()"><option value="">— اختر —</option>
+                        <?php foreach ($rfs as $x): ?><option value="<?php echo (int)$x['id']; ?>" data-u="<?php echo $x['kind'] === 'tea' ? 'لتر' : invl_h($x['output_unit']); ?>"><?php echo $kinds[$x['kind']]['emoji'] . ' ' . invl_h($x['name']); ?></option><?php endforeach; ?></select></div>
+                    <div class="fg"><label>الكمية <span id="rqUnit"></span></label><input class="inp" name="qty" inputmode="decimal" required placeholder="مثل 3"></div>
+                </div>
+                <div class="fg" style="margin-top:10px;"><label>ملاحظة (اختياري، تُترجم للموظف)</label><input class="inp" name="note" maxlength="500" placeholder="مثل: قلّل السكر، الزبائن كثير الآن"></div>
+                <button class="btn btn-red" style="margin-top:12px; width:100%;">📣 إرسال للمطبخ</button>
+            </form>
+        </details>
+        <script>function rqU(){var o=document.getElementById('rqF').selectedOptions[0];document.getElementById('rqUnit').textContent=o&&o.dataset.u?'('+o.dataset.u+')':'';}</script>
+    <?php endif;
 
     // الدفعات الحالية (طاولة النادل أولاً)
     $batches = invp_open_batches($pdo, $branchId);

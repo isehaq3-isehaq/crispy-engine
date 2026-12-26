@@ -33,6 +33,7 @@ const CAFE_ACTION_PERMS = [
     'stock_count_post' => ['اعتماد الجرد وتسوية أرصدة المخزون', 'stock_count'],
     'production_formulas' => ['إدارة تركيبات الإنتاج (الشاي والدفعات)', 'kitchen_production'],
     'secret_blends'    => ['الخلطات السرية: تحضيرها ورؤية مكوناتها', 'kitchen_production'],
+    'prep_request'     => ['إرسال طلبات التحضير للمطبخ (مثل 3 لتر كرك)', 'kitchen_production'],
 ];
 
 // الأدوار التي تملك كل صفحة أصلاً (لإخفاء الرابط المكرر في القائمة الجانبية)

@@ -769,6 +769,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $pdo->commit();
+                // 🔔 فحص حدود المخزون وصلاحية الدفعات بعد إرسال الرد (لا يؤخر البيع)
+                if (is_file(__DIR__ . '/inv_alert_lib.php')) { try { require_once __DIR__ . '/inv_alert_lib.php'; inva_tick_later($pdo, true); } catch (\Throwable $e) { error_log('POS inva: ' . $e->getMessage()); } }
                 // بطاقة الولاء: طابع تلقائي إن كان للزبون بطاقة (لا يؤثر على البيع أبداً، والتحديث يصل لجواله بعد الرد)
                 $loyalty_msg = null;
                 if (is_file(__DIR__ . '/loyalty_lib.php') && ($c_id > 0 || ($c_phone !== '' && $c_phone !== $cashier_general_phone))) {

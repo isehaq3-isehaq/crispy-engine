@@ -10,6 +10,8 @@ if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_byt
 .ss-nt{pointer-events:auto;background:#fff;border-radius:16px;box-shadow:0 12px 34px rgba(0,0,0,.22);padding:12px 14px;border-right:6px solid #0F754C;transform:translateY(-140%);opacity:0;transition:transform .45s cubic-bezier(.2,.9,.3,1.2),opacity .3s}
 .ss-nt.in{transform:translateY(0);opacity:1}
 .ss-nt.k-reminder{border-right-color:#D97706}.ss-nt.k-change{border-right-color:#1D4ED8}
+.ss-nt.k-inv_low{border-right-color:#F5A524}.ss-nt.k-inv_out{border-right-color:#B82929}.ss-nt.k-prep{border-right-color:#1D4ED8}.ss-nt.k-prep_done{border-right-color:#0F754C}
+.ss-nt .b{white-space:pre-line}
 .ss-nt .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .ss-nt .t{font-weight:800;font-size:14.5px;color:#111}
 .ss-nt .x{border:0;background:none;font-size:18px;color:#999;cursor:pointer;line-height:1}
@@ -23,6 +25,7 @@ if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_byt
 (function () {
   var CSRF = <?php echo json_encode($_SESSION['csrf_token']); ?>;
   var shown = {};
+  var INV = { inv_low: 1, inv_out: 1, prep: 1, prep_done: 1 };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function post(d) { d.csrf = CSRF; return fetch('staff_notify.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).then(function (r) { return r.json(); }).catch(function () { return {}; }); }
   function chime() { try { var C = window.AudioContext || window.webkitAudioContext; if (!C) return; var c = new C(); [660, 880].forEach(function (f, i) { var o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, c.currentTime + i * 0.18); g.gain.exponentialRampToValueAtTime(0.08, c.currentTime + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + i * 0.18 + 0.35); o.connect(g); g.connect(c.destination); o.start(c.currentTime + i * 0.18); o.stop(c.currentTime + i * 0.18 + 0.4); }); } catch (e) {} }
@@ -31,9 +34,9 @@ if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_byt
     if (shown[n.id]) return; shown[n.id] = 1;
     var st = document.getElementById('ssNotifStack'); if (!st) return;
     var el = document.createElement('div'); el.className = 'ss-nt k-' + esc(n.kind);
-    el.innerHTML = '<div class="h"><div class="t">' + esc(n.title) + '</div><button class="x" title="إغلاق">×</button></div>'
-      + '<div class="b">' + esc(n.body) + '</div>'
-      + '<div class="a"><a href="' + esc(n.url || 'my_schedule.php') + '">📅 عرض دوامي</a><button type="button">تم ✓</button></div>';
+    el.innerHTML = '<div class="h"><div class="t" dir="auto">' + esc(n.title) + '</div><button class="x" title="إغلاق">×</button></div>'
+      + '<div class="b" dir="auto">' + esc(n.body) + '</div>'
+      + '<div class="a"><a href="' + esc(n.url || 'my_schedule.php') + '">' + (INV[n.kind] ? '↗ ' + esc(n.open || 'فتح') : '📅 عرض دوامي') + '</a><button type="button">تم ✓</button></div>';
     el.querySelector('.x').onclick = function () { dismiss(el, n.id); };
     el.querySelector('.a button').onclick = function () { dismiss(el, n.id); };
     el.querySelector('.a a').addEventListener('click', function () { post({ a: 'seen', ids: [n.id] }); });

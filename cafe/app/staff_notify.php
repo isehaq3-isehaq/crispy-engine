@@ -58,6 +58,8 @@ if ($a === 'seen') {
 }
 
 if ($a === 'unseen') {
+    // 🔔 تنبيهات المخزون وصلاحية الدفعات: فحص دوري (مرة كل 45 ثانية على الأكثر) بعد إرسال الرد
+    if (is_file(__DIR__ . '/inv_alert_lib.php')) { try { require_once __DIR__ . '/inv_alert_lib.php'; inva_tick_later($pdo); } catch (\Throwable $e) { error_log('inva tick: ' . $e->getMessage()); } }
     // احتياط: إن لم تعمل المهمة الدورية، تُرسل تذكيرات الغد عند فتح أي موظف للنظام (مرة كل 10 دقائق)
     $last = (int)ss_setting_get($pdo, 'staff_rem_last_run');
     if (time() - $last > 600) { ss_setting_set($pdo, 'staff_rem_last_run', (string)time()); try { ss_run_reminders($pdo); } catch (Throwable $e) { error_log('ss reminders: ' . $e->getMessage()); } }
