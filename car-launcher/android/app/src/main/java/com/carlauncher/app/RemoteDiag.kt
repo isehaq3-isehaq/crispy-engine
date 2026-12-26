@@ -123,8 +123,14 @@ object RemoteDiag {
         return if (arr.length() > 0) arr.getJSONObject(0).getLong("id") else 1
     }
 
+    /** حماية: حذف أي مفتاح أو رمز من التقرير قبل نشره (المستودع عام) */
+    private fun redact(t: String): String =
+        t.replace(Regex("(\\\\?\"[A-Za-z_]*(?:[Kk]ey|[Tt]oken|[Ss]ecret)\\\\?\"\\s*:\\s*\\\\?\")[^\"\\\\]{6,}"), "$1***")
+            .replace(Regex("(key=)[A-Za-z0-9_-]{12,}"), "$1***")
+            .replace(Regex("(gh[pousr]_|github_pat_)[A-Za-z0-9_]{10,}"), "***")
+
     private fun post(num: Int, text: String) {
-        http("POST", "$API/issues/$num/comments", JSONObject().put("body", text.take(65000)).toString())
+        http("POST", "$API/issues/$num/comments", JSONObject().put("body", redact(text).take(65000)).toString())
     }
 
     private fun version(ctx: Context) = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName } catch (_: Exception) { "?" }

@@ -787,11 +787,65 @@
     clarity: { url: 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', name: 'قمر صناعي: Esri Clarity', attr: 'Esri, Maxar', z: 19 },
     tomsat: { url: 'https://api.tomtom.com/map/1/tile/sat/main/{z}/{x}/{y}.jpg?key=', name: 'قمر صناعي: TomTom', attr: '© TomTom', z: 19, key: true },
   };
-  const MAP_ORDER = ['sat', 'clarity', 'tomsat', 'street'];
+  // نمط ليلي لخرائط جوجل
+  const GDARK = [
+    { elementType: 'geometry', stylers: [{ color: '#1d2330' }] },
+    { elementType: 'labels.text.fill', stylers: [{ color: '#9aa4b5' }] },
+    { elementType: 'labels.text.stroke', stylers: [{ color: '#151a24' }] },
+    { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#333c4d' }] },
+    { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#4a5468' }] },
+    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0e1626' }] },
+    { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#232a38' }] },
+  ];
+  const MAP_ORDER = ['google', 'ghybrid', 'sat', 'clarity', 'tomsat', 'street'];
+  // خرائط جوجل الرسمية (Google Maps JavaScript API) — تحتاج مفتاح API من console.cloud.google.com
+  const GMAPS = { google: { type: 'roadmap', name: 'خرائط جوجل' }, ghybrid: { type: 'hybrid', name: 'خرائط جوجل: قمر صناعي' } };
+  let gLoad = null;
+  function loadGoogle() {
+    if (window.google && google.maps) return Promise.resolve();
+    if (gLoad) return gLoad;
+    gLoad = new Promise((ok, bad) => {
+      window.gm_authFailure = () => { mapMsg('مفتاح خرائط جوجل مرفوض — اضغط مطوّلاً على 🗺 لتغييره'); };
+      const sc = document.createElement('script');
+      sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(S.gmapsKey) + '&language=ar&region=OM&loading=async&callback=__gmOk';
+      window.__gmOk = () => {
+        const g = document.createElement('script'); g.src = 'lib/Leaflet.GoogleMutant.js';
+        g.onload = ok; g.onerror = bad; document.head.appendChild(g);
+      };
+      sc.onerror = () => { gLoad = null; bad(); };
+      document.head.appendChild(sc);
+    });
+    return gLoad;
+  }
+  function askGoogleKey(msg) {
+    const k = (prompt(msg || 'خرائط جوجل الرسمية تحتاج مفتاح API (مجاني ضمن الحد الشهري).\nconsole.cloud.google.com ← فعّل «Maps JavaScript API» ← Credentials ← Create API key\nالصق المفتاح هنا:') || '').trim();
+    if (!k) return false;
+    if (/^(حذف|delete)$/i.test(k)) { S.gmapsKey = ''; save(); return false; }
+    if (!/^AIza[A-Za-z0-9_-]{30,40}$/.test(k)) { alert('المفتاح غير صحيح (يبدأ بـ AIza)'); return false; }
+    S.gmapsKey = k; gLoad = null; save(); return true;
+  }
   function setMapTheme(light) {
     if (!map) return;
     if (light != null) mapLight = light;
-    if (!MAP_ORDER.includes(S.mapType) || (S.mapType === 'tomsat' && !S.tomtomKey)) S.mapType = 'sat';
+    if (S.mapType == null && S.gmapsKey) S.mapType = 'google';
+    if (!MAP_ORDER.includes(S.mapType) || (S.mapType === 'tomsat' && !S.tomtomKey) || (GMAPS[S.mapType] && !S.gmapsKey)) S.mapType = 'sat';
+    const gm = GMAPS[S.mapType];
+    if (gm) {
+      const want = 'g' + S.mapType + S.gmapsKey + (mapLight ? 'L' : 'D');
+      if (tiles && tiles._kind === want) return;
+      loadGoogle().then(() => {
+        if (GMAPS[S.mapType] !== gm) return;   // غيّر المستخدم النوع أثناء التحميل
+        if (tiles) map.removeLayer(tiles);
+        if (labels) { map.removeLayer(labels); labels = null; }
+        $('map').classList.remove('dark');
+        tiles = L.gridLayer.googleMutant({ type: gm.type, maxZoom: 21, styles: mapLight ? [] : GDARK }).addTo(map);
+        tiles._kind = want; tileOk = true; if (!mapToastOn) mapMsg();
+        $('mapAttr').textContent = '© Google';
+        $('btnMapType').textContent = '🗺';
+        setTraffic();
+      }).catch(() => mapMsg('تعذر تحميل خرائط جوجل — تأكد من الإنترنت'));
+      return;
+    }
     const src = SATS[S.mapType], sat = !!src;
     $('map').classList.toggle('dark', !sat && !mapLight);
     $('btnMapType').textContent = sat ? '🗺' : '🛰';
@@ -808,10 +862,20 @@
     tiles.on('tileerror', () => { if (!tileOk) mapMsg('الخريطة تحتاج إنترنت'); });
   }
   // حركة المرور المباشرة (TomTom Traffic Flow) — تحتاج مفتاحاً مجانياً من developer.tomtom.com
-  let traffic = null;
+  let traffic = null, gTraffic = null;
   const TRAFFIC = 'https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?tileSize=256&key=';
   function setTraffic() {
     if (!map) return;
+    const gOn = !!GMAPS[S.mapType] && tiles && tiles.addGoogleLayer;
+    if (gTraffic && tiles !== gTraffic) gTraffic = null;
+    if (gOn) {
+      if (traffic) { map.removeLayer(traffic); traffic = null; }
+      const want = !!S.traffic;
+      $('btnTraffic').classList.toggle('on', want);
+      if (want && gTraffic !== tiles) { tiles.addGoogleLayer('TrafficLayer'); gTraffic = tiles; }
+      else if (!want && gTraffic === tiles) { tiles.removeGoogleLayer('TrafficLayer'); gTraffic = null; }
+      return;
+    }
     const on = !!S.traffic && !!S.tomtomKey;
     $('btnTraffic').classList.toggle('on', on);
     if (traffic) { map.removeLayer(traffic); traffic = null; }
@@ -823,6 +887,7 @@
   }
   setInterval(() => { if (traffic) traffic.setUrl(TRAFFIC + encodeURIComponent(S.tomtomKey) + '&t=' + Math.floor(Date.now() / 120000)); }, 120000); // تحديث كل دقيقتين
   $('btnTraffic').onclick = () => {
+    if (GMAPS[S.mapType] && S.gmapsKey) { S.traffic = !S.traffic; save(); return setTraffic(); }  // حركة المرور من جوجل
     if (!S.tomtomKey) {
       const k = (prompt('حركة المرور المباشرة تحتاج مفتاحاً مجانياً من TomTom.\nسجّل في developer.tomtom.com ← My Dashboard ← انسخ API Key والصقه هنا:') || '').trim();
       if (!/^[A-Za-z0-9_-]{16,64}$/.test(k)) { if (k) alert('المفتاح غير صحيح'); return; }
@@ -912,10 +977,21 @@
   let mapToast = null, mapToastOn = false;
   $('btnMapType').onclick = () => {
     let i = MAP_ORDER.indexOf(S.mapType || 'sat');
-    do { i = (i + 1) % MAP_ORDER.length; } while (MAP_ORDER[i] === 'tomsat' && !S.tomtomKey);
+    if (!S.gmapsKey && !S.gmapsSkip && !GMAPS[S.mapType]) {   // أول مرة: عرض إضافة خرائط جوجل
+      if (askGoogleKey()) { S.mapType = 'google'; save(); tileOk = false; return setMapTheme(); }
+      S.gmapsSkip = true; save();
+    }
+    do { i = (i + 1) % MAP_ORDER.length; } while ((MAP_ORDER[i] === 'tomsat' && !S.tomtomKey) || (GMAPS[MAP_ORDER[i]] && !S.gmapsKey));
     S.mapType = MAP_ORDER[i]; save(); tileOk = false; setMapTheme();
-    mapMsg((SATS[S.mapType] || { name: 'خريطة الشوارع' }).name);
+    mapMsg((SATS[S.mapType] || GMAPS[S.mapType] || { name: 'خريطة الشوارع' }).name);
     mapToastOn = true; clearTimeout(mapToast); mapToast = setTimeout(() => { mapToastOn = false; if (tileOk) mapMsg(); }, 2500);
+  };
+  $('btnMapType').oncontextmenu = e => {   // ضغط مطوّل: إضافة/تغيير/حذف مفتاح خرائط جوجل
+    e.preventDefault();
+    const mask = S.gmapsKey ? '••••••' + S.gmapsKey.slice(-4) : 'لا يوجد';
+    if (askGoogleKey(`مفتاح خرائط جوجل المحفوظ: ${mask}\nالصق مفتاحاً جديداً، أو اكتب «حذف» لحذفه:`)) S.mapType = 'google';
+    else if (!S.gmapsKey && GMAPS[S.mapType]) S.mapType = 'sat';
+    save(); tileOk = false; if (tiles) { tiles._kind = ''; } setMapTheme();
   };
   const zoomBy = d => { if (!map) return; if (follow) { S.zoomAdj = Math.max(-4, Math.min(2, (S.zoomAdj || 0) + d)); save(); map.setZoom(autoZoom()); } else map.setZoom(map.getZoom() + d); };
   $('btnZoomIn').onclick = () => zoomBy(1);
@@ -1327,7 +1403,7 @@
     if (Android.reportUi) setInterval(() => {
       try {
         Android.reportUi(JSON.stringify({
-          settings: { ...S, apps: undefined }, trip: T,
+          settings: { ...S, apps: undefined, tomtomKey: S.tomtomKey ? 'set' : '', gmapsKey: S.gmapsKey ? 'set' : '' }, trip: T,   // لا تُرسل المفاتيح أبداً (التقارير عامة)
           live: { speed: live.speed, src: live.src, rpm: live.rpm, coolant: live.coolant, canRange: live.canRange, odo: live.odo, econ: live.econ, obdOn: live.obdOn, obdFuel: live.obdFuel },
           range: $('range') ? $('range').textContent : null, note: $('rangeNote') ? $('rangeNote').textContent : null,
           screen: innerWidth + 'x' + innerHeight
