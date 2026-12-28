@@ -27,11 +27,14 @@
     </div>
     <div class="tb-center" id="alertBar"></div>
     <div class="tb-left">
+      <button type="button" class="chip pray-chip" id="prayChip" hidden title="الصلاة القادمة">🕌 <b id="prayName"></b> <small id="prayLeft"></small></button>
+      <button type="button" class="chip q-chip on" id="qChip" hidden title="القرآن">📖 <span id="qChipName"></span></button>
       <span class="chip" id="gpsChip" title="GPS"><i class="dot"></i>GPS</span>
       <button type="button" class="chip wifi-chip" id="wifiChip" title="الواي فاي"><i class="dot"></i><span class="wbars" id="wifiBars"><i></i><i></i><i></i><i></i></span><span id="wifiName">Wi-Fi</span></button>
       <button type="button" class="chip bt-chip" id="btChip" title="البلوتوث"><i class="dot"></i><span class="bt-ic">ᛒ</span><span id="btName">بلوتوث</span></button>
       <span class="chip" id="obdChip" hidden><i class="dot"></i>OBD</span>
       <button class="icon-btn" id="btnFull" aria-label="ملء الشاشة">⛶</button>
+      <button class="icon-btn more-btn" id="btnMore" aria-label="المزيد" title="الصلاة • القرآن • المشاوير • مكاني • الفحص">☰</button>
       <button class="icon-btn native-only" id="btnDrawer" aria-label="كل التطبيقات">▦</button>
       <button class="icon-btn" id="btnSettings" aria-label="الإعدادات">⚙</button>
       <button class="icon-btn native-only" id="btnExit" aria-label="خروج" title="خروج من اللانشر">⏻</button>
@@ -112,6 +115,7 @@
       <div class="apps apps-row" id="appsTop"></div>
       <div class="gauge-wrap">
         <div class="speed-src" id="speedSrc">GPS</div>
+        <div class="plate" id="plate" hidden></div>
         <div class="rpm-corner" id="rpmWrap" hidden><b id="rpm">0</b><span>RPM</span></div>
       <svg class="gauge" viewBox="0 0 300 300" aria-hidden="true">
         <defs>
@@ -437,6 +441,106 @@
       <button type="button" class="btn ghost" id="wifiRescan">بحث ↻</button>
       <button type="button" class="btn ghost" id="wifiSys">إعدادات النظام</button>
       <button class="btn ghost" value="cancel">إغلاق</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" hidden></div>
+<div class="hud" id="hud" hidden>
+  <div class="hud-in"><div class="hud-speed" id="hudSpeed">0</div><div class="hud-unit">كم/س</div><div class="hud-nav" id="hudNav"></div><div class="hud-clock" id="hudClock"></div></div>
+  <div class="hud-exit">اضغط في أي مكان للخروج</div>
+</div>
+
+<dialog id="moreDlg">
+  <form method="dialog" class="sheet more-sheet">
+    <div class="more-tabs" id="moreTabs">
+      <button type="button" data-t="pray">🕌 الصلاة</button>
+      <button type="button" data-t="quran">📖 القرآن</button>
+      <button type="button" data-t="trips">🛣 المشاوير</button>
+      <button type="button" data-t="park">🅿️ مكاني</button>
+      <button type="button" data-t="dtc">🔧 الفحص</button>
+      <button type="button" data-t="hud">🪞 الانعكاس</button>
+      <button type="button" data-t="plate">🔢 اللوحة</button>
+      <button class="more-x" value="cancel" aria-label="إغلاق">✕</button>
+    </div>
+
+    <div class="more-pane" data-t="pray">
+      <div class="pray-wrap">
+        <div>
+          <div class="pray-list" id="prayList"></div>
+          <p class="hint" id="prayWhere"></p>
+        </div>
+        <div class="qibla-box">
+          <svg class="qibla" id="qibla" viewBox="-60 -60 120 120">
+            <circle r="56" class="q-ring"/>
+            <g id="qiblaN"><text y="-44" class="q-n">ش</text></g>
+            <g id="qiblaNeedle"><path d="M0 -50 L7 -8 L0 -14 L-7 -8Z" class="q-needle"/><text y="-36" class="q-k">🕋</text></g>
+            <path d="M0 -58 L-4 -52 L4 -52Z" class="q-car"/>
+            <circle r="4" class="q-dot"/>
+          </svg>
+          <p class="qibla-txt" id="qiblaTxt"></p>
+        </div>
+      </div>
+      <div class="more-opts">
+        <label>طريقة الحساب <select id="prayMethod"></select></label>
+        <button type="button" class="btn ghost sm" id="prayAdjBtn">تعديل الدقائق</button>
+        <label><input type="checkbox" id="prayOn"> عرض الصلاة القادمة</label>
+        <label><input type="checkbox" id="prayVoice"> تذكير صوتي قبل الأذان بعشر دقائق وعند الأذان</label>
+      </div>
+    </div>
+
+    <div class="more-pane" data-t="quran" hidden>
+      <div class="more-opts">
+        <label>القارئ <select id="qReciter"></select></label>
+        <input type="search" id="qSearch" placeholder="🔍 ابحث عن سورة" autocomplete="off">
+        <button type="button" class="btn sm" id="qAll">▶ المصحف كاملاً</button>
+        <label><input type="checkbox" id="qContinue"> أكمل للسور التالية</label>
+      </div>
+      <div class="q-grid" id="qGrid"></div>
+      <div class="q-bar" id="qBar" hidden>
+        <div class="q-info"><b id="qTitle"></b><small id="qState"></small><div class="q-prog"><i id="qProg"></i></div></div>
+        <button type="button" class="q-btn" id="qPrev" aria-label="السابقة">⏭</button>
+        <button type="button" class="q-btn big" id="qPP" aria-label="تشغيل/إيقاف">⏸</button>
+        <button type="button" class="q-btn" id="qNext" aria-label="التالية">⏮</button>
+        <button type="button" class="q-btn" id="qStop" aria-label="إيقاف">■</button>
+      </div>
+    </div>
+
+    <div class="more-pane" data-t="trips" hidden><div class="trip-list" id="tripList"></div></div>
+
+    <div class="more-pane" data-t="park" hidden>
+      <div class="park-info" id="parkInfo"></div>
+      <input type="text" id="parkNote" placeholder="ملاحظة: الطابق، رقم العمود، المدخل…" autocomplete="off">
+      <div class="sheet-foot">
+        <button type="button" class="btn" id="parkNow">📍 احفظ مكاني الآن</button>
+        <button type="button" class="btn ghost" id="parkGo">🧭 خذني لمكاني</button>
+        <button type="button" class="btn ghost" id="parkMaps">🚶 مشياً بخرائط جوجل</button>
+      </div>
+    </div>
+
+    <div class="more-pane" data-t="dtc" hidden>
+      <p class="dtc-obd" id="dtcObd"></p>
+      <div class="dtc-out" id="dtcOut"></div>
+      <div class="sheet-foot">
+        <button type="button" class="btn" id="dtcScan">🔍 افحص الآن</button>
+        <button type="button" class="btn ghost" id="dtcClear">مسح الأكواد</button>
+      </div>
+    </div>
+
+    <div class="more-pane" data-t="hud" hidden>
+      <p>وضع الانعكاس: شاشة سوداء عليها السرعة بخط كبير، تنعكس على الزجاج الأمامي بالليل (ينفع أكثر مع جوال أو شاشة مسطّحة تحت الزجاج). تتحوّل للأحمر عند تجاوز حد السرعة، ويظهر المنعطف القادم أثناء الملاحة.</p>
+      <label class="wifi-row-toggle"><input type="checkbox" id="hudMirror"> قلب الصورة (معكوسة) لتُقرأ صحيحة على الزجاج</label>
+      <div class="sheet-foot"><button type="button" class="btn" id="hudOpen">🪞 تشغيل وضع الانعكاس</button></div>
+    </div>
+
+    <div class="more-pane" data-t="plate" hidden>
+      <p>لوحة <b id="plCar"></b> — تظهر في أعلى الشاشة الرئيسية، ولكل سيارة لوحتها.</p>
+      <div class="pl-form">
+        <label>الأرقام <input type="text" id="plNum" inputmode="numeric" maxlength="6" placeholder="12345" dir="ltr"></label>
+        <label>الحروف بالعربي <input type="text" id="plAr" maxlength="6" placeholder="أ ب"></label>
+        <label>الحروف بالإنجليزي (اختياري) <input type="text" id="plEn" maxlength="6" placeholder="A B" dir="ltr"></label>
+      </div>
+      <div class="sheet-foot"><button type="button" class="btn" id="plSave">حفظ اللوحة</button></div>
     </div>
   </form>
 </dialog>

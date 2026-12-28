@@ -478,3 +478,73 @@ body.super .press-box .pb-lbl{color:#ffae2a}
 .bt-ic{font-weight:900;font-size:14px;color:var(--tx3)}
 .bt-chip.on .bt-ic{color:#3b9bff}
 .chip.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 50%,var(--line))}
+
+/* ===== المزيد: الصلاة • القرآن • المشاوير • مكاني • الفحص • الانعكاس • اللوحة ===== */
+.pray-chip b{font-weight:700}.pray-chip small{opacity:.75;font-size:.85em}
+.pray-chip.soon{background:rgba(255,190,40,.18);border-color:#ffbe28;color:#ffd36a}
+.q-chip{max-width:150px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.plate{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;color:#111;border:2px solid #222;border-radius:6px;padding:1px 8px;line-height:1.05;position:absolute;top:6px;right:10px;z-index:3;font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.plate .pl-ar{font-size:13px}.plate .pl-en{font-size:11px;font-family:Arial,sans-serif;letter-spacing:1px;border-top:1px solid #999;width:100%;text-align:center}
+.plate i{font-style:normal;color:#b00}
+.toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--ac);color:var(--tx);padding:12px 22px;border-radius:14px;font-size:18px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.more-sheet{width:960px;max-width:96vw;height:560px;max-height:96vh;gap:10px}
+.more-tabs{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;border-bottom:1px solid var(--line);padding-bottom:8px}
+.more-tabs button{flex:0 0 auto;background:transparent;border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:8px 12px;font:inherit;font-size:15px}
+.more-tabs button.on{background:var(--ac);color:#001;border-color:transparent;font-weight:700}
+.more-tabs .more-x{margin-inline-start:auto}
+.more-pane{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.more-opts{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:14px}
+.more-opts select,.more-opts input[type=search],.more-pane input[type=text]{background:rgba(255,255,255,.06);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;max-width:100%}
+.more-opts select{max-width:380px}
+.btn.sm{padding:6px 12px;font-size:14px}
+.pray-wrap{display:grid;grid-template-columns:1fr 300px;gap:18px;flex:1;min-height:0}
+.pray-list{display:flex;flex-direction:column;gap:6px}
+.pray-row{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.04);font-size:20px}
+.pray-row b{font-size:22px}.pray-row.past{opacity:.45}
+.pray-row.next{background:rgba(24,224,196,.16);outline:2px solid var(--ac)}
+.qibla-box{display:flex;flex-direction:column;align-items:center;gap:6px}
+.qibla{width:240px;height:240px}
+.q-ring{fill:rgba(255,255,255,.04);stroke:var(--line);stroke-width:2}
+.q-n{fill:#ff5d6c;font-size:12px;text-anchor:middle;font-weight:700}
+.q-needle{fill:#2bd68a}.q-k{font-size:14px;text-anchor:middle}
+.q-car{fill:var(--tx);opacity:.8}.q-dot{fill:var(--tx)}
+.qibla-txt{text-align:center;font-size:15px;min-height:40px}
+.q-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;overflow:auto;flex:1;min-height:0;align-content:start}
+.q-s{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--tx);border-radius:10px;padding:9px 10px;font:inherit;font-size:16px;text-align:start}
+.q-s i{font-style:normal;font-size:12px;opacity:.6;min-width:22px}
+.q-s:active{background:var(--ac);color:#001}
+.q-bar{display:flex;align-items:center;gap:8px;background:rgba(24,224,196,.10);border:1px solid var(--ac);border-radius:14px;padding:8px 12px}
+.q-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.q-info b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q-info small{opacity:.75;font-size:12px}
+.q-prog{height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden}.q-prog i{display:block;height:100%;background:var(--ac);width:0}
+.q-btn{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--tx);font-size:18px}
+.q-btn.big{width:56px;height:56px;background:var(--ac);color:#001;border:0;font-size:22px}
+.trip-list{display:flex;flex-direction:column;gap:8px}
+.trip-sum{padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.04)}
+.trip{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.trip.cur{border-color:var(--ac)}.trip.star{border-color:#ffbe28}
+.trip-h{display:flex;justify-content:space-between;gap:10px}.trip-h span{opacity:.7;font-size:14px}
+.trip-s{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px}
+.trip-b{display:flex;flex-wrap:wrap;gap:6px}
+.park-info{display:flex;gap:14px;align-items:center;padding:14px;border-radius:14px;background:rgba(255,255,255,.04);font-size:17px}
+.park-big{font-size:48px}
+.dtc-obd{font-size:15px}
+.dtc-out{flex:1;display:flex;flex-direction:column;gap:6px;overflow:auto}
+.dtc-mil{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.04);font-size:17px}
+.dtc-mil small{margin-inline-start:auto;opacity:.6;font-size:12px}
+.dtc-mil .eng{font-size:26px;opacity:.4}.dtc-mil.on .eng{color:#ffb020;opacity:1;text-shadow:0 0 12px #ffb020}
+.dtc{display:grid;grid-template-columns:90px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.dtc b{font-family:monospace;font-size:17px;color:#ffb020}.dtc i{font-style:normal;font-size:12px;opacity:.7}
+.dtc-ok{font-size:20px;color:#2bd68a;padding:16px}
+.pl-form{display:flex;flex-wrap:wrap;gap:12px}.pl-form label{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.hud{position:fixed;inset:0;background:#000;z-index:99999;display:flex;align-items:center;justify-content:center;color:#3dff9e}
+.hud.mirror .hud-in{transform:scaleX(-1)}
+.hud-in{display:flex;flex-direction:column;align-items:center}
+.hud-speed{font-size:300px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 0 30px currentColor}
+.hud-unit{font-size:40px;opacity:.8}.hud-nav{font-size:44px;margin-top:10px;color:#fff;min-height:50px}
+.hud-clock{font-size:32px;opacity:.6;margin-top:6px;color:#fff}
+.hud.over{color:#ff3b3b}
+.hud-exit{position:absolute;bottom:8px;left:0;right:0;text-align:center;color:#333;font-size:14px}
+body.light .q-s,body.light .pray-row,body.light .trip-sum,body.light .park-info,body.light .dtc-mil{background:rgba(0,0,0,.04)}
+.hud[hidden],.toast[hidden],.more-pane[hidden],.q-bar[hidden],.plate[hidden],.chip[hidden]{display:none!important}
+.pray-chip,.pray-chip *{white-space:nowrap}

@@ -42,6 +42,42 @@ class ObdClient(private val adapter: BluetoothAdapter) {
         .joinToString("") { it.replace(Regex("^[0-9A-F]:\\s*"), "").replace(Regex("[^0-9A-F]"), "") }
     fun send(c: String, t: Long = 2500) = cmd(c, t).replace(Regex("\\s+"), " ").trim()
 
+    /** أكواد الأعطال: mode 03 (مخزّنة) و 07 (معلّقة) — يعيد JSON {stored:[..], pending:[..], mil, count} */
+    fun readDtc(): String {
+        cmd("ATSH7DF"); cmd("ATCRA")
+        val o = org.json.JSONObject()
+        o.put("stored", org.json.JSONArray(parseDtc(cmd("03", 5000), "43")))
+        o.put("pending", org.json.JSONArray(parseDtc(cmd("07", 5000), "47")))
+        try { // 0101: بت 7 من البايت A = لمبة المكينة، و بتات 0-6 = عدد الأكواد
+            val h = hexOf(cmd("0101", 2500)); val i = h.indexOf("4101")
+            if (i >= 0 && h.length >= i + 6) { val a = h.substring(i + 4, i + 6).toInt(16); o.put("mil", a and 0x80 != 0); o.put("count", a and 0x7F) }
+        } catch (_: Exception) {}
+        return o.toString()
+    }
+    fun clearDtc(): String { cmd("ATSH7DF"); cmd("ATCRA"); val r = cmd("04", 5000); return if (r.replace(" ", "").uppercase().contains("44")) "ok" else r.trim() }
+
+    private fun parseDtc(raw: String, ok: String): List<String> {
+        val out = LinkedHashSet<String>()
+        val lines = raw.uppercase().split('\r', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        fun take(codes: String) = codes.chunked(4).filter { it.length == 4 && it != "0000" }.forEach { c ->
+            val b = c.substring(0, 2).toInt(16)
+            out.add("PCBU"[b shr 6].toString() + ((b shr 4) and 3) + c.substring(1, 4).let { "%X".format(b and 0xF) + it.substring(1) })
+        }
+        if (lines.any { Regex("^[0-9A-F]:").containsMatchIn(it) }) {   // رد CAN متعدد الإطارات
+            val h = hexOf(raw); val i = h.indexOf(ok)
+            if (i >= 0 && h.length >= i + 4) { val n = h.substring(i + 2, i + 4).toInt(16); take(h.substring(i + 4).take(n * 4)) }
+            return out.toList()
+        }
+        for (l in lines) {
+            val h = l.replace(Regex("[^0-9A-F]"), "")
+            if (!h.startsWith(ok)) continue
+            val rest = h.substring(2)
+            if (rest.length >= 2 && rest.substring(0, 2).toInt(16) * 4 == rest.length - 2) take(rest.substring(2))   // CAN: بايت العدد
+            else take(rest)                                                                                          // بروتوكولات أقدم
+        }
+        return out.toList()
+    }
+
     /** مسح أوامر PID على وحدة معيّنة: hdr مثل 7E1، mode مثل 21 */
     fun scan(hdr: String, mode: String, from: Int, to: Int): String {
         val resp = (hdr.toInt(16) + 8).toString(16).uppercase()

@@ -1201,7 +1201,8 @@
   let activeCar = [];
   const lastSaid = {}, wasOn = {};
   // مقاطع صوتية مسجّلة بصوت طبيعي (ElevenLabs) في web/sounds — تُستخدم بدل النطق الآلي
-  const CLIPS = ['door_fl', 'door_fr', 'door_rl', 'door_rr', 'trunk', 'hood', 'belt_d', 'belt_p', 'handbrake', 'speed', 'fuel', 'heat', 'arrived', 'reroute'];
+  const CLIPS = ['door_fl', 'door_fr', 'door_rl', 'door_rr', 'trunk', 'hood', 'belt_d', 'belt_p', 'handbrake', 'speed', 'fuel', 'heat', 'arrived', 'reroute',
+    'pre_fajr', 'pre_dhuhr', 'pre_asr', 'pre_maghrib', 'pre_isha', 'adhan_fajr', 'adhan_dhuhr', 'adhan_asr', 'adhan_maghrib', 'adhan_isha', 'park_saved', 'dtc_found'];
   let clipAudio = null;
   function playClip(id) {
     if (!CLIPS.includes(id)) return false;
@@ -1544,6 +1545,443 @@
       }
     } catch (_) {}
   }, 1000);
+
+  /* =====================================================================
+     المزيد: الصلاة والقبلة • القرآن • المشاوير • مكاني • الفحص • HUD • اللوحة
+     ===================================================================== */
+  const pad2 = n => String(n).padStart(2, '0');
+  const fmtNum = n => S.digits === 'latn' ? String(n) : String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const fmtT = d => d.toLocaleTimeString('ar-u-nu-' + (S.digits === 'latn' ? 'latn' : 'arab'), { hour: 'numeric', minute: '2-digit' });
+  const fmtDur = sec => { const m = Math.round(sec / 60); return m < 60 ? fmtNum(m) + ' د' : fmtNum(Math.floor(m / 60)) + ':' + fmtNum(pad2(m % 60)) + ' س'; };
+  const lastPos = () => {
+    if (live.lat != null) return { lat: live.lat, lon: live.lon };
+    try { const p = JSON.parse(localStorage.getItem('lastPos')); if (p && p.lat != null) return p; } catch (e) {}
+    return null;
+  };
+  const kmBetween = (a, b) => hav(a, b);
+
+  /* ---------- أوقات الصلاة (حساب فلكي بدون إنترنت) ---------- */
+  const PRAYERS = [
+    { id: 'fajr', name: 'الفجر' }, { id: 'sunrise', name: 'الشروق' }, { id: 'dhuhr', name: 'الظهر' },
+    { id: 'asr', name: 'العصر' }, { id: 'maghrib', name: 'المغرب' }, { id: 'isha', name: 'العشاء' },
+  ];
+  const METHODS = {
+    oman: { name: 'سلطنة عُمان (الفجر 18° • العشاء 18°)', fajr: 18, isha: 18 },
+    umm: { name: 'أم القرى (الفجر 18.5° • العشاء 90 دقيقة)', fajr: 18.5, ishaMin: 90 },
+    mwl: { name: 'رابطة العالم الإسلامي (18° • 17°)', fajr: 18, isha: 17 },
+    egypt: { name: 'الهيئة المصرية (19.5° • 17.5°)', fajr: 19.5, isha: 17.5 },
+  };
+  const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+  function prayTimes(date, lat, lon) {
+    const m = METHODS[S.prayMethod] || METHODS.oman;
+    const y = date.getFullYear(), mo = date.getMonth() + 1, d = date.getDate();
+    const tz = -new Date(y, mo - 1, d, 12).getTimezoneOffset() / 60;
+    const A = Math.floor((14 - mo) / 12), Y = y + 4800 - A, M = mo + 12 * A - 3;
+    const jd = d + Math.floor((153 * M + 2) / 5) + 365 * Y + Math.floor(Y / 4) - Math.floor(Y / 100) + Math.floor(Y / 400) - 32045 - lon / 360;
+    const D = jd - 2451545.0;
+    const g = rad((357.529 + 0.98560028 * D) % 360), q = (280.459 + 0.98564736 * D) % 360;
+    const L = rad(q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)), e = rad(23.439 - 0.00000036 * D);
+    const RA = deg(Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L))) / 15;
+    const decl = Math.asin(Math.sin(e) * Math.sin(L));
+    let eqt = q / 15 - ((RA % 24) + 24) % 24; eqt = ((eqt + 12) % 24 + 24) % 24 - 12;
+    const noon = 12 + tz - lon / 15 - eqt, la = rad(lat);
+    const T = a => deg(Math.acos((-Math.sin(rad(a)) - Math.sin(decl) * Math.sin(la)) / (Math.cos(decl) * Math.cos(la)))) / 15;
+    const asrA = -deg(Math.atan(1 / (1 + Math.tan(Math.abs(la - decl)))));
+    const h = {
+      fajr: noon - T(m.fajr), sunrise: noon - T(0.833), dhuhr: noon + 1 / 60, asr: noon + T(asrA),
+      maghrib: noon + T(0.833) + 1 / 60, isha: m.ishaMin ? noon + T(0.833) + m.ishaMin / 60 : noon + T(m.isha),
+    };
+    const adj = S.prayAdj || {};
+    const out = {};
+    for (const k in h) {
+      const mins = Math.round(h[k] * 60) + (+adj[k] || 0);
+      out[k] = new Date(y, mo - 1, d, 0, mins, 0);
+    }
+    return out;
+  }
+  function todayTimes(offsetDays = 0) {
+    const p = lastPos() || { lat: 23.588, lon: 58.383 };   // مسقط افتراضياً
+    const d = new Date(); d.setDate(d.getDate() + offsetDays);
+    return prayTimes(d, p.lat, p.lon);
+  }
+  function nextPrayer() {
+    const now = new Date();
+    for (const off of [0, 1]) {
+      const t = todayTimes(off);
+      for (const p of PRAYERS) if (p.id !== 'sunrise' && t[p.id] > now) return { ...p, at: t[p.id] };
+    }
+    return null;
+  }
+  const qiblaBearing = p => {
+    const k = { lat: rad(21.422487), lon: rad(39.826206) }, a = { lat: rad(p.lat), lon: rad(p.lon) };
+    const y = Math.sin(k.lon - a.lon), x = Math.cos(a.lat) * Math.tan(k.lat) - Math.sin(a.lat) * Math.cos(k.lon - a.lon);
+    return (deg(Math.atan2(y, x)) + 360) % 360;
+  };
+  const praySaid = load('praySaid', {});
+  function prayTick() {
+    const np = nextPrayer(); const chip = $('prayChip');
+    if (np && S.prayOn !== false) {
+      const left = Math.max(0, Math.round((np.at - Date.now()) / 60000));
+      chip.hidden = false;
+      $('prayName').textContent = np.name + ' ' + fmtT(np.at);
+      $('prayLeft').textContent = left < 60 ? 'بعد ' + fmtNum(left) + ' د' : 'بعد ' + fmtNum(Math.floor(left / 60)) + ':' + fmtNum(pad2(left % 60));
+      chip.classList.toggle('soon', left <= 10);
+    } else chip.hidden = true;
+    if (S.prayOn === false || S.prayVoice === false) return;
+    const now = Date.now(), t = todayTimes(0), day = new Date().toDateString();
+    for (const p of PRAYERS) {
+      if (p.id === 'sunrise') continue;
+      const at = t[p.id].getTime();
+      const pre = at - 10 * 60000;
+      if (now >= pre && now < pre + 90000 && praySaid[day + p.id + 'pre'] !== 1) { praySaid[day + p.id + 'pre'] = 1; say('باقي عشر دقائق على أذان ' + p.name, 'pre_' + p.id); toast('🕌 باقي عشر دقائق على أذان ' + p.name); }
+      if (now >= at && now < at + 90000 && praySaid[day + p.id] !== 1) { praySaid[day + p.id] = 1; say('حان الآن موعد أذان ' + p.name, 'adhan_' + p.id); toast('🕌 حان الآن موعد أذان ' + p.name); }
+    }
+    for (const k in praySaid) if (!k.startsWith(day)) delete praySaid[k];
+    localStorage.setItem('praySaid', JSON.stringify(praySaid));
+  }
+  function renderPray() {
+    const t = todayTimes(0), np = nextPrayer(), now = new Date();
+    $('prayList').innerHTML = PRAYERS.map(p => `<div class="pray-row${np && np.id === p.id && t[p.id] > now ? ' next' : ''}${t[p.id] < now ? ' past' : ''}"><span>${p.name}</span><b>${fmtT(t[p.id])}</b></div>`).join('');
+    const p = lastPos();
+    $('prayWhere').textContent = p ? (live.lat != null ? 'حسب موقعك الحالي' : 'حسب آخر موقع معروف') : 'الموقع غير معروف — مسقط افتراضياً';
+    $('prayMethod').value = S.prayMethod || 'oman';
+    $('prayOn').checked = S.prayOn !== false; $('prayVoice').checked = S.prayVoice !== false;
+    drawQibla();
+  }
+  function drawQibla() {
+    const p = lastPos(); if (!p) { $('qiblaTxt').textContent = 'حدد الموقع أولاً'; return; }
+    const q = qiblaBearing(p), h = live.heading;
+    const rel = h == null ? q : ((q - h) % 360 + 360) % 360;
+    $('qiblaNeedle').setAttribute('transform', `rotate(${rel})`);
+    $('qiblaN').setAttribute('transform', `rotate(${h == null ? 0 : -h})`);
+    $('qiblaTxt').textContent = h == null
+      ? `القبلة ${fmtNum(Math.round(q))}° من الشمال (${dirName(q)}) — تحرّك قليلاً ليُعرض الاتجاه بالنسبة للسيارة`
+      : (rel < 10 || rel > 350 ? '✔ القبلة أمامك مباشرة' : `القبلة ${rel < 180 ? 'على يمينك' : 'على يسارك'} بزاوية ${fmtNum(Math.round(rel < 180 ? rel : 360 - rel))}°`);
+  }
+
+  /* ---------- رسالة مؤقتة ---------- */
+  let toastT = null;
+  function toast(t, ms = 6000) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, ms); }
+
+  /* ---------- المشاوير ومكان الوقوف ---------- */
+  let TRIPS = (() => { try { return JSON.parse(localStorage.getItem('trips')) || []; } catch (e) { return []; } })();
+  let CUR = (() => { try { return JSON.parse(localStorage.getItem('curTrip')); } catch (e) { return null; } })();
+  let PARK = (() => { try { return JSON.parse(localStorage.getItem('park')); } catch (e) { return null; } })();
+  const saveTrips = () => localStorage.setItem('trips', JSON.stringify(TRIPS));
+  const savePark = () => localStorage.setItem('park', JSON.stringify(PARK));
+  let lastTDist = T.dist, lastTDrive = T.drive;
+  const IDLE_END = 10 * 60000;   // توقف 10 دقائق = نهاية المشوار (لا تُقسَم إشارات المرور الطويلة)
+  function endTrip(at) {
+    const c = CUR; CUR = null; localStorage.removeItem('curTrip');
+    if (!c) return;
+    const to = c.to || lastPos();
+    if (to) { PARK = { lat: to.lat, lon: to.lon, at, auto: true, note: (PARK && PARK.keepNote) ? PARK.note : '' }; savePark(); }
+    if (c.dist < 0.3) return;
+    TRIPS.unshift({ id: c.start, start: c.start, end: at, dist: +c.dist.toFixed(2), drive: Math.round(c.drive), max: Math.round(c.max), from: c.from, to, car: S.car, fuel: +(c.dist * S.cons / 100).toFixed(2), star: false, name: '' });
+    const keep = [], plain = TRIPS.filter(t => !t.star);
+    TRIPS = TRIPS.filter(t => t.star || plain.indexOf(t) < 80);
+    saveTrips();
+  }
+  function tripTick() {
+    const now = Date.now();
+    const lastAlive = +localStorage.getItem('aliveAt') || now;
+    // الجهاز كان نائماً (أُطفئت السيارة): أنهِ المشوار عند آخر لحظة كان فيها يعمل
+    if (CUR && now - lastAlive > 3 * 60000) endTrip(lastAlive);
+    localStorage.setItem('aliveAt', now);
+    let dd = T.dist - lastTDist, dt = T.drive - lastTDrive; lastTDist = T.dist; lastTDrive = T.drive;
+    if (dd < 0 || dd > 5) dd = 0; if (dt < 0 || dt > 60) dt = 0;   // تصفير العداد يدوياً
+    const moving = (live.speed || 0) > 8;
+    if (moving && !CUR) { CUR = { start: now, from: lastPos(), dist: 0, drive: 0, max: 0, lastMove: now }; }
+    if (CUR) {
+      CUR.dist += dd; CUR.drive += dt; CUR.max = Math.max(CUR.max, live.speed || 0);
+      if (moving) CUR.lastMove = now;
+      const p = lastPos(); if (p) CUR.to = p;
+      if (!moving && now - CUR.lastMove > IDLE_END) endTrip(CUR.lastMove);
+      else localStorage.setItem('curTrip', JSON.stringify(CUR));
+    }
+  }
+  function renderTrips() {
+    const box = $('tripList');
+    const cur = CUR ? `<div class="trip cur"><div class="trip-h"><b>🚗 المشوار الحالي</b><span>منذ ${fmtT(new Date(CUR.start))}</span></div><div class="trip-s"><span>${fmtNum(CUR.dist.toFixed(1))} كم</span><span>${fmtDur(CUR.drive)}</span><span>أقصى ${fmtNum(Math.round(CUR.max))}</span></div></div>` : '';
+    if (!TRIPS.length) { box.innerHTML = cur + '<p class="hint">لا توجد مشاوير محفوظة بعد. يُسجَّل كل مشوار تلقائياً من تحرّك السيارة حتى إطفائها.</p>'; return; }
+    const week = TRIPS.filter(t => Date.now() - t.start < 7 * 864e5);
+    const sum = week.reduce((a, t) => a + t.dist, 0);
+    box.innerHTML = cur + `<div class="trip-sum">آخر 7 أيام: <b>${fmtNum(week.length)}</b> مشوار • <b>${fmtNum(sum.toFixed(0))}</b> كم • وقود تقريبي <b>${fmtNum(week.reduce((a, t) => a + t.fuel, 0).toFixed(1))}</b> لتر</div>` +
+      TRIPS.map((t, i) => {
+        const d = new Date(t.start), avg = t.drive > 30 ? Math.round(t.dist / (t.drive / 3600)) : 0;
+        return `<div class="trip${t.star ? ' star' : ''}" data-i="${i}">
+          <div class="trip-h"><b>${t.star ? '⭐ ' : ''}${t.name ? escapeHtml(t.name) : d.toLocaleDateString('ar-u-nu-' + (S.digits === 'latn' ? 'latn' : 'arab'), { weekday: 'long', day: 'numeric', month: 'short' })}</b><span>${fmtT(d)} ← ${fmtT(new Date(t.end))}</span></div>
+          <div class="trip-s"><span>${fmtNum(t.dist.toFixed(1))} كم</span><span>${fmtDur(t.drive)}</span><span>متوسط ${fmtNum(avg)}</span><span>أقصى ${fmtNum(t.max)}</span><span>⛽ ${fmtNum(t.fuel.toFixed(1))} ل</span></div>
+          <div class="trip-b"><button type="button" class="btn ghost sm" data-a="star">${t.star ? 'إلغاء الحفظ' : '⭐ احفظه'}</button>${t.from ? '<button type="button" class="btn ghost sm" data-a="back">↩ ارجع للبداية</button>' : ''}${t.to ? '<button type="button" class="btn ghost sm" data-a="go">➜ رح للنهاية</button>' : ''}<button type="button" class="btn ghost sm" data-a="del">🗑</button></div>
+        </div>`;
+      }).join('');
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  $('tripList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const i = +b.closest('.trip').dataset.i, t = TRIPS[i]; if (!t) return;
+    const a = b.dataset.a;
+    if (a === 'star') { if (!t.star) { const n = prompt('اسم للمشوار (اختياري) مثل «الدوام» أو «بيت الأهل»:', t.name || ''); if (n === null) return; t.name = n.trim().slice(0, 40); } t.star = !t.star; saveTrips(); renderTrips(); }
+    else if (a === 'del') { if (confirm('حذف هذا المشوار؟')) { TRIPS.splice(i, 1); saveTrips(); renderTrips(); } }
+    else if (a === 'back' || a === 'go') { const p = a === 'back' ? t.from : t.to; $('moreDlg').close(); startNav({ lat: p.lat, lon: p.lon, name: (t.name || 'المشوار') + (a === 'back' ? ' (البداية)' : '') }); }
+  });
+  function renderPark() {
+    const box = $('parkInfo');
+    if (!PARK) { box.innerHTML = '<p class="hint">لا يوجد موقف محفوظ. يُحفظ تلقائياً عند إطفاء السيارة، أو اضغط «احفظ مكاني الآن».</p>'; $('parkGo').disabled = $('parkMaps').disabled = true; return; }
+    const p = lastPos(), dist = p ? kmBetween(p, PARK) : null, ago = Math.round((Date.now() - PARK.at) / 60000);
+    box.innerHTML = `<div class="park-big">🅿️</div><div><b>${PARK.auto ? 'حُفظ تلقائياً عند الوقوف' : 'حفظته بنفسك'}</b><br>
+      <span class="hint">${new Date(PARK.at).toLocaleString('ar-u-nu-' + (S.digits === 'latn' ? 'latn' : 'arab'), { weekday: 'long', hour: 'numeric', minute: '2-digit' })} • قبل ${fmtDur(ago * 60)}${dist != null ? ' • يبعد ' + (dist < 1 ? fmtNum(Math.round(dist * 1000)) + ' م' : fmtNum(dist.toFixed(1)) + ' كم') : ''}</span></div>`;
+    $('parkNote').value = PARK.note || '';
+    $('parkGo').disabled = $('parkMaps').disabled = false;
+  }
+  $('parkNow').onclick = () => {
+    const p = lastPos(); if (!p) return alert('انتظر تحديد الموقع أولاً');
+    PARK = { lat: p.lat, lon: p.lon, at: Date.now(), auto: false, note: $('parkNote').value.trim() }; savePark(); renderPark();
+    say('تم حفظ موقف السيارة', 'park_saved');
+  };
+  $('parkNote').onchange = () => { if (PARK) { PARK.note = $('parkNote').value.trim().slice(0, 60); savePark(); } };
+  $('parkGo').onclick = () => { if (!PARK) return; $('moreDlg').close(); startNav({ lat: PARK.lat, lon: PARK.lon, name: 'موقف السيارة' }); };
+  $('parkMaps').onclick = () => { if (!PARK) return; const q = PARK.lat + ',' + PARK.lon; launch(NATIVE ? `intent:google.navigation:q=${q}&mode=w#Intent;package=com.google.android.apps.maps;end` : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=walking`); };
+
+  /* ---------- لوحة السيارة ---------- */
+  const AR2EN = { 'أ': 'A', 'ا': 'A', 'ب': 'B', 'ح': 'H', 'د': 'D', 'ر': 'R', 'س': 'S', 'ص': 'S', 'ط': 'T', 'ع': 'A', 'ق': 'Q', 'ك': 'K', 'ل': 'L', 'م': 'M', 'ن': 'N', 'هـ': 'H', 'ه': 'H', 'و': 'W', 'ي': 'Y', 'ى': 'Y', 'ج': 'J', 'ز': 'Z', 'ف': 'F', 'ت': 'T', 'خ': 'K', 'ذ': 'D', 'ش': 'S', 'ض': 'D', 'ظ': 'Z', 'غ': 'G' };
+  function plateOf() { return (S.plates || {})[S.car] || null; }
+  function renderPlate() {
+    const p = plateOf(), el = $('plate');
+    if (!p || !p.num) { el.hidden = true; return; }
+    const ar = (p.ar || '').trim(), en = (p.en || ar.split(/\s+/).map(c => AR2EN[c] || '').join(' ')).toUpperCase();
+    el.innerHTML = `<span class="pl-ar">${escapeHtml(String(p.num).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]))} <i>${escapeHtml(ar)}</i></span><span class="pl-en">${escapeHtml(p.num)} <i>${escapeHtml(en)}</i></span>`;
+    el.hidden = false;
+  }
+  function fillPlateForm() { const p = plateOf() || {}; $('plNum').value = p.num || ''; $('plAr').value = p.ar || ''; $('plEn').value = p.en || ''; $('plCar').textContent = CARS[S.car].name; }
+  $('plSave').onclick = () => {
+    const num = $('plNum').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').slice(0, 6);
+    S.plates = S.plates || {};
+    S.plates[S.car] = { num, ar: $('plAr').value.trim().slice(0, 6), en: $('plEn').value.trim().toUpperCase().replace(/[^A-Z ]/g, '').slice(0, 6) };
+    save(); renderPlate(); toast('تم حفظ اللوحة', 2500);
+  };
+
+  /* ---------- HUD (الانعكاس على الزجاج) ---------- */
+  let hudT = null;
+  function hudOpen() {
+    $('moreDlg').close();
+    const h = $('hud'); h.hidden = false; h.classList.toggle('mirror', S.hudMirror !== false);
+    try { if (NATIVE && Android.setFullscreen) Android.setFullscreen(true); } catch (e) {}
+    clearInterval(hudT);
+    hudT = setInterval(() => {
+      const v = Math.round(live.speed || 0);
+      $('hudSpeed').textContent = v;
+      h.classList.toggle('over', v > S.limit);
+      $('hudNav').textContent = nav && !$('navTurn').hidden ? ($('navDist').textContent + ' • ' + $('navInstr').textContent) : '';
+      $('hudClock').textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    }, 250);
+  }
+  function hudClose() { clearInterval(hudT); $('hud').hidden = true; }
+  $('hud').addEventListener('click', hudClose);
+  $('hudOpen').onclick = hudOpen;
+  $('hudMirror').onchange = () => { S.hudMirror = $('hudMirror').checked; save(); };
+
+  /* ---------- القرآن الكريم ---------- */
+  const SURAHS = 'الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس'.split('،');
+  // قرّاء احتياطيون إن تعذّر جلب القائمة من mp3quran.net
+  const RECITERS_FALLBACK = [
+    { name: 'مشاري العفاسي', server: 'https://server8.mp3quran.net/afs/' },
+    { name: 'عبدالباسط عبدالصمد (مرتل)', server: 'https://server7.mp3quran.net/basit/' },
+    { name: 'محمد صديق المنشاوي', server: 'https://server10.mp3quran.net/minsh/' },
+    { name: 'ماهر المعيقلي', server: 'https://server12.mp3quran.net/maher/' },
+    { name: 'سعد الغامدي', server: 'https://server7.mp3quran.net/s_gmd/' },
+    { name: 'عبدالرحمن السديس', server: 'https://server11.mp3quran.net/sds/' },
+    { name: 'سعود الشريم', server: 'https://server7.mp3quran.net/shur/' },
+  ];
+  const FEATURED = ['العفاسي', 'عبدالباسط', 'المنشاوي', 'المعيقلي', 'الغامدي', 'السديس', 'الشريم', 'الدوسري', 'العجمي', 'فارس عباد', 'القطامي', 'الحصري', 'البنا', 'الطبلاوي', 'الجهني', 'الشاطري', 'هزاع البلوشي', 'إسلام صبحي'];
+  let RECITERS = (() => { try { const r = JSON.parse(localStorage.getItem('reciters')); if (r && r.list && r.list.length) return r.list; } catch (e) {} return RECITERS_FALLBACK; })();
+  async function loadReciters() {
+    try {
+      const c = JSON.parse(localStorage.getItem('reciters') || 'null');
+      if (c && Date.now() - c.at < 7 * 864e5 && c.list.length > 10) return;
+      const r = await fetch('https://mp3quran.net/api/v3/reciters?language=ar'); const j = await r.json();
+      const list = [];
+      for (const x of j.reciters || []) for (const m of x.moshaf || []) {
+        if (!/^https:\/\//.test(m.server || '')) continue;
+        if (m.surah_total < 114 && !/حفص/.test(m.name || '')) continue;
+        list.push({ name: x.name + (x.moshaf.length > 1 ? ' — ' + (m.name || '').replace(/ - .*$/, '') : ''), server: m.server, surahs: m.surah_list, total: m.surah_total });
+      }
+      const rank = n => { const i = FEATURED.findIndex(f => n.includes(f)); return i < 0 ? 999 : i; };
+      list.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name, 'ar'));
+      if (list.length > 10) { RECITERS = list; localStorage.setItem('reciters', JSON.stringify({ at: Date.now(), list })); fillReciters(); }
+    } catch (e) {}
+  }
+  function fillReciters() {
+    const sel = $('qReciter'), cur = S.qReciter || RECITERS[0].server;
+    sel.innerHTML = RECITERS.map(r => `<option value="${escapeHtml(r.server)}">${escapeHtml(r.name)}</option>`).join('');
+    sel.value = RECITERS.some(r => r.server === cur) ? cur : RECITERS[0].server;
+  }
+  const reciter = () => RECITERS.find(r => r.server === $('qReciter').value) || RECITERS[0];
+  const hasSurah = (r, n) => !r.surahs || r.surahs.split(',').includes(String(n));
+  function renderSurahs() {
+    const q = $('qSearch').value.trim(), r = reciter();
+    $('qGrid').innerHTML = SURAHS.map((n, i) => (!q || n.includes(q) || String(i + 1) === q) && hasSurah(r, i + 1)
+      ? `<button type="button" class="q-s" data-n="${i + 1}"><i>${fmtNum(i + 1)}</i>${n}</button>` : '').join('');
+  }
+  let qAudio = null, qList = [], qIdx = 0;
+  function qPlay(from, all) {
+    const r = reciter(); S.qReciter = r.server; save();
+    const nums = all ? SURAHS.map((_, i) => i + 1).filter(n => n >= from && hasSurah(r, n)) : [from];
+    const urls = nums.map(n => r.server + String(n).padStart(3, '0') + '.mp3');
+    const titles = nums.map(n => 'سورة ' + SURAHS[n - 1] + ' — ' + r.name.replace(/ — .*/, ''));
+    if (NATIVE && Android.quranPlay) { Android.quranPlay(JSON.stringify(urls), JSON.stringify(titles), 0); }
+    else {
+      qList = urls.map((u, i) => ({ u, t: titles[i] })); qIdx = 0;
+      if (!qAudio) { qAudio = new Audio(); qAudio.onended = () => { if (++qIdx < qList.length) { qAudio.src = qList[qIdx].u; qAudio.play(); } }; }
+      qAudio.src = qList[0].u; qAudio.play().catch(() => {});
+    }
+    setTimeout(qStatus, 300);
+  }
+  function qCmd(c) {
+    if (NATIVE && Android.quranCmd) return Android.quranCmd(c);
+    if (!qAudio) return;
+    if (c === 'pause') qAudio.pause(); else if (c === 'resume') qAudio.play();
+    else if (c === 'stop') { qAudio.pause(); qList = []; }
+    else if (c === 'next' && qIdx + 1 < qList.length) { qAudio.src = qList[++qIdx].u; qAudio.play(); }
+    else if (c === 'prev' && qIdx > 0) { qAudio.src = qList[--qIdx].u; qAudio.play(); }
+  }
+  function qStatus() {
+    let s;
+    if (NATIVE && Android.quranStatus) { try { s = JSON.parse(Android.quranStatus()); } catch (e) { return; } }
+    else s = qAudio && qList.length ? { state: qAudio.paused ? 'pause' : 'play', title: qList[qIdx].t, pos: qAudio.currentTime * 1000, dur: (qAudio.duration || 0) * 1000, idx: qIdx, count: qList.length } : { state: 'stop' };
+    const on = s.state !== 'stop';
+    $('qBar').hidden = !on; $('qChip').hidden = !on;
+    if (!on) return;
+    $('qTitle').textContent = s.title + (s.count > 1 ? ` (${fmtNum(s.idx + 1)}/${fmtNum(s.count)})` : '');
+    $('qChipName').textContent = (s.title || '').replace(/^سورة /, '').replace(/ — .*/, '');
+    $('qPP').textContent = s.state === 'play' || s.state === 'loading' ? '⏸' : '▶';
+    $('qState').textContent = s.state === 'loading' ? 'جاري التحميل…' : s.state === 'error' ? 'تعذّر التشغيل — تأكد من الإنترنت' : '';
+    $('qProg').style.width = s.dur ? (s.pos / s.dur * 100) + '%' : '0';
+  }
+  setInterval(() => { if ($('moreDlg').open || !$('qChip').hidden) qStatus(); }, 1000);
+  setTimeout(qStatus, 1500);
+  $('qGrid').addEventListener('click', e => { const b = e.target.closest('.q-s'); if (b) qPlay(+b.dataset.n, $('qContinue').checked); });
+  $('qSearch').oninput = renderSurahs;
+  $('qReciter').onchange = () => { S.qReciter = $('qReciter').value; save(); renderSurahs(); };
+  $('qAll').onclick = () => qPlay(1, true);
+  $('qPP').onclick = () => qCmd($('qPP').textContent === '⏸' ? 'pause' : 'resume');
+  $('qNext').onclick = () => qCmd('next'); $('qPrev').onclick = () => qCmd('prev');
+  $('qStop').onclick = () => { qCmd('stop'); setTimeout(qStatus, 300); };
+  $('qChip').onclick = () => openMore('quran');
+
+  /* ---------- الفحص: أكواد الأعطال ---------- */
+  const DTC_TXT = {
+    P0100: 'حساس تدفق الهواء (MAF) — خلل في الدائرة', P0101: 'حساس تدفق الهواء (MAF) — قراءة غير منطقية', P0102: 'حساس تدفق الهواء — إشارة منخفضة', P0103: 'حساس تدفق الهواء — إشارة مرتفعة',
+    P0106: 'حساس ضغط المنفولد (MAP) — قراءة غير منطقية', P0110: 'حساس حرارة هواء السحب — خلل', P0115: 'حساس حرارة المحرك — خلل في الدائرة', P0117: 'حساس حرارة المحرك — إشارة منخفضة', P0118: 'حساس حرارة المحرك — إشارة مرتفعة',
+    P0120: 'حساس دواسة/بوابة الوقود (TPS) — خلل', P0121: 'حساس بوابة الوقود — قراءة غير منطقية', P0125: 'المحرك لا يصل لحرارة التشغيل بسرعة (ثرموستات غالباً)', P0128: 'الثرموستات — حرارة المحرك أقل من المطلوب',
+    P0130: 'حساس الأكسجين (بنك 1 حساس 1) — خلل', P0131: 'حساس الأكسجين B1S1 — جهد منخفض', P0132: 'حساس الأكسجين B1S1 — جهد مرتفع', P0133: 'حساس الأكسجين B1S1 — استجابة بطيئة', P0134: 'حساس الأكسجين B1S1 — لا نشاط',
+    P0135: 'سخّان حساس الأكسجين B1S1 — خلل', P0136: 'حساس الأكسجين (بعد الدبة) B1S2 — خلل', P0137: 'حساس الأكسجين B1S2 — جهد منخفض', P0138: 'حساس الأكسجين B1S2 — جهد مرتفع', P0141: 'سخّان حساس الأكسجين B1S2 — خلل',
+    P0150: 'حساس الأكسجين (بنك 2 حساس 1) — خلل', P0155: 'سخّان حساس الأكسجين B2S1 — خلل', P0161: 'سخّان حساس الأكسجين B2S2 — خلل',
+    P0171: 'خليط فقير (هواء زائد) — بنك 1: تسريب هواء أو حساس MAF أو ضعف ضغط البنزين', P0172: 'خليط غني (بنزين زائد) — بنك 1', P0174: 'خليط فقير — بنك 2', P0175: 'خليط غني — بنك 2',
+    P0200: 'دائرة البخاخات — خلل', P0201: 'بخاخ السلندر 1 — خلل في الدائرة', P0202: 'بخاخ السلندر 2 — خلل', P0203: 'بخاخ السلندر 3 — خلل', P0204: 'بخاخ السلندر 4 — خلل', P0230: 'دائرة مضخة البنزين — خلل',
+    P0300: 'تقطيع (احتراق غير منتظم) في عدة سلندرات — بواجي/كويلات غالباً', P0301: 'تقطيع في السلندر 1', P0302: 'تقطيع في السلندر 2', P0303: 'تقطيع في السلندر 3', P0304: 'تقطيع في السلندر 4',
+    P0305: 'تقطيع في السلندر 5', P0306: 'تقطيع في السلندر 6', P0307: 'تقطيع في السلندر 7', P0308: 'تقطيع في السلندر 8',
+    P0325: 'حساس الصفع (Knock) — خلل', P0335: 'حساس عمود الكرنك — خلل', P0340: 'حساس عمود الكامات — خلل', P0341: 'حساس عمود الكامات — قراءة غير منطقية',
+    P0351: 'كويل الإشعال A — خلل', P0352: 'كويل الإشعال B — خلل', P0353: 'كويل الإشعال C — خلل', P0354: 'كويل الإشعال D — خلل',
+    P0400: 'نظام تدوير العادم (EGR) — خلل', P0401: 'تدفق EGR غير كافٍ', P0402: 'تدفق EGR زائد',
+    P0420: 'كفاءة الدبة (المحول الحفاز) أقل من الحد — بنك 1', P0430: 'كفاءة الدبة أقل من الحد — بنك 2',
+    P0440: 'نظام أبخرة الوقود (EVAP) — خلل', P0441: 'نظام EVAP — تدفق غير صحيح', P0442: 'تسريب صغير في نظام EVAP (غطاء البنزين غالباً)', P0446: 'صمام تهوية EVAP — خلل',
+    P0455: 'تسريب كبير في نظام EVAP — تأكد من إحكام غطاء البنزين', P0456: 'تسريب صغير جداً في نظام EVAP',
+    P0500: 'حساس سرعة السيارة — خلل', P0505: 'نظام التحكم بالسلانسيه (IAC) — خلل', P0506: 'السلانسيه أقل من المطلوب', P0507: 'السلانسيه أعلى من المطلوب',
+    P0562: 'جهد النظام منخفض (البطارية/الدينمو)', P0563: 'جهد النظام مرتفع', P0600: 'خلل اتصال داخل كمبيوتر المحرك', P0606: 'كمبيوتر المحرك — خلل داخلي',
+    P0700: 'نظام القير — يوجد عطل مخزّن في كمبيوتر القير', P0705: 'حساس وضع القير — خلل', P0715: 'حساس سرعة دخول القير — خلل', P0720: 'حساس سرعة خروج القير — خلل',
+    P0730: 'نسبة القير غير صحيحة', P0740: 'قفل محوّل العزم — خلل', P0741: 'قفل محوّل العزم — أداء ضعيف أو عالق', P0750: 'سلونويد التبديل A — خلل', P0755: 'سلونويد التبديل B — خلل',
+    P2195: 'حساس الأكسجين B1S1 — يشير لخليط فقير باستمرار', P2196: 'حساس الأكسجين B1S1 — يشير لخليط غني باستمرار', P2135: 'تعارض بين حساسي بوابة الوقود', P2138: 'تعارض بين حساسي دواسة البنزين',
+  };
+  const DTC_FAM = [
+    [/^P00/, 'خليط الوقود والهواء والانبعاثات'], [/^P01/, 'قياس الوقود والهواء'], [/^P02/, 'البخاخات ودائرة الوقود'], [/^P03/, 'الإشعال والتقطيع'],
+    [/^P04/, 'أنظمة الانبعاثات'], [/^P05/, 'السرعة والسلانسيه'], [/^P06/, 'كمبيوتر المحرك ومخارجه'], [/^P0[789]/, 'القير (ناقل الحركة)'],
+    [/^P0A|^P3/, 'نظام الهايبرد / خاص'], [/^P1/, 'كود خاص بالشركة المصنّعة (محرك)'], [/^P2/, 'المحرك والانبعاثات'], [/^C/, 'الهيكل (فرامل ABS / تعليق / توجيه)'],
+    [/^B/, 'البدي (وسائد هوائية / إضاءة / أبواب)'], [/^U/, 'شبكة الاتصال بين وحدات السيارة'],
+  ];
+  const dtcText = c => DTC_TXT[c] || ('خلل في ' + ((DTC_FAM.find(f => f[0].test(c)) || [0, 'نظام غير محدد'])[1]) + ' — يحتاج فحص في الورشة');
+  let dtcPoll = null, dtcLast = (() => { try { return JSON.parse(localStorage.getItem('dtcLast')); } catch (e) { return null; } })();
+  function renderDtc(msg) {
+    const st = NATIVE && Android.obdState ? Android.obdState() : 'off';
+    $('dtcObd').textContent = st === 'on' ? '🟢 قطعة OBD متصلة' : st === 'wait' ? '🟡 جاري الاتصال بقطعة OBD…' : '🔴 قطعة OBD غير متصلة — اربطها من الإعدادات';
+    $('dtcScan').disabled = $('dtcClear').disabled = st !== 'on' || !!dtcPoll;
+    if (msg) { $('dtcOut').innerHTML = `<p class="hint">${msg}</p>`; return; }
+    if (!dtcLast) { $('dtcOut').innerHTML = '<p class="hint">اضغط «افحص الآن» لقراءة أكواد الأعطال من كمبيوتر السيارة.</p>'; return; }
+    const d = dtcLast, all = [...d.stored.map(c => [c, 'مخزّن']), ...d.pending.filter(c => !d.stored.includes(c)).map(c => [c, 'معلّق'])];
+    $('dtcOut').innerHTML = `<div class="dtc-mil ${d.mil ? 'on' : ''}"><span class="eng">⚙</span>${d.mil ? 'لمبة فحص المحرك <b>مضاءة</b>' : 'لمبة فحص المحرك مطفأة'}<small>آخر فحص ${fmtT(new Date(d.at))}</small></div>` +
+      (all.length ? all.map(([c, k]) => `<div class="dtc"><b dir="ltr">${c}</b><span>${dtcText(c)}</span><i>${k}</i></div>`).join('')
+        : '<p class="dtc-ok">✔ لا توجد أكواد أعطال — السيارة سليمة</p>') +
+      (all.length ? '<p class="hint">«معلّق» = ظهر مرة ولم يتأكد بعد. المسح يطفئ اللمبة فقط، وإذا بقي العطل سترجع.</p>' : '');
+  }
+  function dtcRun(clear) {
+    if (!(NATIVE && Android.obdDtcStart)) return renderDtc('الفحص يعمل في شاشة السيارة فقط');
+    Android.obdDtcStart(!!clear); renderDtc(clear ? 'جاري مسح الأكواد…' : 'جاري الفحص… (حتى 30 ثانية)');
+    let n = 0;
+    dtcPoll = setInterval(() => {
+      const r = Android.dtcResult();
+      if (r === '...' && ++n < 40) return;
+      clearInterval(dtcPoll); dtcPoll = null;
+      if (clear) { if (r === 'ok') { dtcLast = null; localStorage.removeItem('dtcLast'); toast('تم مسح الأكواد', 3000); setTimeout(() => dtcRun(false), 1500); } else renderDtc('تعذّر المسح: ' + escapeHtml(r)); return; }
+      try { const d = JSON.parse(r); d.at = Date.now(); dtcLast = d; localStorage.setItem('dtcLast', JSON.stringify(d)); renderDtc(); dtcAlert(d); }
+      catch (e) { renderDtc('تعذّر القراءة: ' + escapeHtml(r)); }
+    }, 1000);
+  }
+  function dtcAlert(d) {
+    const key = [...d.stored].sort().join(',');
+    if ((d.stored.length || d.mil) && key !== localStorage.getItem('dtcSaid')) {
+      localStorage.setItem('dtcSaid', key);
+      say('تنبيه، توجد أكواد أعطال في المحرك', 'dtc_found'); toast('🔧 توجد أكواد أعطال في المحرك — افتح «المزيد ← الفحص»', 10000);
+    }
+    if (!d.stored.length && !d.mil) localStorage.removeItem('dtcSaid');
+  }
+  $('dtcScan').onclick = () => dtcRun(false);
+  $('dtcClear').onclick = () => { if (confirm('مسح أكواد الأعطال وإطفاء لمبة المحرك؟\nلا تمسحها قبل ما تعرف السبب — إذا العطل باقي بترجع.')) dtcRun(true); };
+  // فحص تلقائي مرة واحدة بعد اتصال OBD في كل تشغيل
+  let dtcAuto = false;
+  setInterval(() => {
+    if (dtcAuto || dtcPoll || !(NATIVE && Android.obdState && Android.obdDtcStart)) return;
+    if (Android.obdState() === 'on') { dtcAuto = true; setTimeout(() => { if (!dtcPoll) dtcRun(false); }, 20000); }
+  }, 10000);
+
+  /* ---------- نافذة «المزيد» ---------- */
+  function openMore(tab) {
+    const d = $('moreDlg'); if (!d.open) d.showModal();
+    showTab(tab || S.moreTab || 'pray');
+  }
+  function showTab(tab) {
+    S.moreTab = tab; save();
+    document.querySelectorAll('#moreTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+    document.querySelectorAll('.more-pane').forEach(p => p.hidden = p.dataset.t !== tab);
+    if (tab === 'pray') renderPray();
+    else if (tab === 'quran') { fillReciters(); renderSurahs(); qStatus(); loadReciters(); }
+    else if (tab === 'trips') renderTrips();
+    else if (tab === 'park') renderPark();
+    else if (tab === 'dtc') renderDtc();
+    else if (tab === 'hud') $('hudMirror').checked = S.hudMirror !== false;
+    else if (tab === 'plate') fillPlateForm();
+  }
+  $('moreTabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) showTab(b.dataset.t); });
+  $('btnMore').onclick = () => openMore();
+  $('prayChip').onclick = () => openMore('pray');
+  $('prayMethod').innerHTML = Object.entries(METHODS).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');
+  $('prayMethod').onchange = () => { S.prayMethod = $('prayMethod').value; save(); renderPray(); prayTick(); };
+  $('prayOn').onchange = () => { S.prayOn = $('prayOn').checked; save(); prayTick(); };
+  $('prayVoice').onchange = () => { S.prayVoice = $('prayVoice').checked; save(); };
+  $('prayAdjBtn').onclick = () => {
+    const a = S.prayAdj || {};
+    const v = prompt('تعديل الأوقات بالدقائق إذا اختلفت عن مسجدكم (الفجر،الشروق،الظهر،العصر،المغرب،العشاء)\nمثال: 0,0,2,0,3,0', PRAYERS.map(p => a[p.id] || 0).join(','));
+    if (v == null) return;
+    const n = v.split(/[,،\s]+/).map(x => parseInt(x.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))) || 0);
+    S.prayAdj = {}; PRAYERS.forEach((p, i) => { if (n[i]) S.prayAdj[p.id] = Math.max(-30, Math.min(30, n[i])); });
+    save(); renderPray(); prayTick();
+  };
+  setInterval(() => { if ($('moreDlg').open && !$('qibla').closest('.more-pane').hidden) drawQibla(); }, 1000);
+
+  // التشغيل
+  renderPlate(); prayTick(); tripTick();
+  setInterval(prayTick, 20000);
+  setInterval(tripTick, 5000);
+  window.__feat = { prayTimes, nextPrayer, qiblaBearing, endTrip, get CUR() { return CUR; }, get TRIPS() { return TRIPS; }, get PARK() { return PARK; } };
 
   /* ---------- بدء التشغيل ---------- */
   buildGauge(); renderApps(); tick(); drawSpeed(0); render();

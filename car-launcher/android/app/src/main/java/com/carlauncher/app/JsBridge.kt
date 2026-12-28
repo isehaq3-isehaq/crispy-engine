@@ -35,6 +35,24 @@ class JsBridge(private val act: MainActivity) {
         return true
     }
 
+    // ---------- القرآن ----------
+    @JavascriptInterface fun quranPlay(urls: String, titles: String, start: Int) = QuranPlayer.play(act, urls, titles, start)
+    @JavascriptInterface fun quranCmd(c: String) { when (c) { "pause" -> QuranPlayer.pause(); "resume" -> QuranPlayer.resume(); "next" -> QuranPlayer.next(); "prev" -> QuranPlayer.prev(); "stop" -> QuranPlayer.stop() } }
+    @JavascriptInterface fun quranSeek(ms: Int) = QuranPlayer.seek(ms)
+    @JavascriptInterface fun quranStatus(): String = QuranPlayer.status()
+
+    // ---------- أكواد الأعطال (OBD) ----------
+    @JavascriptInterface fun obdState(): String = Car.obdState
+    @Volatile private var dtcOut = ""
+    /** يبدأ القراءة في الخلفية (لا يجمّد الواجهة)؛ النتيجة عبر dtcResult() */
+    @JavascriptInterface fun obdDtcStart(clear: Boolean) {
+        dtcOut = "..."
+        Thread {
+            dtcOut = ObdClient.current?.runRaw(30) { if (clear) it.clearDtc() else it.readDtc() } ?: "OBD غير متصل"
+        }.start()
+    }
+    @JavascriptInterface fun dtcResult(): String = dtcOut
+
     /** كل التطبيقات المثبتة القابلة للتشغيل */
     @JavascriptInterface fun listApps(): String {
         val pm = act.packageManager
