@@ -539,3 +539,4 @@ body.super .press-box .pb-lbl{color:#ffae2a}
 .pl-form{display:flex;flex-wrap:wrap;gap:12px}.pl-form label{display:flex;flex-direction:column;gap:4px;font-size:14px}
 body.light .q-s,body.light .pray-row,body.light .trip-sum,body.light .park-info,body.light .dtc-mil{background:rgba(0,0,0,.04)}
 .pray-chip,.pray-chip *{white-space:nowrap}
+.toast[hidden],.more-pane[hidden],.q-bar[hidden],.plate[hidden],.chip[hidden]{display:none!important}
