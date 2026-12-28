@@ -540,3 +540,38 @@ body.super .press-box .pb-lbl{color:#ffae2a}
 body.light .q-s,body.light .pray-row,body.light .trip-sum,body.light .park-info,body.light .dtc-mil{background:rgba(0,0,0,.04)}
 .pray-chip,.pray-chip *{white-space:nowrap}
 .toast[hidden],.more-pane[hidden],.q-bar[hidden],.plate[hidden],.chip[hidden]{display:none!important}
+
+/* ===== السيارة الكبيرة + اتجاه + لوحة عُمانية + شريط RPM عمودي ===== */
+.car-wrap{top:142px !important;width:82px !important}
+body.super .car-wrap{top:138px !important}
+body.super .speed-center{top:70px !important}
+
+.compass{overflow:visible}
+.dir-tag{position:absolute;top:58px;left:calc(100% + 6px);white-space:nowrap;font:900 20px system-ui,sans-serif;color:var(--ac);text-shadow:0 0 8px color-mix(in srgb,var(--ac) 60%,transparent)}
+.car-wrap.nohead .dir-tag{opacity:.4}
+.car .chrome{fill:none;stroke:#d9dee5;stroke-width:.9;stroke-linecap:round}
+.car .emblem{fill:#c9ced6;stroke:#7d848e;stroke-width:.3}
+.car .hl-in{stroke:#fff;stroke-opacity:.7;stroke-width:.5;fill:none}
+.car .fin{fill:#2a3442}
+.om-plate .pl-bg{fill:#f7c600;stroke:#111;stroke-width:.55}
+.om-plate .pl-sep{stroke:#111;stroke-width:.35}
+.om-plate text{fill:#111;text-anchor:middle;font-family:"Arial Narrow",Arial,system-ui,sans-serif}
+.om-plate .pl-num{font-size:7.4px;font-weight:800;letter-spacing:-.25px}
+.om-plate .pl-l{font-size:4.2px;font-weight:800}
+.om-plate .pl-le{font-size:3.3px;font-weight:800}
+.om-plate .pl-om{font-size:4.3px;font-weight:800}
+.rpm-corner{display:none !important}
+.sgauge #sSegs,.sgauge #sNums,.sgauge .s-x1000{display:none}
+.rpm-bar{position:absolute;left:-18px;top:28px;display:flex;flex-direction:column;align-items:center;gap:3px;direction:ltr;z-index:2}
+.rpm-bar[hidden]{display:none}
+.rb-col{display:flex;gap:3px;align-items:stretch}
+.rb-segs{display:flex;flex-direction:column;gap:2px;width:16px}
+.rb-segs i{display:block;height:3px;border-radius:1.5px;background:#252c37;border:1px solid #4a5462}
+.rb-segs i.on{background:var(--ac);border-color:color-mix(in srgb,var(--ac) 60%,#fff);box-shadow:0 0 5px var(--ac)}
+.rb-segs i.red{background:#5a1010;border-color:#a33}
+.rb-segs i.red.on{background:#ff2a1a;border-color:#ffb0a0;box-shadow:0 0 6px #ff2a1a}
+.rb-nums{display:flex;flex-direction:column;justify-content:space-between;font:italic 900 12px system-ui,sans-serif;color:var(--tx2)}
+.rb-nums .red{color:#ff4a3a}
+.rpm-bar b{font:900 15px system-ui,sans-serif;color:var(--ac);font-variant-numeric:tabular-nums}
+.rpm-bar span{font-size:9px;letter-spacing:1px;color:var(--tx2)}
+body.light .rb-segs i:not(.on){background:#dfe4ea;border-color:#b9c2cc}

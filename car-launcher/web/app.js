@@ -82,7 +82,7 @@
     const ld = A0 + SWEEP * Math.min(S.limit, max) / max;
     $('arcLimit').setAttribute('d', arc(ld - 1, ld + 1, R + 13));
     $('arcRed').setAttribute('d', arc(A0 + SWEEP * 0.8, A0 + SWEEP, R + 13));
-    buildRose(); buildSuper();
+    buildRose(); buildSuper(); buildRpmBar();
     $('limitView').textContent = S.limit;
   }
   // نمط «سوبر كار»: قوس دوران المحرك من مقاطع مضيئة
@@ -107,7 +107,24 @@
     const [x1, y1] = spt(SA0, SR2 + 6), [x2, y2] = spt(SA0 + SSW, SR2 + 6);
     $('sRim').setAttribute('d', `M${x1} ${y1} A${SR2 + 6} ${SR2 + 6} 0 1 1 ${x2} ${y2}`);
   }
+  // شريط دوران المحرك العمودي (كل الأنماط)
+  const RB_N = 28; let rbSegs = [], rbLit = -1;
+  function buildRpmBar() {
+    const g = $('rbSegs'); g.innerHTML = '';
+    for (let i = RB_N - 1; i >= 0; i--) g.insertAdjacentHTML('beforeend', `<i class="${(i + 1) / RB_N * SMAX > SRED ? 'red' : ''}" data-i="${i}"></i>`);
+    rbSegs = [...g.children].reverse(); rbLit = -1;
+    $('rbNums').innerHTML = [7, 6, 5, 4, 3, 2, 1, 0].map(k => `<span class="${k * 1000 >= SRED ? 'red' : ''}">${k}</span>`).join('');
+  }
+  function drawRpmBar() {
+    if (live.rpm == null) return;
+    $('rpmBar').hidden = false;
+    $('rbVal').textContent = Math.round(live.rpm);
+    const n = Math.round(Math.max(0, Math.min(1, live.rpm / SMAX)) * RB_N);
+    if (n === rbLit) return; rbLit = n;
+    rbSegs.forEach((el, i) => el.classList.toggle('on', i < n));
+  }
   function drawSuper(v) {
+    drawRpmBar();
     if (S.style !== 'super' || !sSegs.length) return;
     const f = live.rpm != null ? live.rpm / SMAX : 0; // بلا قراءة حقيقية: القوس فارغ (لا تقدير من السرعة)
     const n = Math.round(Math.max(0, Math.min(1, f)) * SN);
@@ -186,7 +203,7 @@
     $('avg').textContent = T.drive > 30 ? Math.round(T.dist / (T.drive / 3600)) : 0;
     $('max').textContent = Math.round(T.max);
     $('coolant').textContent = live.coolant ?? '—';
-    if (live.rpm != null) { $('rpmWrap').hidden = false; $('rpm').textContent = Math.round(live.rpm); }
+
     drawSuper(live.speed);
     $('heading').textContent = live.heading == null ? '—' : dirName(live.heading);
     $('alt').textContent = live.alt == null ? '—' : Math.round(live.alt) + 'م';
@@ -715,8 +732,9 @@
   }
 
   /* ---------- البوصلة حول السيارة (السيارة ثابتة للأعلى والبوصلة تدور) ---------- */
+  const DIR_LET = ['ش', 'ش ق', 'ق', 'ج ق', 'ج', 'ج غ', 'غ', 'ش غ'];
   function buildRose() {
-    const g = $('rose'); if (g.childNodes.length) return;
+    const g = $('rose'); if (!g || g.childNodes.length) return;
     let h = '';
     for (let d = 0; d < 360; d += 10) {
       const m = d % 30 === 0, a = (d - 90) * Math.PI / 180, r1 = 62, r2 = m ? 55 : 58.5;
@@ -735,8 +753,8 @@
       const diff = ((live.heading - roseDeg) % 360 + 540) % 360 - 180; // أقصر اتجاه للدوران
       if (Math.abs(diff) > 0.05) {
         roseDeg = (roseDeg + diff * Math.min(1, dt * 4) + 360) % 360;
-        $('rose').setAttribute('transform', `rotate(${(-roseDeg).toFixed(2)})`);
-        $('rose').querySelectorAll('text').forEach(x => x.setAttribute('transform', `rotate(${roseDeg.toFixed(2)} ${x.dataset.x} ${x.dataset.y})`));
+        const dt8 = DIR_LET[Math.round(roseDeg / 45) % 8];
+        if ($('dirTag').textContent !== dt8) $('dirTag').textContent = dt8;
       }
     }
     $('carWrap').classList.toggle('nohead', live.heading == null);
@@ -1747,11 +1765,11 @@
   const AR2EN = { 'أ': 'A', 'ا': 'A', 'ب': 'B', 'ح': 'H', 'د': 'D', 'ر': 'R', 'س': 'S', 'ص': 'S', 'ط': 'T', 'ع': 'A', 'ق': 'Q', 'ك': 'K', 'ل': 'L', 'م': 'M', 'ن': 'N', 'هـ': 'H', 'ه': 'H', 'و': 'W', 'ي': 'Y', 'ى': 'Y', 'ج': 'J', 'ز': 'Z', 'ف': 'F', 'ت': 'T', 'خ': 'K', 'ذ': 'D', 'ش': 'S', 'ض': 'D', 'ظ': 'Z', 'غ': 'G' };
   function plateOf() { return (S.plates || {})[S.car] || null; }
   function renderPlate() {
-    const p = plateOf(), el = $('plate');
-    if (!p || !p.num) { el.hidden = true; return; }
-    const ar = (p.ar || '').trim(), en = (p.en || ar.split(/\s+/).map(c => AR2EN[c] || '').join(' ')).toUpperCase();
-    el.innerHTML = `<span class="pl-ar">${escapeHtml(String(p.num).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]))} <i>${escapeHtml(ar)}</i></span><span class="pl-en">${escapeHtml(p.num)} <i>${escapeHtml(en)}</i></span>`;
-    el.hidden = false;
+    const p = plateOf(), g = $('omPlate');
+    if (!p || !p.num) { g.setAttribute('display', 'none'); return; }
+    const ar = (p.ar || '').trim(), en = (p.en || ar.split(/\s+/).map(c => AR2EN[c] || '').join('')).toUpperCase();
+    $('plNumT').textContent = p.num; $('plNumT').setAttribute('textLength', Math.min(14.6, 3.3 * String(p.num).length)); $('plArT').textContent = ar.replace(/\s+/g, ''); $('plEnT').textContent = en.replace(/\s+/g, '');
+    g.setAttribute('display', 'inline');
   }
   function fillPlateForm() { const p = plateOf() || {}; $('plNum').value = p.num || ''; $('plAr').value = p.ar || ''; $('plEn').value = p.en || ''; $('plCar').textContent = CARS[S.car].name; }
   $('plSave').onclick = () => {

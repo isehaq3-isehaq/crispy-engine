@@ -115,7 +115,7 @@
       <div class="apps apps-row" id="appsTop"></div>
       <div class="gauge-wrap">
         <div class="speed-src" id="speedSrc">GPS</div>
-        <div class="plate" id="plate" hidden></div>
+        <div class="rpm-bar" id="rpmBar" hidden><div class="rb-col"><div class="rb-segs" id="rbSegs"></div><div class="rb-nums" id="rbNums"></div></div><b id="rbVal">0</b><span>RPM</span></div>
         <div class="rpm-corner" id="rpmWrap" hidden><b id="rpm">0</b><span>RPM</span></div>
       <svg class="gauge" viewBox="0 0 300 300" aria-hidden="true">
         <defs>
@@ -156,7 +156,8 @@
         <div class="speed-unit">كم/س</div>
       </div>
         <div class="car-wrap" id="carWrap">
-          <svg class="compass" viewBox="-64 -64 128 128" aria-label="البوصلة والسيارة">
+          <div class="dir-tag" id="dirTag">—</div>
+          <svg class="compass" viewBox="-27 -46 54 92" aria-label="السيارة">
             <defs>
               <linearGradient id="bodyShade" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0" stop-color="#000" stop-opacity=".35"/>
@@ -173,10 +174,7 @@
               </linearGradient>
               <filter id="tailGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.5"/></filter>
             </defs>
-            <circle class="ring" r="62"/>
-            <g class="rose" id="rose"></g>
-            <path class="pointer" d="M0 -63 L-5 -54 L5 -54Z"/>
-            <g class="car" id="car" transform="scale(.96)">
+            <g class="car" id="car">
               <ellipse cx="1.5" cy="2" rx="21" ry="45" fill="#000" opacity=".35"/>
               <!-- المرايا -->
               <path class="paint" d="M-17 -15 L-24 -18 Q-26 -14 -24 -11 L-17 -10Z"/>
@@ -207,18 +205,34 @@
               <g class="door" id="v_door_rr"><rect class="gap" x="15.6" y="4.5" width="3" height="15"/><path class="paint lid" d="M19 4.5 L16 4.5 L16 19.5 L19 19.5Z" transform="rotate(-42 17.5 4.5)"/></g>
               <g class="door" id="v_trunk"><path class="gap" d="M-13 29 Q0 31 13 29 L15 37 Q0 42 -15 37Z"/><path class="paint lid" d="M-13 29 Q0 31 13 29 L15 37 Q0 42 -15 37Z" transform="translate(0 8)"/></g>
               <g class="door" id="v_hood"><path class="gap" d="M-14 -38 Q0 -42.5 14 -38 L14.5 -21 Q0 -24 -14.5 -21Z"/><path class="paint lid" d="M-14 -38 Q0 -42.5 14 -38 L14.5 -21 Q0 -24 -14.5 -21Z" transform="translate(0 -9)"/></g>
-              <!-- المصابيح الأمامية -->
-              <path class="headlight" d="M-15.5 -37.5 L-7 -41.5 L-5.5 -39 L-14 -34Z"/>
-              <path class="headlight" d="M15.5 -37.5 L7 -41.5 L5.5 -39 L14 -34Z"/>
+              <!-- المصابيح الأمامية (كامري 2012–2014: ممتدة للخلف) -->
+              <path class="headlight" d="M-16.8 -35 L-15.6 -39 L-6.5 -42.2 L-5.2 -40 L-13.5 -35.6Z"/>
+              <path class="headlight" d="M16.8 -35 L15.6 -39 L6.5 -42.2 L5.2 -40 L13.5 -35.6Z"/>
+              <path class="hl-in" d="M-14.6 -37.6 L-8 -40.4 M14.6 -37.6 L8 -40.4"/>
+              <!-- الشبك الكروم وشعار تويوتا -->
+              <path class="chrome" d="M-6 -41.6 Q0 -43 6 -41.6"/>
+              <ellipse class="emblem" cx="0" cy="-41.2" rx="2.1" ry="1.3"/>
+              <!-- زعنفة الهوائي -->
+              <path class="fin" d="M-.9 15.5 L0 12.5 L.9 15.5Z"/>
               <!-- المصابيح الخلفية -->
               <g class="tail">
-                <path d="M-16.5 33 L-15.5 37.5 L-7 40.5 L-8 37.5Z"/>
-                <path d="M16.5 33 L15.5 37.5 L7 40.5 L8 37.5Z"/>
+                <path d="M-17 31.5 L-16.2 37.5 L-6 40.6 L-6.4 37.6 L-12.5 35.5Z"/>
+                <path d="M17 31.5 L16.2 37.5 L6 40.6 L6.4 37.6 L12.5 35.5Z"/>
               </g>
               <g class="tail-glow" filter="url(#tailGlow)">
-                <path d="M-16.5 33 L-15.5 37.5 L-7 40.5 L-8 37.5Z"/>
-                <path d="M16.5 33 L15.5 37.5 L7 40.5 L8 37.5Z"/>
+                <path d="M-17 31.5 L-16.2 37.5 L-6 40.6 L-6.4 37.6 L-12.5 35.5Z"/>
+                <path d="M17 31.5 L16.2 37.5 L6 40.6 L6.4 37.6 L12.5 35.5Z"/>
               </g>
+              <path class="chrome" d="M-6 38.6 Q0 39.6 6 38.6"/>
+            </g>
+            <!-- اللوحة العُمانية -->
+            <g class="om-plate" id="omPlate" display="none">
+              <rect x="-16" y="-34.5" width="32" height="8.6" rx="1" class="pl-bg"/>
+              <line x1="-.2" y1="-34" x2="-.2" y2="-26.4" class="pl-sep"/><line x1="6.6" y1="-34" x2="6.6" y2="-26.4" class="pl-sep"/>
+              <text id="plNumT" x="-8.1" y="-27.6" class="pl-num" textLength="14.6" lengthAdjust="spacingAndGlyphs">0</text>
+              <text id="plArT" x="3.2" y="-31" class="pl-l">م</text>
+              <text id="plEnT" x="3.2" y="-27.3" class="pl-le">M</text>
+              <text x="11.3" y="-28.3" class="pl-om" textLength="8" lengthAdjust="spacingAndGlyphs">عُمان</text>
             </g>
           </svg>
         </div>
@@ -524,11 +538,11 @@
 
 
     <div class="more-pane" data-t="plate" hidden>
-      <p>لوحة <b id="plCar"></b> — تظهر في أعلى الشاشة الرئيسية، ولكل سيارة لوحتها.</p>
+      <p>لوحة <b id="plCar"></b> — تظهر على صورة السيارة في الشاشة الرئيسية، ولكل سيارة لوحتها.</p>
       <div class="pl-form">
         <label>الأرقام <input type="text" id="plNum" inputmode="numeric" maxlength="6" placeholder="12345" dir="ltr"></label>
-        <label>الحروف بالعربي <input type="text" id="plAr" maxlength="6" placeholder="أ ب"></label>
-        <label>الحروف بالإنجليزي (اختياري) <input type="text" id="plEn" maxlength="6" placeholder="A B" dir="ltr"></label>
+        <label>الحروف بالعربي <input type="text" id="plAr" maxlength="3" placeholder="م"></label>
+        <label>الحروف بالإنجليزي (اختياري) <input type="text" id="plEn" maxlength="3" placeholder="M" dir="ltr"></label>
       </div>
       <div class="sheet-foot"><button type="button" class="btn" id="plSave">حفظ اللوحة</button></div>
     </div>
