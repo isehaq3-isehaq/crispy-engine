@@ -796,6 +796,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                     if (isset($productsMap[$pName])) {
                         $dbProd = $productsMap[$pName];
+                        if (!empty($dbProd['avail_json'])) { // 🕒 منتج خارج وقت توفره
+                            require_once __DIR__ . '/avail_lib.php';
+                            if (!av_is_open($dbProd['avail_json'])) { if (ob_get_length()) ob_clean(); echo json_encode(['status' => 'error', 'message' => '🕒 «' . $dbProd['name_ar'] . '» غير متوفر الآن (' . av_label($dbProd['avail_json']) . '). احذفه من السلة وأعد الإرسال.'], JSON_UNESCAPED_UNICODE); exit; }
+                        }
                         $unitPrice = floatval($dbProd['sale_price'] ?? $dbProd['base_price'] ?? $ci['price'] ?? 0);
                         $vId = intval($ci['vessel_inventory_id'] ?? 0);
                         $vName = trim($ci['vessel_name'] ?? 'بدون وعاء');
@@ -1062,6 +1066,7 @@ if (isset($pdo)) {
 
         // 🛡️ [احتياط حرج] لو عمود show_online غير موجود بعد (لم تُفتح product_management.php بعد لإنشائه)، نرجع للاستعلام العادي بدل تعطيل الصفحة بالكامل للزبائن
         try {
+            require_once __DIR__ . '/avail_lib.php'; av_ensure($pdo); // 🕒 وقت توفر المنتج
             $stmtProd = $pdo->query("SELECT * FROM system_products WHERE show_online = 1 OR show_online IS NULL ORDER BY name_ar ASC");
             if ($stmtProd) { $products_list = $stmtProd->fetchAll(PDO::FETCH_ASSOC); }
         } catch (\Exception $e) {
@@ -1845,6 +1850,7 @@ function handleProductClickSelectionFromAttr(btnEl) {
     try {
         const rawJson = btnEl.getAttribute('data-prod');
         const prodObj = JSON.parse(rawJson);
+        if (window.sayyarAvBlocked && sayyarAvBlocked(prodObj)) return; // 🕒 خارج وقت التوفر
         uniActiveProduct = prodObj; 
         uniSelectedAddonsWithQty = {}; 
         uniCurrentQty = 1;
@@ -2526,5 +2532,6 @@ function editOrderDueToShortage() {
     sayyarAlert('تم نقل الأصناف المتوفرة من طلبك (رقم #' + currentActiveOrderId + ') مباشرة لسلتك، مع استبعاد الصنف/الأصناف غير المتوفرة تلقائياً.\nيمكنك الآن إضافة أصناف جديدة أو حذف ما تريد، ثم اضغط زر "تأكيد وإرسال الطلب" لإرسال نفس رقم طلبك مباشرة للكاشير.');
 }
 </script>
+<?php if (function_exists('av_js')) echo av_js(); ?>
 </body>
 </html>

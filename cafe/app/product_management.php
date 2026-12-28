@@ -88,6 +88,8 @@ if (isset($pdo)) {
     }
 }
 
+require_once __DIR__ . '/avail_lib.php'; // 🕒 وقت توفر المنتج
+if (isset($pdo)) av_ensure($pdo);
 require_once __DIR__ . '/category_perm_lib.php';
 $can_hide_cats = isset($pdo) && cafe_can_hide_cats($pdo);
 
@@ -378,6 +380,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_SESSION['success_flash'] = "🎉 تم إضافة الصنف الجديد بنجاح مع توجيهه لمحطة الإعداد المناسبة!";
                 }
 
+                // 🕒 وقت توفر المنتج (فارغ = طوال الوقت)
+                try { $pdo->prepare("UPDATE system_products SET avail_json = ? WHERE id = ?")->execute([av_clean_post($_POST), (int)($saved_product_id ?? 0)]); } catch (\Throwable $e) { error_log('PM avail: ' . $e->getMessage()); }
+                if (($_POST['avail_mode'] ?? '') === 'time' && av_clean_post($_POST) === null) $_SESSION['success_flash'] .= ' ⚠️ لم يُحفظ وقت التوفر لأن الفترة غير مكتملة، فالمنتج متوفر طوال الوقت.';
                 // 🔢 الحد الأقصى لمجموع الإضافات (للوحدة/الوعاء الواحد)
                 try { $pdo->prepare("UPDATE system_products SET addons_total_max = ? WHERE id = ?")->execute([max(0, min(99, intval($_POST['addons_total_max'] ?? 0))), (int)($saved_product_id ?? 0)]); } catch (\Throwable $e) { error_log('PM addons_total_max: ' . $e->getMessage()); }
 
@@ -784,6 +789,22 @@ if (isset($pdo)) {
                         <label for="form_show_online" style="font-size:12px; font-weight:bold; cursor:pointer;">العرض والطلب عبر صفحة الأونلاين</label>
                     </div>
 
+                    <!-- 🕒 وقت توفر المنتج -->
+                    <div style="margin-bottom:15px; background:#FFFBEB; border:1px dashed #F59E0B; border-radius:10px; padding:10px;">
+                        <div style="font-weight:bold; color:#92400E; font-size:13px; margin-bottom:6px;">🕒 وقت التوفر</div>
+                        <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:12px; margin-bottom:6px;">
+                            <label style="display:flex; align-items:center; gap:4px; margin:0; cursor:pointer;"><input type="radio" name="avail_mode" value="open" id="form_avail_open" checked onchange="pmAvailToggle()"> مفتوح طوال الوقت</label>
+                            <label style="display:flex; align-items:center; gap:4px; margin:0; cursor:pointer;"><input type="radio" name="avail_mode" value="time" id="form_avail_time" onchange="pmAvailToggle()"> في وقت محدد</label>
+                        </div>
+                        <div id="pmAvailBox" style="display:none; font-size:12px;">
+                            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px;"><b>الفترة 1:</b> من <input type="time" name="avail_from1" id="form_avail_from1" style="padding:5px; border:1px solid #CBD5E1; border-radius:6px; font-family:inherit;"> إلى <input type="time" name="avail_to1" id="form_avail_to1" style="padding:5px; border:1px solid #CBD5E1; border-radius:6px; font-family:inherit;"></div>
+                            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:6px;"><b>الفترة 2 (اختياري):</b> من <input type="time" name="avail_from2" id="form_avail_from2" style="padding:5px; border:1px solid #CBD5E1; border-radius:6px; font-family:inherit;"> إلى <input type="time" name="avail_to2" id="form_avail_to2" style="padding:5px; border:1px solid #CBD5E1; border-radius:6px; font-family:inherit;"></div>
+                            <div style="margin-bottom:4px;"><b>الأيام</b> <small style="color:#666;">(بدون اختيار = كل الأيام)</small></div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;"><label style="display:flex; align-items:center; gap:3px; font-size:12px; margin:0; cursor:pointer;"><input type="checkbox" name="avail_days[]" value="0" class="av-day" style="width:14px; height:14px;"> الأحد</label><label style="display:flex; align-items:center; gap:3px; font-size:12px; margin:0; cursor:pointer;"><input type="checkbox" name="avail_days[]" value="1" class="av-day" style="width:14px; height:14px;"> الاثنين</label><label style="display:flex; align-items:center; gap:3px; font-size:12px; margin:0; cursor:pointer;"><input type="checkbox" name="avail_days[]" value="2" class="av-day" style="width:14px; height:14px;"> الثلاثاء</label><label style="display:flex; align-items:center; gap:3px; font-size:12px; margin:0; cursor:pointer;"><input type="checkbox" name="avail_days[]" value="3" class="av-day" style="width:14px; height:14px;"> الأربعاء</label><label style="display:flex; align-items:center; gap:3px; font-size:12px; margin:0; cursor:pointer;"><input type="checkbox" name="avail_days[]" value="4" class="av-day" style="width:14px; height:14px;"> الخميس</label><label style="display:flex; align-items:center; gap:3px; font-size:12px; margin:0; cursor:pointer;"><input type="checkbox" name="avail_days[]" value="5" class="av-day" style="width:14px; height:14px;"> الجمعة</label><label style="display:flex; align-items:center; gap:3px; font-size:12px; margin:0; cursor:pointer;"><input type="checkbox" name="avail_days[]" value="6" class="av-day" style="width:14px; height:14px;"> السبت</label></div>
+                            <small style="color:#92400E; display:block; margin-top:6px;">خارج هذا الوقت يظهر المنتج باهتاً مع وقته ولا يمكن إضافته في الكاشير ولا في طلب الزبون. فترة مثل 10 م إلى 2 ص تعبر منتصف الليل.</small>
+                        </div>
+                    </div>
+
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
                         <button type="submit" name="action_save_product" class="btn-action-master" id="formMasterSubmitBtn"><span id="submitBtnTextLabelZone">حفظ واعتماد المنتج</span></button>
                         <button type="button" class="btn-action-master" style="background:#6B7280;" onclick="resetFormToInsertState()">إلغاء وتصفير</button>
@@ -844,6 +865,7 @@ if (isset($pdo)) {
                                             <img src="logo_cup.png" style="width:20px; height:20px; vertical-align:middle; margin-left:4px;" onerror="this.style.display='none';">
                                         <?php endif; ?>
                                         <strong style="color:var(--pm-red); font-size:13px; <?php echo (intval($p['show_cashier'])===0)?'text-decoration:line-through; opacity:0.5;':''; ?>"><?php echo htmlspecialchars($p['name_ar']); ?></strong><?php if (!empty($p['name_en'])): ?><br><small dir="ltr" style="color:#666; font-size:11px;"><?php echo htmlspecialchars($p['name_en']); ?></small><?php endif; ?>
+                                    <?php $pmAvl = av_label($p['avail_json'] ?? null); if ($pmAvl !== '') echo '<div style="font-size:10px; color:#92400E; margin-top:2px;">🕒 ' . htmlspecialchars($pmAvl) . '</div>'; ?>
                                     </td>
                                     <td>
                                         <?php if (($p['prep_station'] ?? 'kitchen') === 'waiter'): ?>
@@ -1243,6 +1265,7 @@ async function populateProductToFormForEdit(prodObj) {
     document.getElementById('form_show_cashier').checked = (parseInt(prodObj.show_cashier) === 1);
     document.getElementById('form_show_online').checked = (parseInt(prodObj.show_online ?? 1) === 1);
     document.getElementById('form_addons_total_max').value = parseInt(prodObj.addons_total_max || 0, 10) > 0 ? parseInt(prodObj.addons_total_max, 10) : '';
+    pmAvailFill(prodObj.avail_json);
     
     const submitBtn = document.getElementById('formMasterSubmitBtn');
     submitBtn.style.backgroundColor = "var(--pm-blue)";
@@ -1270,6 +1293,17 @@ async function populateProductToFormForEdit(prodObj) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// 🕒 وقت التوفر في النموذج
+function pmAvailToggle() { document.getElementById('pmAvailBox').style.display = document.getElementById('form_avail_time').checked ? 'block' : 'none'; }
+function pmAvailFill(j) {
+    let a = null; try { a = j ? JSON.parse(j) : null; } catch (e) {}
+    const on = !!(a && Array.isArray(a.p) && a.p.length);
+    document.getElementById(on ? 'form_avail_time' : 'form_avail_open').checked = true;
+    [1, 2].forEach(i => { const p = on && a.p[i - 1] ? a.p[i - 1] : ['', '']; document.getElementById('form_avail_from' + i).value = p[0]; document.getElementById('form_avail_to' + i).value = p[1]; });
+    const d = on && Array.isArray(a.d) ? a.d.map(Number) : [];
+    document.querySelectorAll('.av-day').forEach(c => { c.checked = d.indexOf(+c.value) !== -1; });
+    pmAvailToggle();
+}
 function resetFormToInsertState() {
     document.getElementById('formDynamicTitleZone').innerHTML = `<span><i class="bi bi-plus-circle-fill"></i> إضافة منتج جديد للفروع</span>`;
     document.getElementById('mainProductFormElement').reset();
@@ -1278,6 +1312,7 @@ function resetFormToInsertState() {
     document.getElementById('form_reward_points_earned').value = "0";
     document.getElementById('form_prep_station').value = "kitchen"; // 🎯 تصفير التوجيه
     document.getElementById('form_addons_total_max').value = '';
+    pmAvailFill(null);
     document.getElementById('vesselsDynamicRowsPoolContainer').innerHTML = '';
     document.getElementById('addonsDynamicPoolContainer').innerHTML = '';
     document.getElementById('variantsDynamicPoolContainer').innerHTML = '';

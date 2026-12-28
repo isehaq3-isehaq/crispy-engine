@@ -559,6 +559,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $dbProd = $productsMapByName[$pName];
                     }
 
+                    // 🕒 منتج خارج وقت توفره (الطلبات المعلّقة وطلبات الطاولة المستدعاة طُلبت في وقتها فلا تُمنع)
+                    if ($dbProd && $recall_id <= 0 && $online_order_id <= 0 && !empty($dbProd['avail_json'])) {
+                        require_once __DIR__ . '/avail_lib.php';
+                        if (!av_is_open($dbProd['avail_json'])) throw new Exception('🕒 «' . $dbProd['name_ar'] . '» غير متوفر الآن (' . av_label($dbProd['avail_json']) . '). احذفه من السلة.');
+                    }
                     if ($dbProd) {
                         $unitPrice = floatval($dbProd['sale_price'] ?? $dbProd['base_price'] ?? 0);
                         $vId = intval($ci['vessel_inventory_id'] ?? 0);
@@ -811,7 +816,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             } catch (\Exception $e) {
                 if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
-                echo json_encode(['status' => 'error', 'message' => 'خطأ مالي أثناء معالجة السداد: ' . $e->getMessage()]);
+                echo json_encode(['status' => 'error', 'message' => (mb_strpos($e->getMessage(), '🕒') === 0 ? '' : 'خطأ مالي أثناء معالجة السداد: ') . $e->getMessage()]);
                 exit;
             }
         } else {
@@ -833,6 +838,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cart_json = $_POST['cart_data'] ?? '[]';
         $recall_id = intval($_POST['recalled_reservation_id'] ?? 0);
         $recalled_online_id = intval($_POST['recalled_online_order_id'] ?? 0);
+        // 🕒 تعليق طلب جديد فيه منتج خارج وقت توفره ممنوع
+        if ($recall_id <= 0 && $recalled_online_id <= 0 && isset($pdo)) {
+            try {
+                require_once __DIR__ . '/avail_lib.php'; av_ensure($pdo);
+                $avNames = array_values(array_unique(array_filter(array_map(fn($x) => is_array($x) ? trim((string)($x['product_name'] ?? '')) : '', (array)json_decode($cart_json, true)))));
+                $avSt = $pdo->prepare("SELECT name_ar, avail_json FROM system_products WHERE (branch_id = ? OR branch_id = 0) AND avail_json IS NOT NULL AND avail_json <> ''");
+                $avSt->execute([$branch_id]);
+                foreach ($avSt->fetchAll(PDO::FETCH_ASSOC) as $avP) {
+                    if (av_is_open($avP['avail_json'])) continue;
+                    foreach ($avNames as $avN) if ($avN === $avP['name_ar'] || mb_strpos($avN, $avP['name_ar'] . ' — ') === 0) { echo json_encode(['status' => 'error', 'message' => '🕒 «' . $avP['name_ar'] . '» غير متوفر الآن (' . av_label($avP['avail_json']) . '). احذفه من السلة.'], JSON_UNESCAPED_UNICODE); exit; }
+                }
+            } catch (\Throwable $e) { error_log('POS hold avail: ' . $e->getMessage()); }
+        }
         
         $order_type  = trim($_POST['order_type'] ?? 'table');
         $table_num   = trim($_POST['table_number'] ?? '');
@@ -1443,6 +1461,7 @@ if (isset($pdo)) {
         $prep_station_map = [];
         $prep_station_names = [];
         try { foreach ($pdo->query("SELECT id, name_ar, prep_station FROM system_products") as $pr) { $stv = ($pr['prep_station'] === 'waiter' ? 'waiter' : 'kitchen'); $prep_station_map[(int)$pr['id']] = $stv; $prep_station_names[trim((string)$pr['name_ar'])] = $stv; } } catch (\Exception $e) { error_log('prep map: ' . $e->getMessage()); }
+        require_once __DIR__ . '/avail_lib.php'; av_ensure($pdo); // 🕒 وقت توفر المنتج
         $stmtProd = $pdo->prepare("SELECT * FROM system_products WHERE (branch_id = ? OR branch_id = 0) AND show_cashier = 1 ORDER BY name_ar ASC");
         $stmtProd->execute([$branch_id]);
         $products_list = $stmtProd->fetchAll(PDO::FETCH_ASSOC);
@@ -3824,6 +3843,7 @@ function handleProductClickSelectionFromAttr(btnEl) {
     try {
         const rawJson = btnEl.getAttribute('data-prod');
         const prodObj = JSON.parse(rawJson);
+        if (window.sayyarAvBlocked && sayyarAvBlocked(prodObj)) return; // 🕒 خارج وقت التوفر
 
         uniActiveProduct = prodObj; uniSelectedAddonsWithQty = {}; uniCurrentQty = 1;
         document.getElementById('uniModalQtyValue').innerText = uniCurrentQty;
@@ -4500,5 +4520,6 @@ function posPayCheck(id, btn) {
     }).catch(() => { if (btn) { btn.disabled = false; btn.textContent = '⏳ تحقق من الدفع'; } });
 }
 </script>
+<?php if (function_exists('av_js')) echo av_js(); ?>
 </body>
 </html>
