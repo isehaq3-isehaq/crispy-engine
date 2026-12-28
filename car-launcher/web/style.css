@@ -613,3 +613,14 @@ body:not(.super) .car-wrap.rear .dir-tag{top:auto;bottom:-4px;right:-44px}
 .glow3{mix-blend-mode:normal;background:radial-gradient(ellipse at center,rgba(255,60,40,.9),rgba(255,0,0,.45) 40%,transparent 70%);filter:blur(1px)}
 .glow3.gl{left:8%;top:30%;width:30%;height:30%}.glow3.gr{left:62%;top:30%;width:30%;height:30%}
 .door3{width:9%}.door3.dl{left:-2%}.door3.dr{right:-2%}
+
+/* نافذة أزرار الاستغفار */
+.swc-wait{color:var(--ac);font-weight:700;animation:pulse 1.2s infinite}
+.swc-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto}
+.swc-row{display:flex;gap:6px;align-items:center}
+.swc-row input{flex:1;min-width:0}
+.swc-row .swc-n{font-size:12px;color:var(--tx2);min-width:60px}
+.swc-row .btn{padding:6px 10px}
+.swc-add{display:flex;gap:8px;flex-wrap:wrap}
+.swc-tap{display:flex;gap:8px;align-items:center;font-size:14px}
+.swc-row .btn{flex:none;width:44px;padding:6px 0}

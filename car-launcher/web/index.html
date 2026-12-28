@@ -379,6 +379,26 @@
   </form>
 </dialog>
 
+<!-- تعيين أزرار المقود للاستغفار -->
+<dialog id="swcDlg">
+  <form method="dialog" class="sheet small">
+    <h2>أزرار عدّاد الاستغفار</h2>
+    <p class="hint">اختر بنفسك أي زر في المقود يزيد العدّاد، وأي زر يصفّره. اضغط «إضافة» ثم اضغط الزر في المقود.</p>
+    <p id="swcWait" class="swc-wait" hidden></p>
+    <div id="swcList" class="swc-list"></div>
+    <div class="swc-add">
+      <button type="button" class="btn" id="swcAddCount">➕ زر يزيد العدّاد</button>
+      <button type="button" class="btn ghost" id="swcAddReset">➕ زر للتصفير</button>
+    </div>
+    <label class="swc-tap"><input type="checkbox" id="swcTap"> لمس المربع على الشاشة يزيد العدّاد أيضاً</label>
+    <div class="sheet-foot">
+      <button type="button" class="btn ghost" id="swcZero">تصفير العدّاد</button>
+      <button type="button" class="btn ghost" id="swcClear">مسح كل الأزرار</button>
+      <button class="btn ghost" value="cancel">إغلاق</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- نافذة الواي فاي -->
 <dialog id="wifiDlg">
   <form method="dialog" class="sheet small wifi-sheet">

@@ -394,12 +394,8 @@
   let P = load('presses', { n: 0, by: {} });
   const savePresses = () => localStorage.setItem('presses', JSON.stringify(P));
   S.swc = S.swc || { count: [], reset: [] };
-  const SWC_STEPS = [
-    { k: 'count', t: 'اضغط زر الأوامر الصوتية 🎙 في المقود' },
-    { k: 'count', t: 'اضغط زر ◀ (اليسار) في المقود' },
-    { k: 'reset', t: 'اضغط زر إنهاء المكالمة ☎ (للتصفير)' },
-  ];
-  let swcLearn = -1, swcSeq = 0;
+  S.swcNames = S.swcNames || {};
+  let swcWait = null, swcSeq = 0;   // swcWait: 'count' | 'reset' أثناء انتظار ضغطة زر
   function addPressBox() {
     if ($('pressBox')) $('pressBox').remove();
     const b = document.createElement('button');
@@ -407,7 +403,7 @@
     b.innerHTML = '<span class="pb-lbl">الاستغفار</span><b id="pbNum">0</b><small id="pbSub"></small>';
     let t = null;
     b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = null; startSwcLearn(); }, 700); });
-    b.addEventListener('pointerup', () => { if (t) { clearTimeout(t); t = null; } });
+    b.addEventListener('pointerup', () => { if (t) { clearTimeout(t); t = null; if (S.pbTap) countUp('tap'); } });
     b.addEventListener('pointerleave', () => { if (t) { clearTimeout(t); t = null; } });
     b.addEventListener('contextmenu', e => e.preventDefault());
     $('appsBottom').appendChild(b);
@@ -416,28 +412,53 @@
   function renderPresses() {
     if (!$('pbNum')) return;
     $('pbNum').textContent = P.n;
-    $('pbSub').textContent = swcLearn >= 0 ? SWC_STEPS[swcLearn].t
-      : !S.swc.count.length ? 'اضغط مطولاً لتعيين الأزرار' : '';
-    $('pressBox').classList.toggle('learn', swcLearn >= 0);
+    $('pbSub').textContent = swcWait ? 'اضغط الزر في المقود…'
+      : !S.swc.count.length && !S.pbTap ? 'اضغط مطولاً لتعيين الأزرار' : '';
+    $('pressBox').classList.toggle('learn', !!swcWait);
   }
-  function startSwcLearn() {
-    if (!NATIVE || !Android.keyEvents) { alert('متاح على شاشة السيارة فقط'); return; }
-    S.swc = { count: [], reset: [] }; swcLearn = 0; renderPresses();
-    $('pbSub').textContent = SWC_STEPS[0].t;
+  function countUp(id) {
+    P.n++; P.by[id] = (P.by[id] || 0) + 1; savePresses(); renderPresses();
+    const el = $('pbNum'); if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
   }
+  const swcLabel = id => S.swcNames[id] || ('زر ' + (id.startsWith('can:') ? 'المقود ' : '') + id.split(':')[1]);
+  function renderSwcDlg() {
+    const rows = [...S.swc.count.map(id => [id, 'count']), ...S.swc.reset.map(id => [id, 'reset'])];
+    $('swcList').innerHTML = rows.length ? '' : '<p class="hint">لا توجد أزرار معيّنة.</p>';
+    rows.forEach(([id, k]) => {
+      const r = document.createElement('div'); r.className = 'swc-row';
+      r.innerHTML = `<input type="text" maxlength="20"><select><option value="count">يزيد العدّاد</option><option value="reset">يصفّر العدّاد</option></select><span class="swc-n"></span><button type="button" class="btn ghost" title="حذف">✕</button>`;
+      const [inp, sel, n, del] = r.children;
+      inp.value = swcLabel(id); inp.onchange = () => { S.swcNames[id] = inp.value.trim(); save(); };
+      sel.value = k; sel.onchange = () => { S.swc[k] = S.swc[k].filter(x => x !== id); S.swc[sel.value].push(id); save(); renderSwcDlg(); };
+      n.textContent = k === 'count' ? (P.by[id] || 0) + ' ضغطة' : '';
+      del.onclick = () => { S.swc[k] = S.swc[k].filter(x => x !== id); delete S.swcNames[id]; save(); renderSwcDlg(); renderPresses(); };
+      $('swcList').appendChild(r);
+    });
+    $('swcWait').hidden = !swcWait;
+    $('swcWait').textContent = swcWait === 'reset' ? '⏳ اضغط الآن الزر اللي تبغاه للتصفير في المقود…' : '⏳ اضغط الآن الزر اللي تبغاه يزيد العدّاد في المقود…';
+    $('swcTap').checked = !!S.pbTap;
+  }
+  function startSwcLearn() { swcWait = null; renderSwcDlg(); $('swcDlg').showModal(); }
+  function swcAdd(k) {
+    if (!NATIVE || !Android.keyEvents) { toast('متاح على شاشة السيارة فقط'); return; }
+    swcWait = swcWait === k ? null : k; renderSwcDlg(); renderPresses();
+  }
+  $('swcAddCount').onclick = () => swcAdd('count');
+  $('swcAddReset').onclick = () => swcAdd('reset');
+  $('swcTap').onchange = () => { S.pbTap = $('swcTap').checked; save(); renderPresses(); };
+  $('swcZero').onclick = () => { P = { n: 0, by: {} }; savePresses(); renderPresses(); renderSwcDlg(); };
+  $('swcClear').onclick = () => { if (!confirm('مسح كل الأزرار المعيّنة؟')) return; S.swc = { count: [], reset: [] }; S.swcNames = {}; save(); renderSwcDlg(); renderPresses(); };
+  $('swcDlg').addEventListener('close', () => { swcWait = null; renderPresses(); });
   function onSwc(id) {
-    if (swcLearn >= 0) {
-      const st = SWC_STEPS[swcLearn];
-      if (S.swc.count.includes(id) || S.swc.reset.includes(id)) return;   // نفس الزر مرتين
-      S.swc[st.k].push(id); swcLearn++;
-      if (swcLearn >= SWC_STEPS.length) { swcLearn = -1; save(); if (S.voice) say('تم تعيين الأزرار'); }
-      renderPresses(); return;
+    if (swcWait) {
+      if (S.swc.count.includes(id) || S.swc.reset.includes(id)) { toast('هذا الزر معيّن من قبل: ' + swcLabel(id)); return; }
+      S.swc[swcWait].push(id); swcWait = null; save();
+      if (S.voice) say('تم تعيين الزر');
+      renderSwcDlg(); renderPresses(); return;
     }
+    if ($('swcDlg').open) return;
     if (S.swc.reset.includes(id)) { P = { n: 0, by: {} }; savePresses(); renderPresses(); return; }
-    if (S.swc.count.includes(id)) {
-      P.n++; P.by[id] = (P.by[id] || 0) + 1; savePresses(); renderPresses();
-      const el = $('pbNum'); if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
-    }
+    if (S.swc.count.includes(id)) countUp(id);
   }
   if (NATIVE && window.Android && Android.keyEvents) {
     try { swcSeq = Android.keySeq(); } catch {}
