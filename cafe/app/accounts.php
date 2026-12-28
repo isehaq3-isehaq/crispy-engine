@@ -269,7 +269,8 @@ if (!function_exists('calculate_expected_system_cash')) {
         $stmtLastClose->execute([$branch_id]);
         $last_close_timestamp = $stmtLastClose->fetchColumn() ?: '2000-01-01 00:00:00';
 
-        $stmtIncActive = $pdo->prepare("SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND payment_method = 'cash' AND created_at > ?");
+        require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo);
+        $stmtIncActive = $pdo->prepare("SELECT SUM(" . ps_cash_sql() . ") FROM orders_payments WHERE branch_id = ? AND created_at > ?");
         $stmtIncActive->execute([$branch_id, $last_close_timestamp]);
         $inc_active = floatval($stmtIncActive->fetchColumn() ?? 0.000);
 
@@ -337,7 +338,8 @@ if (!function_exists('calculate_bank_system_balance')) {
         // 🎯 الحساب الافتراضي فقط: يستقبل تلقائياً مبيعات الشبكة/الفيزا من الكاشير، ويُخصم منه شراء المشتريات المدفوعة بنكياً
         // (لأن نقاط البيع والمشتريات الحالية لا تُحدد حساباً بنكياً بعينه، فنفترض أنها تذهب للحساب الافتراضي المُعلَّم)
         if ($is_default_account) {
-            $stmtPosCard = $pdo->prepare("SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND payment_method != 'cash' AND created_at > ?");
+            require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo);
+            $stmtPosCard = $pdo->prepare("SELECT SUM(" . ps_noncash_sql() . ") FROM orders_payments WHERE branch_id = ? AND created_at > ?");
             $stmtPosCard->execute([$branch_id, $last_recon_timestamp]);
             $balance += floatval($stmtPosCard->fetchColumn() ?? 0.000);
 
@@ -700,19 +702,24 @@ if (isset($pdo)) {
         $stmtPosAll = $pdo->prepare("SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND DATE(created_at) BETWEEN ? AND ?");
         $stmtPosAll->execute([$branch_id, $start_date, $end_date]); $total_pos_income = floatval($stmtPosAll->fetchColumn() ?? 0.000);
 
-        $stmtPosCash = $pdo->prepare("SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND payment_method = 'cash' AND DATE(created_at) BETWEEN ? AND ?");
+        require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo);
+        $stmtPosCash = $pdo->prepare("SELECT SUM(" . ps_cash_sql() . ") FROM orders_payments WHERE branch_id = ? AND DATE(created_at) BETWEEN ? AND ?");
         $stmtPosCash->execute([$branch_id, $start_date, $end_date]); $pos_cash_income = floatval($stmtPosCash->fetchColumn() ?? 0.000);
 
         // حساب المصاريف النقدية المخصومة من صندوق الكاشير للفرع
         $stmtCashExp = $pdo->prepare("SELECT SUM(amount) FROM branch_expenses WHERE branch_id = ? AND payment_source = 'cash_drawer' AND expense_date BETWEEN ? AND ?");
         $stmtCashExp->execute([$branch_id, $start_date, $end_date]); $cash_expenses = floatval($stmtCashExp->fetchColumn() ?? 0.000);
 
-        $stmtSalesPool = $pdo->prepare("SELECT id, customer_name, total_amount, payment_method, created_at FROM orders_payments WHERE branch_id = ? AND DATE(created_at) BETWEEN ? AND ? ORDER BY id ASC");
+        $stmtSalesPool = $pdo->prepare("SELECT id, customer_name, total_amount, payment_method, pay_cash, pay_visa, pay_bank, created_at FROM orders_payments WHERE branch_id = ? AND DATE(created_at) BETWEEN ? AND ? ORDER BY id ASC");
         $stmtSalesPool->execute([$branch_id, $start_date, $end_date]);
         foreach ($stmtSalesPool->fetchAll(PDO::FETCH_ASSOC) as $sale) {
             $row = [ 'id' => 'POS-' . $sale['id'], 'detail' => 'إيراد مبيعات الكاشير: ' . $sale['customer_name'], 'date' => date('Y-m-d', strtotime($sale['created_at'])), 'amount' => floatval($sale['total_amount']), 'type' => 'deposit' ];
             $purchases_ledger_pool[] = $row;
-            if ($sale['payment_method'] === 'cash') { $cash_ledger_pool[] = $row; } else { $bank_ledger_pool[] = $row; }
+            if ($sale['payment_method'] === 'split') { // 🔀 الجزء النقدي للصندوق والباقي للبنك
+                $sp = ps_parts($sale); $nc = round($sp['visa'] + $sp['bank'], 3);
+                if (abs($sp['cash']) > 0.0005) $cash_ledger_pool[] = ['amount' => $sp['cash'], 'detail' => $row['detail'] . ' (جزء نقدي)'] + $row;
+                if (abs($nc) > 0.0005) $bank_ledger_pool[] = ['amount' => $nc, 'detail' => $row['detail'] . ' (جزء فيزا/تحويل)'] + $row;
+            } elseif ($sale['payment_method'] === 'cash') { $cash_ledger_pool[] = $row; } else { $bank_ledger_pool[] = $row; }
         }
 
         $stmtPurPool = $pdo->prepare("SELECT id, supplier_name, total_amount, payment_method, invoice_date FROM purchases WHERE invoice_date BETWEEN ? AND ? ORDER BY id ASC");

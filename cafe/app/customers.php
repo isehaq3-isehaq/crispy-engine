@@ -674,7 +674,7 @@ if (isset($pdo)) {
             }
             tbody.innerHTML = '';
             data.forEach(inv => {
-                let methodLabel = inv.payment_method === 'cash' ? '💵 نقدي' : (inv.payment_method === 'visa' ? '💳 فيزا' : '🏦 تحويل');
+                let methodLabel = inv.payment_method === 'cash' ? '💵 نقدي' : (inv.payment_method === 'visa' ? '💳 فيزا' : (inv.payment_method === 'split' ? '🔀 مقسّم' : '🏦 تحويل'));
                 let rawDetails = inv.order_details || '[]';
                 let walletDeduction = parseFloat(inv.wallet_deduction || 0);
                 let finalPaidAmount = parseFloat(inv.total_amount);

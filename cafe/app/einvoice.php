@@ -191,7 +191,7 @@ lp_head_end('<a class="btn ghost" href="invoices.php"><i class="bi bi-receipt"><
           <tr<?= $void ? ' style="opacity:.55;text-decoration:line-through"' : '' ?>>
             <td><b><?= $h($r['einv_number']) ?></b><div class="muted" style="font-size:11px">طلب #<?= (int)$r['id'] ?><?= $void ? ' · ملغاة' : '' ?></div></td>
             <td class="mono"><?= $h(substr($r['einv_issued_at'], 0, 16)) ?></td>
-            <td><?= $h($pm[$r['payment_method']] ?? $r['payment_method']) ?></td>
+            <td><?php if ((string)$r['payment_method'] === 'split') { require_once __DIR__ . '/pay_split_lib.php'; echo $h(ps_label($r)); } else echo $h($pm[$r['payment_method']] ?? $r['payment_method']); ?></td>
             <td><?= number_format((float)$r['einv_total'] - (float)$r['einv_vat'], 3) ?></td>
             <td><?= number_format((float)$r['einv_vat'], 3) ?></td>
             <td><b><?= number_format((float)$r['einv_total'], 3) ?></b></td>

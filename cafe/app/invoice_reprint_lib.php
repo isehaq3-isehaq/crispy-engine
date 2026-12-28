@@ -29,7 +29,7 @@ function invr_payload(PDO $pdo, array $o, string $byName): array
         'wallet' => number_format((float)$o['wallet_deduction'], 3, '.', ''),
         'gift' => number_format((float)($o['gift_deduction'] ?? 0), 3, '.', ''),
         'net' => number_format((float)$o['total_amount'], 3, '.', ''),
-        'pay' => (string)$o['payment_method'], 'einv' => $einv, 'inv_url' => $invUrl,
+        'pay' => (function_exists('ps_pay_token') || (require_once __DIR__ . '/pay_split_lib.php')) ? ps_pay_token($o) : (string)$o['payment_method'], 'einv' => $einv, 'inv_url' => $invUrl,
         'sdisc' => $sd > 0 ? ['amt' => $sd, 'pct' => (float)($o['staff_disc_pct'] ?? 0)] : null,
         'staff' => (string)($o['cashier_name'] ?? ''),
         'date' => date('Y-m-d H:i', strtotime((string)$o['created_at'])),

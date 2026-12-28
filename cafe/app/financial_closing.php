@@ -56,7 +56,8 @@ $isToday = ($day === $dbToday);
 // النقد المتوقع في الصندوق لليوم = مبيعات النقد (بعد الإلغاءات) − المصروفات المدفوعة من درج الكاشير
 $dayCash = function (string $d, ?int $branch) use ($pdo, $hasTable): array {
     $w = $branch !== null ? " AND branch_id = " . (int)$branch : "";
-    $st = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN total_amount ELSE 0 END),0) AS cash, COALESCE(SUM(CASE WHEN payment_method <> 'cash' THEN total_amount ELSE 0 END),0) AS card, COALESCE(SUM(total_amount),0) AS net FROM orders_payments WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY) $w");
+    require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo);
+    $st = $pdo->prepare("SELECT COALESCE(SUM(" . ps_cash_sql() . "),0) AS cash, COALESCE(SUM(" . ps_noncash_sql() . "),0) AS card, COALESCE(SUM(total_amount),0) AS net FROM orders_payments WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY) $w");
     $st->execute([$d, $d]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     $exp = 0.0;
@@ -140,7 +141,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
 // ===================== جمع بيانات اليوم =====================
 $sel = "id, branch_id, total_amount, payment_method, COALESCE(wallet_deduction,0) AS wallet_deduction, order_details, created_at, HOUR(created_at) AS hh";
-foreach (['gift_deduction', 'staff_disc_amount', 'staff_disc_name', 'void_status', 'void_reason', 'void_by', 'cashier_name', 'order_staff', 'order_started_at', 'order_source', 'customer_name'] as $c) {
+require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo);
+foreach (['pay_cash', 'pay_visa', 'pay_bank', 'gift_deduction', 'staff_disc_amount', 'staff_disc_name', 'void_status', 'void_reason', 'void_by', 'cashier_name', 'order_staff', 'order_started_at', 'order_source', 'customer_name'] as $c) {
     $sel .= $hasCol('orders_payments', $c) ? ", $c" : ", NULL AS $c";
 }
 $st = $pdo->prepare("SELECT $sel FROM orders_payments WHERE created_at >= ? AND created_at < DATE_ADD(?, INTERVAL 1 DAY) $bw ORDER BY id ASC");
@@ -155,7 +157,9 @@ foreach ($rows as $r) {
     $amt = (float)$r['total_amount'];
     $net += $amt;
     $m = (string)$r['payment_method'];
-    $byMethod[$m] = ($byMethod[$m] ?? 0) + $amt;
+    $pp = ps_parts($r); // 🔀 الدفع المقسّم يتوزع على طرقه
+    if ($m === 'split') { foreach (['cash', 'visa', 'bank'] as $pk) if (abs($pp[$pk]) > 0.0005) $byMethod[$pk] = ($byMethod[$pk] ?? 0) + $pp[$pk]; }
+    else $byMethod[$m] = ($byMethod[$m] ?? 0) + $amt;
     $vs = (string)($r['void_status'] ?? '');
     if ($vs === 'voided') { $voided[] = $r; }
     if ($vs === 'voided' || $vs === 'reversal') continue;
@@ -167,7 +171,7 @@ foreach ($rows as $r) {
     $cn = trim((string)($r['cashier_name'] ?? '')) ?: 'غير محدد';
     $byCashier[$cn]['cnt'] = ($byCashier[$cn]['cnt'] ?? 0) + 1;
     $byCashier[$cn]['amt'] = ($byCashier[$cn]['amt'] ?? 0) + $amt;
-    $byCashier[$cn]['cash'] = ($byCashier[$cn]['cash'] ?? 0) + ($m === 'cash' ? $amt : 0);
+    $byCashier[$cn]['cash'] = ($byCashier[$cn]['cash'] ?? 0) + $pp['cash'];
     foreach ((array)json_decode((string)$r['order_details'], true) as $it) {
         if (!is_array($it)) continue;
         $q = max(1, (int)($it['quantity'] ?? $it['qty'] ?? 1)); $line = (float)($it['price'] ?? 0) * $q;

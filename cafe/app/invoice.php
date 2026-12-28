@@ -54,7 +54,7 @@ small{color:#777}.err{text-align:center;color:#9b1c1c;font-weight:700;padding:30
   <?php endif; ?>
   <div class="kv"><span>التاريخ</span><span dir="ltr"><?= $h(date('Y-m-d H:i', strtotime((string)$inv['created_at']))) ?></span></div>
   <?php if (trim((string)$inv['customer_name']) !== ''): ?><div class="kv"><span>الزبون</span><span><?= $h($inv['customer_name']) ?></span></div><?php endif; ?>
-  <div class="kv"><span>طريقة الدفع</span><span><?= $h($pm[$inv['payment_method']] ?? $inv['payment_method']) ?></span></div>
+  <div class="kv"><span>طريقة الدفع</span><span><?php if ((string)$inv['payment_method'] === 'split') { require_once __DIR__ . '/pay_split_lib.php'; echo $h(ps_label($inv)); } else echo $h($pm[$inv['payment_method']] ?? $inv['payment_method']); ?></span></div>
   <table>
   <?php foreach ($items as $it): $q = (int)($it['quantity'] ?? 1); $p = (float)($it['price'] ?? 0); $v = (string)($it['vessel_name'] ?? ''); ?>
     <tr><td><?= $h($it['product_name'] ?? '') ?><?= ($v !== '' && $v !== 'بدون وعاء') ? ' <small>[' . $h($v) . ']</small>' : '' ?>

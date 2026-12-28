@@ -139,14 +139,18 @@ function gl_journal(PDO $pdo, string $to, array &$A, array $defBank, array $bran
             $isGift = 'gc.id IS NOT NULL';
             if (gl_col($pdo, 'orders_payments', 'void_of')) { $join .= ' LEFT JOIN gift_cards gv ON gv.order_id = op.void_of AND op.void_of IS NOT NULL'; $isGift = '(gc.id IS NOT NULL OR gv.id IS NOT NULL)'; }
         }
-        $st = $pdo->prepare("SELECT op.branch_id b, DATE(op.created_at) d, op.payment_method pm, $isGift isg, SUM(op.total_amount) t, SUM(COALESCE($g, 0)) gd, COUNT(*) n
+        require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo); // 🔀 الدفع المقسّم: جزء النقد للخزينة والباقي للبنك
+        $st = $pdo->prepare("SELECT op.branch_id b, DATE(op.created_at) d, op.payment_method pm, $isGift isg, SUM(op.total_amount) t, SUM(COALESCE($g, 0)) gd, COUNT(*) n, SUM(COALESCE(op.pay_cash, 0)) sc
                              FROM orders_payments op $join WHERE op.created_at <= ? GROUP BY 1, 2, 3, 4 ORDER BY 2");
         $st->execute([$end]);
         foreach ($st as $r) {
-            $b = (int)$r['b']; $pm = (string)$r['pm']; $pl = GL_PAY_LABELS[$pm] ?? $pm;
-            $dr = $pm === 'cash' ? $cash($b) : $bank($b);
-            if ((int)$r['isg']) $add($r['d'] . ' 00:00:01', $b, 'مبيعات ' . $r['d'], 'sales', 'بيع بطاقات هدايا (' . $pl . ')', $dr, 'gift', (float)$r['t']);
-            else $add($r['d'] . ' 00:00:01', $b, 'مبيعات ' . $r['d'], 'sales', 'مبيعات ' . $pl . ' — ' . (int)$r['n'] . ' فاتورة', $dr, 'sales', (float)$r['t']);
+            $b = (int)$r['b']; $pm = (string)$r['pm']; $pl = $pm === 'split' ? 'مقسّمة' : (GL_PAY_LABELS[$pm] ?? $pm);
+            $parts = $pm === 'split' ? [[$cash($b), (float)$r['sc'], ' (جزء نقدي)'], [$bank($b), (float)$r['t'] - (float)$r['sc'], ' (جزء فيزا/تحويل)']] : [[$pm === 'cash' ? $cash($b) : $bank($b), (float)$r['t'], '']];
+            foreach ($parts as [$dr, $amt, $sfx]) {
+                if ($pm === 'split' && abs($amt) < 0.0005) continue;
+                if ((int)$r['isg']) $add($r['d'] . ' 00:00:01', $b, 'مبيعات ' . $r['d'], 'sales', 'بيع بطاقات هدايا (' . $pl . ')' . $sfx, $dr, 'gift', $amt);
+                else $add($r['d'] . ' 00:00:01', $b, 'مبيعات ' . $r['d'], 'sales', 'مبيعات ' . $pl . ' — ' . (int)$r['n'] . ' فاتورة' . $sfx, $dr, 'sales', $amt);
+            }
             $add($r['d'] . ' 00:00:02', $b, 'مبيعات ' . $r['d'], 'sales', 'استخدام بطاقات هدايا في المبيعات', 'gift', 'sales', (float)$r['gd']);
         }
     }

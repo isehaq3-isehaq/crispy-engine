@@ -462,7 +462,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $c_name           = trim($_POST['customer_name'] ?? 'زائر شاي سيّار');
         $c_phone          = trim($_POST['customer_phone'] ?? '');
         $pay_method       = trim($_POST['payment_method'] ?? 'cash');
-        if (!in_array($pay_method, ['cash', 'visa', 'bank'], true)) { $pay_method = 'cash'; }
+        if (!in_array($pay_method, ['cash', 'visa', 'bank', 'split'], true)) { $pay_method = 'cash'; }
+        // 🔀 دفع مقسّم: الكاشير يُدخل جزء الفيزا والتحويل، والباقي من الصافي (يحسبه الخادم) نقداً
+        $split_visa_in = round(max(0, floatval($_POST['split_visa'] ?? 0)), 3);
+        $split_bank_in = round(max(0, floatval($_POST['split_bank'] ?? 0)), 3);
+        $split_parts = null;
         $client_wallet_req= floatval($_POST['wallet_deduction_amount'] ?? 0.000); 
         $cart_details_raw = trim($_POST['cart_details'] ?? '[]');
         $raw_cart_items   = json_decode($cart_details_raw, true) ?? [];
@@ -706,10 +710,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmtUpgrade->execute([$c_id]);
                 }
 
+                if ($pay_method === 'split') {
+                    $split_cash = round($final_net_amount - $split_visa_in - $split_bank_in, 3);
+                    if ($split_cash < -0.0005) throw new Exception('مجموع الفيزا والتحويل (' . number_format($split_visa_in + $split_bank_in, 3) . ') أكبر من صافي الفاتورة (' . number_format($final_net_amount, 3) . '). عدّل المبالغ.');
+                    $split_parts = ['cash' => max(0, $split_cash), 'visa' => $split_visa_in, 'bank' => $split_bank_in];
+                    $nz = array_keys(array_filter($split_parts, fn($v) => $v > 0.0005));
+                    if (count($nz) <= 1) { $pay_method = $nz[0] ?? 'cash'; $split_parts = null; } // جزء واحد فقط ← طريقة عادية
+                    else { require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo); }
+                }
                 $stmtPay = $pdo->prepare("INSERT INTO orders_payments (branch_id, customer_id, customer_name, customer_phone, total_amount, payment_method, earned_points_total, wallet_deduction, order_details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $stmtPay->execute([$branch_id, ($c_id > 0 ? $c_id : null), $c_name, $c_phone, $final_net_amount, $pay_method, ($c_id > 0 ? $server_calculated_points : 0), $final_wallet_deduction, $verified_cart_json_payload]);
 
                 $last_id = $pdo->lastInsertId();
+                if ($split_parts) $pdo->prepare("UPDATE orders_payments SET pay_cash = ?, pay_visa = ?, pay_bank = ? WHERE id = ?")->execute([$split_parts['cash'], $split_parts['visa'], $split_parts['bank'], $last_id]);
                 // 👤 توثيق الموظفين على الفاتورة (لا يوقف البيع إن تعذّر)
                 $order_staff_names = implode('، ', array_slice(array_values(array_unique(array_filter(array_map(fn($vi) => (string)($vi['by'] ?? ''), $verified_cart_items)))), 0, 6));
                 try {
@@ -784,7 +797,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'inserted_id' => $last_id, 
                     'invoice_url' => invoice_rel_url((int)$last_id), 
                     'einv' => $einv,
-                    'open_drawer' => ($pay_method === 'cash' && $final_net_amount > 0.0005),
+                    'open_drawer' => ($split_parts ? $split_parts['cash'] > 0.0005 : ($pay_method === 'cash' && $final_net_amount > 0.0005)),
+                    'pay_token' => $split_parts ? ('split|' . number_format($split_parts['cash'], 3, '.', '') . '|' . number_format($split_parts['visa'], 3, '.', '') . '|' . number_format($split_parts['bank'], 3, '.', '')) : $pay_method,
                     'message' => 'تم تحصيل الفاتورة وتصفير الشاشة بنجاح!' . ($final_gift_deduction > 0 ? ' 🎁 خُصم من بطاقة الهدية: ' . number_format($final_gift_deduction, 3) : '') . ($loyalty_msg ? ' ☕ بطاقة الولاء: ' . $loyalty_msg : ''),
                     'loyalty' => $loyalty_msg,
                     'gift_deduction' => round($final_gift_deduction, 3),
@@ -1972,6 +1986,15 @@ if (isset($pdo)) {
                         <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="cash" autocomplete="off"> 💵 نقدي</label>
                         <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="visa" autocomplete="off"> 💳 فيزا</label>
                         <label class="toggle-btn-label pay-type"><input type="radio" name="payment_method_pos" value="bank" autocomplete="off"> 🏦 تحويل</label>
+                        <label class="toggle-btn-label pay-type" title="جزء نقدي وجزء فيزا أو تحويل"><input type="radio" name="payment_method_pos" value="split" autocomplete="off"> 🔀 مقسّم</label>
+                    </div>
+                    <div id="posSplitBox" style="display:none; margin:-4px 0 10px; background:#F0FDF4; border:1px dashed var(--pos-green); border-radius:10px; padding:8px 10px; font-size:13px;">
+                        <div style="font-weight:bold; color:var(--pos-green); margin-bottom:6px;">🔀 دفع مقسّم: اكتب جزء الفيزا و/أو التحويل، والباقي نقداً</div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                            <label style="display:flex; align-items:center; gap:4px; margin:0;">💳 فيزا <input type="number" id="posSplitVisa" min="0" step="0.001" inputmode="decimal" placeholder="0.000" oninput="posSplitUpdate()" style="width:90px; padding:6px; border:1px solid #CBD5E1; border-radius:6px; font-family:inherit; font-weight:bold;"></label>
+                            <label style="display:flex; align-items:center; gap:4px; margin:0;">🏦 تحويل <input type="number" id="posSplitBank" min="0" step="0.001" inputmode="decimal" placeholder="0.000" oninput="posSplitUpdate()" style="width:90px; padding:6px; border:1px solid #CBD5E1; border-radius:6px; font-family:inherit; font-weight:bold;"></label>
+                        </div>
+                        <div style="margin-top:6px;">💵 نقدي (الباقي): <b id="posSplitCash" dir="ltr">0.000</b> <span id="posSplitHint" style="color:#B91C1C; font-size:12px;"></span></div>
                     </div>
                     <?php
                     // 🏷️ صلاحية خصم الموظف الحالي (يحددها المدير من صفحة الموظفين): يُدخل الموظف النسبة بجانب طريقة السداد حتى الحد الأقصى
@@ -2318,6 +2341,7 @@ function updateDisplayedGrandTotal() {
     
     const totalEl = document.getElementById('grandTotalNumber');
     if (totalEl) totalEl.innerText = netTotal.toFixed(3);
+    try { if (document.getElementById('posSplitBox').style.display === 'block') posSplitUpdate(); } catch (e) {}
 }
 
 // 🏷️ خصم الموظف: نسبة وعدد أشخاص يحددهما المدير؛ السيرفر يتحقق ويحسب المبلغ الفعلي
@@ -2442,6 +2466,7 @@ function resetPosInterfaceFields() {
     document.getElementById('recalledReservationHiddenID').value = '0';
     document.getElementById('recalledOnlineOrderHiddenID').value = '0'; 
     document.querySelectorAll('input[name="payment_method_pos"]').forEach(r => { r.checked = false; }); // لا توجد طريقة دفع افتراضية
+    try { document.getElementById('posSplitVisa').value = ''; document.getElementById('posSplitBank').value = ''; posSplitToggle(); } catch (e) {}
     document.getElementById('posTableNumber').value = '';
     document.getElementById('carPlateNumber').value = ''; 
     document.getElementById('carModelType').value = ''; 
@@ -2755,7 +2780,7 @@ function recallOnlineOrderToCashierCartFromAttr(btnEl) {
 
         if (orderObj.payment_status === 'paid') {
             // 💳 مدفوع إلكترونياً عبر بوابة الفرع: يُسجَّل كدفع بالبطاقة ولا يُحصَّل مرة ثانية
-            const vr = document.querySelector('input[name="payment_method_pos"][value="visa"]'); if (vr) vr.checked = true;
+            const vr = document.querySelector('input[name="payment_method_pos"][value="visa"]'); if (vr) vr.checked = true; try { posSplitToggle(); } catch (e) {}
             fireSayyarCustomAlert('💳 هذا الطلب مدفوع إلكترونياً (' + parseFloat(orderObj.pay_amount || 0).toFixed(3) + ') — لا تحصّل من الزبون، فقط أغلق الفاتورة.', 'success');
         }
         if (parseInt(orderObj.table_number) > 0) {
@@ -3015,7 +3040,7 @@ function loadReprintInvoices() {
         if (!d.rows.length) { zone.textContent = 'لا توجد فواتير مدفوعة مطابقة في هذا الفرع ضمن المسموح لك.'; return; }
         zone.innerHTML = d.rows.map(r => `<div style="display:flex; align-items:center; gap:8px; padding:8px; border:1px solid #E5E7EB; border-radius:8px; margin-bottom:6px;">
             <div style="flex:1; min-width:0;"><b>#${r.id}</b>${r.einv ? ' <small style="color:#666">(' + escapeHtml(r.einv) + ')</small>' : ''} · <span dir="ltr">${escapeHtml(r.time)}</span><br>
-            <small style="color:#555">${escapeHtml(r.cname || '')}${r.phone ? ' · <span dir="ltr">' + escapeHtml(r.phone) + '</span>' : ''} · ${escapeHtml((PAYMENT_METHOD_LABELS || {})[r.pay] || r.pay || '')}</small></div>
+            <small style="color:#555">${escapeHtml(r.cname || '')}${r.phone ? ' · <span dir="ltr">' + escapeHtml(r.phone) + '</span>' : ''} · ${escapeHtml(payMethodLabel(r.pay) || r.pay || '')}</small></div>
             <b style="white-space:nowrap">${escapeHtml(r.total)}</b>
             <button type="button" onclick="reprintPaidInvoice(${parseInt(r.id)}, this)" style="background:#334155; color:#FFF; border:none; border-radius:8px; padding:7px 10px; font-weight:700; cursor:pointer; white-space:nowrap;"><i class="bi bi-printer"></i> طباعة</button></div>`).join('');
     }).catch(() => { zone.textContent = 'تعذر الاتصال.'; });
@@ -3170,7 +3195,19 @@ function getLocalPrinterSettings() { return (window.SayyarPrint ? SayyarPrint.ge
 // رمز الريال العُماني الرسمي لإيصال المتصفح
 const RIAL_RECEIPT_HTML = '<img src="Ro/RO.svg" alt="" style="height:0.95em; width:auto; vertical-align:-0.12em; margin:0 3px;">';
 
-const PAYMENT_METHOD_LABELS = { cash: 'نقدي', visa: 'فيزا / بطاقة', bank: 'تحويل بنكي' };
+const PAYMENT_METHOD_LABELS = { cash: 'نقدي', visa: 'فيزا / بطاقة', bank: 'تحويل بنكي', split: 'مقسّم' };
+// 🔀 الدفع المقسّم يصل للطباعة بصيغة split|نقد|فيزا|تحويل
+function payMethodParts(pm) {
+    if (typeof pm !== 'string' || pm.indexOf('split|') !== 0) return null;
+    const a = pm.split('|'); return { cash: parseFloat(a[1]) || 0, visa: parseFloat(a[2]) || 0, bank: parseFloat(a[3]) || 0 };
+}
+function payMethodLabel(pm) {
+    const p = payMethodParts(pm);
+    if (!p) return PAYMENT_METHOD_LABELS[pm] || '';
+    const out = []; if (p.cash > 0.0005) out.push('نقدي ' + p.cash.toFixed(3)); if (p.visa > 0.0005) out.push('فيزا ' + p.visa.toFixed(3)); if (p.bank > 0.0005) out.push('تحويل ' + p.bank.toFixed(3));
+    return 'مقسّم: ' + out.join(' + ');
+}
+function payMethodHasCash(pm) { const p = payMethodParts(pm); return p ? p.cash > 0.0005 : pm === 'cash'; }
 function sayyarEinv(id) { return (window.SAYYAR_EINV || {})[String(id)] || null; }
 
 function sayyarItemAddonsList(item) {
@@ -3205,7 +3242,7 @@ function buildCashierReceiptBlocks(orderId, cName, cPhone, carInfo, cartItems, g
     if (cName) b.push({ t: 'kv', k: 'العميل', v: cName, size: 20 });
     if (cPhone) b.push({ t: 'kv', k: 'الهاتف', v: cPhone, size: 20 });
     if (carInfo && carInfo !== '---') b.push({ t: 'text', text: (/طاولة/.test(carInfo) ? '' : 'المركبة: ') + carInfo, size: 20 });
-    if (paymentMethod && PAYMENT_METHOD_LABELS[paymentMethod]) b.push({ t: 'kv', k: 'طريقة الدفع', v: PAYMENT_METHOD_LABELS[paymentMethod], size: 20 });
+    if (paymentMethod && payMethodLabel(paymentMethod)) b.push({ t: 'kv', k: 'طريقة الدفع', v: payMethodLabel(paymentMethod), size: 20 });
     b.push({ t: 'line' });
     (cartItems || []).forEach(item => {
         const uPrice = parseFloat(item.price || 0);
@@ -3304,7 +3341,7 @@ function executeSilentThermalRoutingPrint(orderId, cName, cPhone, carInfo, gross
     const waiterItems = unsentItems.filter(item => sayyarStation(item) === 'waiter');
 
     // 💰 [فتح الدرج] فقط عند الدفع نقداً فعلياً
-    const shouldOpenDrawer = (paymentMethod === 'cash');
+    const shouldOpenDrawer = payMethodHasCash(paymentMethod);
 
     const st = getLocalPrinterSettings();
     // 🧾 [بدون طباعة] في طباعة المتصفح لا يُطبع أي شيء
@@ -4066,6 +4103,29 @@ function removeCartItemEntirely(index) {
     renderCustomerCartDOMRows();
 }
 
+// 🔀 الدفع المقسّم: إظهار الحقول وحساب الباقي نقداً (تقديري، والخادم يحسب الصافي الفعلي)
+function posNetEstimate() {
+    const gross = parseFloat(currentCartGrandTotalValue) || 0;
+    const staff = staffDiscountAmountFor(gross);
+    const wallet = parseFloat(document.getElementById('inpWalletDeductionAmount')?.value) || 0;
+    const gift = (window.posGift && window.posGift.code) ? (parseFloat(window.posGift.amount) || 0) : 0;
+    return Math.max(0, Math.round((gross - staff - wallet - gift) * 1000) / 1000);
+}
+function posSplitUpdate() {
+    const v = Math.max(0, parseFloat(document.getElementById('posSplitVisa').value) || 0), b = Math.max(0, parseFloat(document.getElementById('posSplitBank').value) || 0);
+    const net = posNetEstimate(), cash = Math.round((net - v - b) * 1000) / 1000;
+    document.getElementById('posSplitCash').textContent = Math.max(0, cash).toFixed(3);
+    document.getElementById('posSplitHint').textContent = cash < -0.0005 ? 'المجموع أكبر من الصافي (' + net.toFixed(3) + ')' : '';
+    return { visa: v, bank: b, cash: cash, net: net };
+}
+function posSplitToggle() {
+    const c = document.querySelector('input[name="payment_method_pos"]:checked');
+    const box = document.getElementById('posSplitBox'); if (!box) return;
+    box.style.display = (c && c.value === 'split') ? 'block' : 'none';
+    if (c && c.value === 'split') { posSplitUpdate(); setTimeout(() => document.getElementById('posSplitVisa').focus(), 30); }
+}
+document.addEventListener('change', e => { if (e.target && e.target.name === 'payment_method_pos') posSplitToggle(); });
+
 // 🧾 نافذة تأكيد التحصيل: تأكيد مع طباعة الفاتورة، أو بدون طباعة، أو رفض
 function executeFinalOrderCloseAndPayment() {
     if (customerInvoiceCartItemsPool.length === 0) { fireSayyarCustomAlert("⚠️ السلة فارغة تماماً!", "error"); return; }
@@ -4077,6 +4137,11 @@ function executeFinalOrderCloseAndPayment() {
         const pmBox = document.getElementById('posPayMethodBox');
         if (pmBox) { pmBox.classList.remove('pm-need'); void pmBox.offsetWidth; pmBox.classList.add('pm-need'); pmBox.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => pmBox.classList.remove('pm-need'), 2600); }
         return;
+    }
+    if (document.querySelector('input[name="payment_method_pos"]:checked').value === 'split') {
+        const sp = posSplitUpdate();
+        if (sp.visa + sp.bank <= 0.0005) { fireSayyarCustomAlert("⚠️ اكتب مبلغ الفيزا أو التحويل في الدفع المقسّم.", "error"); document.getElementById('posSplitVisa').focus(); return; }
+        if (sp.cash < -0.0005) { fireSayyarCustomAlert("⚠️ مجموع الفيزا والتحويل أكبر من صافي الفاتورة.", "error"); return; }
     }
     let m = document.getElementById('posPayConfirmModal');
     if (!m) {
@@ -4099,7 +4164,8 @@ function executeFinalOrderCloseAndPayment() {
         m.addEventListener('click', function (e) { if (e.target === m) closeCustomModalView('posPayConfirmModal'); });
     }
     const pmEl = document.querySelector('input[name="payment_method_pos"]:checked');
-    const pmLbl = { cash: '💵 نقدي', visa: '💳 فيزا', bank: '🏦 تحويل' }[pmEl ? pmEl.value : 'cash'] || '';
+    let pmLbl = { cash: '💵 نقدي', visa: '💳 فيزا', bank: '🏦 تحويل' }[pmEl ? pmEl.value : 'cash'] || '';
+    if (pmEl && pmEl.value === 'split') { const sp = posSplitUpdate(); pmLbl = '🔀 ' + escapeHtml(payMethodLabel('split|' + Math.max(0, sp.cash).toFixed(3) + '|' + sp.visa.toFixed(3) + '|' + sp.bank.toFixed(3))); }
     const qty = customerInvoiceCartItemsPool.reduce((a, it) => a + (parseInt(it.quantity, 10) || 1), 0);
     const totalTxt = (document.getElementById('grandTotalNumber') || {}).textContent || '0.000';
     const custName = (document.getElementById('posCustomerName').value || '').trim();
@@ -4158,6 +4224,7 @@ function doFinalOrderCloseAndPayment(printReceipt) {
         fd.append('customer_phone', phone);
         fd.append('total_amount', (currentCartGrandTotalValue - walletDeduction)); 
         fd.append('payment_method', pMethod);
+        if (pMethod === 'split') { const sp = posSplitUpdate(); fd.append('split_visa', sp.visa.toFixed(3)); fd.append('split_bank', sp.bank.toFixed(3)); }
         fd.append('earned_points_total', finalEarnedPointsToSend);
         fd.append('wallet_deduction_amount', walletDeduction); 
         fd.append('recalled_reservation_id', recalledResID); 
@@ -4181,7 +4248,7 @@ function doFinalOrderCloseAndPayment(printReceipt) {
                 window.SAYYAR_SKIP_CASHIER_RECEIPT = (printReceipt === false);
                 try { executeSilentThermalRoutingPrint(
                     String(data.inserted_id || Math.floor(Math.random() * 1000)),
-                    name, phone, (carInfo ? carInfo : '---'), String(currentCartGrandTotalValue), String(walletDeduction + giftDed), String(data.net_amount !== undefined ? data.net_amount : (currentCartGrandTotalValue - staffDiscAmt - walletDeduction - giftDed)), String(finalEarnedPointsToSend), customerInvoiceCartItemsPool, pMethod
+                    name, phone, (carInfo ? carInfo : '---'), String(currentCartGrandTotalValue), String(walletDeduction + giftDed), String(data.net_amount !== undefined ? data.net_amount : (currentCartGrandTotalValue - staffDiscAmt - walletDeduction - giftDed)), String(finalEarnedPointsToSend), customerInvoiceCartItemsPool, (data.pay_token || pMethod)
                 ); } finally { window.SAYYAR_SKIP_CASHIER_RECEIPT = false; }
                 if (window.posGift && window.posGift.clear) window.posGift.clear(data);
 

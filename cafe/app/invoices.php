@@ -52,7 +52,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['void_id'])
         $r = iv_void($pdo, (int)$_POST['void_id'], (string)($_POST['reason'] ?? ''), $uid, $isExec ? null : $myBranch);
         if ($r['ok']) {
             $m = '✅ ' . $r['msg'];
-            if ($r['cash_back'] > 0.0005) $m .= ($r['method'] === 'cash' ? ' أعِد للزبون ' . $money($r['cash_back']) . ' نقداً من الصندوق.' : ' أعِد للزبون ' . $money($r['cash_back']) . ' (' . iv_method_label($r['method']) . ').');
+            if (!empty($r['parts'])) { $pt = []; foreach (['cash' => 'نقداً من الصندوق', 'visa' => 'على البطاقة', 'bank' => 'تحويلاً'] as $pk => $pl) if ($r['parts'][$pk] > 0.0005) $pt[] = $money($r['parts'][$pk]) . ' ' . $pl; $m .= ' أعِد للزبون: ' . implode(' + ', $pt) . '.'; }
+            elseif ($r['cash_back'] > 0.0005) $m .= ($r['method'] === 'cash' ? ' أعِد للزبون ' . $money($r['cash_back']) . ' نقداً من الصندوق.' : ' أعِد للزبون ' . $money($r['cash_back']) . ' (' . iv_method_label($r['method']) . ').');
             $_SESSION['iv_flash'] = ['ok', $m];
         } else {
             $_SESSION['iv_flash'] = ['err', $r['msg']];
@@ -90,6 +91,7 @@ if ($staffCols) {
     ksort($staffNames);
 }
 if ($b !== 'all') { $where[] = 'branch_id = ?'; $args[] = (int)$b; }
+require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo);
 $s = $pdo->prepare('SELECT * FROM orders_payments WHERE ' . implode(' AND ', $where) . ' ORDER BY id DESC LIMIT 300');
 $s->execute($args);
 $rows = $s->fetchAll(PDO::FETCH_ASSOC);
@@ -149,7 +151,7 @@ if ($flash) echo '<div class="alert ' . ($flash[0] === 'ok' ? 'ok' : 'err') . '"
           <?php if (!empty($r['cashier_name']) && ($r['cashier_name'] ?? '') !== ($r['order_staff'] ?? '')): ?><small class="muted" title="الموظف الذي حصّل الفاتورة">حصّلها: <?= $h($r['cashier_name']) ?></small><?php endif; ?>
           <?php if (empty($r['order_staff']) && empty($r['cashier_name'])): ?><small class="muted">—</small><?php endif; ?>
         </td>
-        <td><?= $h(iv_method_label((string)$r['payment_method'])) ?></td>
+        <td><?= $h((string)$r['payment_method'] === 'split' ? ps_label($r) : iv_method_label((string)$r['payment_method'])) ?></td>
         <td style="white-space:nowrap"><b><?= $money($r['total_amount']) ?></b>
           <?php if ((float)($r['wallet_deduction'] ?? 0) != 0): ?><br><small class="muted">محفظة <?= $money($r['wallet_deduction']) ?></small><?php endif; ?>
           <?php if ((float)($r['gift_deduction'] ?? 0) != 0): ?><br><small class="muted">هدية <?= $money($r['gift_deduction']) ?></small><?php endif; ?>
@@ -168,7 +170,7 @@ if ($flash) echo '<div class="alert ' . ($flash[0] === 'ok' ? 'ok' : 'err') . '"
             </form>
           <?php endif; ?>
           <?php if ($st === '' && empty($giftIds[(int)$r['id']])): ?>
-            <button type="button" class="btn sm" onclick="ivOpen(<?= (int)$r['id'] ?>, '<?= $h($money($r['total_amount'])) ?>', '<?= $h(iv_method_label((string)$r['payment_method'])) ?>')"><i class="bi bi-x-circle"></i> إلغاء</button>
+            <button type="button" class="btn sm" onclick="ivOpen(<?= (int)$r['id'] ?>, '<?= $h($money($r['total_amount'])) ?>', '<?= $h((string)$r['payment_method'] === 'split' ? ps_label($r) : iv_method_label((string)$r['payment_method'])) ?>')"><i class="bi bi-x-circle"></i> إلغاء</button>
           <?php elseif (!empty($giftIds[(int)$r['id']])): ?><small class="muted">بطاقة هدية</small><?php endif; ?>
         </td>
       </tr>

@@ -46,14 +46,16 @@ if (!function_exists('cc_ensure')) {
         $a = [$branch_id, $since];
         $s = ['since' => $since, 'first_shift' => $since === '2000-01-01 00:00:00'];
 
+        require_once __DIR__ . '/pay_split_lib.php'; ps_ensure($pdo); // 🔀 الدفع المقسّم: كل جزء يُحسب في طريقته
+        $PC = ps_cash_sql(); $PV = ps_visa_sql(); $PB = ps_bank_sql();
         $void = cc_col($pdo, 'orders_payments', 'void_status');
         $isRev = $void ? "COALESCE(void_status,'') = 'reversal'" : "0";
         $isValid = $void ? "COALESCE(void_status,'') NOT IN ('voided','reversal')" : "1";
-        $s['cash_gross']   = cc_sum($pdo, "SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND payment_method = 'cash' AND NOT ($isRev)", $a);
-        $s['cash_refunds'] = -cc_sum($pdo, "SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND payment_method = 'cash' AND $isRev", $a);
+        $s['cash_gross']   = cc_sum($pdo, "SELECT SUM($PC) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND NOT ($isRev)", $a);
+        $s['cash_refunds'] = -cc_sum($pdo, "SELECT SUM($PC) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND $isRev", $a);
         $s['cash_sales']   = round($s['cash_gross'] - $s['cash_refunds'], 3);
-        $s['card_system']  = cc_sum($pdo, "SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND payment_method = 'visa'", $a);
-        $s['bank_system']  = cc_sum($pdo, "SELECT SUM(total_amount) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND payment_method NOT IN ('cash','visa')", $a);
+        $s['card_system']  = cc_sum($pdo, "SELECT SUM($PV) FROM orders_payments WHERE branch_id = ? AND created_at > ?", $a);
+        $s['bank_system']  = cc_sum($pdo, "SELECT SUM($PB) FROM orders_payments WHERE branch_id = ? AND created_at > ?", $a);
         $s['net_sales']    = round($s['cash_sales'] + $s['card_system'] + $s['bank_system'], 3);
         $s['invoices_count'] = (int)cc_sum($pdo, "SELECT COUNT(*) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND $isValid", $a);
         $s['voids_count']  = (int)cc_sum($pdo, "SELECT COUNT(*) FROM orders_payments WHERE branch_id = ? AND created_at > ? AND $isRev", $a);
@@ -78,7 +80,7 @@ if (!function_exists('cc_ensure')) {
         $s['cashiers'] = [];
         if (cc_col($pdo, 'orders_payments', 'cashier_name')) {
             try {
-                $q = $pdo->prepare("SELECT COALESCE(NULLIF(cashier_name,''),'غير محدد') AS n, SUM(CASE WHEN payment_method='cash' THEN total_amount ELSE 0 END) AS cash, SUM(CASE WHEN payment_method='visa' THEN total_amount ELSE 0 END) AS card, SUM(CASE WHEN payment_method NOT IN ('cash','visa') THEN total_amount ELSE 0 END) AS bank, SUM(CASE WHEN $isValid THEN 1 ELSE 0 END) AS cnt FROM orders_payments WHERE branch_id = ? AND created_at > ? GROUP BY n ORDER BY cash DESC");
+                $q = $pdo->prepare("SELECT COALESCE(NULLIF(cashier_name,''),'غير محدد') AS n, SUM($PC) AS cash, SUM($PV) AS card, SUM($PB) AS bank, SUM(CASE WHEN $isValid THEN 1 ELSE 0 END) AS cnt FROM orders_payments WHERE branch_id = ? AND created_at > ? GROUP BY n ORDER BY cash DESC");
                 $q->execute($a);
                 foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $s['cashiers'][] = ['name' => $r['n'], 'cash' => round((float)$r['cash'], 3), 'card' => round((float)$r['card'], 3), 'bank' => round((float)$r['bank'], 3), 'cnt' => (int)$r['cnt']];
             } catch (\Throwable $e) {}
