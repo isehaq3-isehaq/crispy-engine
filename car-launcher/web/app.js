@@ -1761,26 +1761,6 @@
     save(); renderPlate(); toast('تم حفظ اللوحة', 2500);
   };
 
-  /* ---------- HUD (الانعكاس على الزجاج) ---------- */
-  let hudT = null;
-  function hudOpen() {
-    $('moreDlg').close();
-    const h = $('hud'); h.hidden = false; h.classList.toggle('mirror', S.hudMirror !== false);
-    try { if (NATIVE && Android.setFullscreen) Android.setFullscreen(true); } catch (e) {}
-    clearInterval(hudT);
-    hudT = setInterval(() => {
-      const v = Math.round(live.speed || 0);
-      $('hudSpeed').textContent = v;
-      h.classList.toggle('over', v > S.limit);
-      $('hudNav').textContent = nav && !$('navTurn').hidden ? ($('navDist').textContent + ' • ' + $('navInstr').textContent) : '';
-      $('hudClock').textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    }, 250);
-  }
-  function hudClose() { clearInterval(hudT); $('hud').hidden = true; }
-  $('hud').addEventListener('click', hudClose);
-  $('hudOpen').onclick = hudOpen;
-  $('hudMirror').onchange = () => { S.hudMirror = $('hudMirror').checked; save(); };
-
   /* ---------- القرآن الكريم ---------- */
   const SURAHS = 'الفاتحة،البقرة،آل عمران،النساء،المائدة،الأنعام،الأعراف،الأنفال،التوبة،يونس،هود،يوسف،الرعد،إبراهيم،الحجر،النحل،الإسراء،الكهف،مريم،طه،الأنبياء،الحج،المؤمنون،النور،الفرقان،الشعراء،النمل،القصص،العنكبوت،الروم،لقمان،السجدة،الأحزاب،سبأ،فاطر،يس،الصافات،ص،الزمر،غافر،فصلت،الشورى،الزخرف،الدخان،الجاثية،الأحقاف،محمد،الفتح،الحجرات،ق،الذاريات،الطور،النجم،القمر،الرحمن،الواقعة،الحديد،المجادلة،الحشر،الممتحنة،الصف،الجمعة،المنافقون،التغابن،الطلاق،التحريم،الملك،القلم،الحاقة،المعارج،نوح،الجن،المزمل،المدثر،القيامة،الإنسان،المرسلات،النبأ،النازعات،عبس،التكوير،الانفطار،المطففين،الانشقاق،البروج،الطارق،الأعلى،الغاشية،الفجر،البلد،الشمس،الليل،الضحى،الشرح،التين،العلق،القدر،البينة،الزلزلة،العاديات،القارعة،التكاثر،العصر،الهمزة،الفيل،قريش،الماعون،الكوثر،الكافرون،النصر،المسد،الإخلاص،الفلق،الناس'.split('،');
   // قرّاء احتياطيون إن تعذّر جلب القائمة من mp3quran.net
@@ -1946,7 +1926,7 @@
   /* ---------- نافذة «المزيد» ---------- */
   function openMore(tab) {
     const d = $('moreDlg'); if (!d.open) d.showModal();
-    showTab(tab || S.moreTab || 'pray');
+    showTab(tab || (S.moreTab !== 'hud' && S.moreTab) || 'pray');
   }
   function showTab(tab) {
     S.moreTab = tab; save();
@@ -1957,7 +1937,6 @@
     else if (tab === 'trips') renderTrips();
     else if (tab === 'park') renderPark();
     else if (tab === 'dtc') renderDtc();
-    else if (tab === 'hud') $('hudMirror').checked = S.hudMirror !== false;
     else if (tab === 'plate') fillPlateForm();
   }
   $('moreTabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) showTab(b.dataset.t); });

@@ -446,10 +446,6 @@
 </dialog>
 
 <div class="toast" id="toast" hidden></div>
-<div class="hud" id="hud" hidden>
-  <div class="hud-in"><div class="hud-speed" id="hudSpeed">0</div><div class="hud-unit">كم/س</div><div class="hud-nav" id="hudNav"></div><div class="hud-clock" id="hudClock"></div></div>
-  <div class="hud-exit">اضغط في أي مكان للخروج</div>
-</div>
 
 <dialog id="moreDlg">
   <form method="dialog" class="sheet more-sheet">
@@ -459,7 +455,6 @@
       <button type="button" data-t="trips">🛣 المشاوير</button>
       <button type="button" data-t="park">🅿️ مكاني</button>
       <button type="button" data-t="dtc">🔧 الفحص</button>
-      <button type="button" data-t="hud">🪞 الانعكاس</button>
       <button type="button" data-t="plate">🔢 اللوحة</button>
       <button class="more-x" value="cancel" aria-label="إغلاق">✕</button>
     </div>
@@ -527,11 +522,6 @@
       </div>
     </div>
 
-    <div class="more-pane" data-t="hud" hidden>
-      <p>وضع الانعكاس: شاشة سوداء عليها السرعة بخط كبير، تنعكس على الزجاج الأمامي بالليل (ينفع أكثر مع جوال أو شاشة مسطّحة تحت الزجاج). تتحوّل للأحمر عند تجاوز حد السرعة، ويظهر المنعطف القادم أثناء الملاحة.</p>
-      <label class="wifi-row-toggle"><input type="checkbox" id="hudMirror"> قلب الصورة (معكوسة) لتُقرأ صحيحة على الزجاج</label>
-      <div class="sheet-foot"><button type="button" class="btn" id="hudOpen">🪞 تشغيل وضع الانعكاس</button></div>
-    </div>
 
     <div class="more-pane" data-t="plate" hidden>
       <p>لوحة <b id="plCar"></b> — تظهر في أعلى الشاشة الرئيسية، ولكل سيارة لوحتها.</p>

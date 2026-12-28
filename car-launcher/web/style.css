@@ -537,14 +537,5 @@ body.super .press-box .pb-lbl{color:#ffae2a}
 .dtc b{font-family:monospace;font-size:17px;color:#ffb020}.dtc i{font-style:normal;font-size:12px;opacity:.7}
 .dtc-ok{font-size:20px;color:#2bd68a;padding:16px}
 .pl-form{display:flex;flex-wrap:wrap;gap:12px}.pl-form label{display:flex;flex-direction:column;gap:4px;font-size:14px}
-.hud{position:fixed;inset:0;background:#000;z-index:99999;display:flex;align-items:center;justify-content:center;color:#3dff9e}
-.hud.mirror .hud-in{transform:scaleX(-1)}
-.hud-in{display:flex;flex-direction:column;align-items:center}
-.hud-speed{font-size:300px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 0 30px currentColor}
-.hud-unit{font-size:40px;opacity:.8}.hud-nav{font-size:44px;margin-top:10px;color:#fff;min-height:50px}
-.hud-clock{font-size:32px;opacity:.6;margin-top:6px;color:#fff}
-.hud.over{color:#ff3b3b}
-.hud-exit{position:absolute;bottom:8px;left:0;right:0;text-align:center;color:#333;font-size:14px}
 body.light .q-s,body.light .pray-row,body.light .trip-sum,body.light .park-info,body.light .dtc-mil{background:rgba(0,0,0,.04)}
-.hud[hidden],.toast[hidden],.more-pane[hidden],.q-bar[hidden],.plate[hidden],.chip[hidden]{display:none!important}
 .pray-chip,.pray-chip *{white-space:nowrap}
