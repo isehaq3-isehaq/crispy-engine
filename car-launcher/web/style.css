@@ -575,3 +575,41 @@ body.super .speed-center{top:70px !important}
 .rpm-bar b{font:900 15px system-ui,sans-serif;color:var(--ac);font-variant-numeric:tabular-nums}
 .rpm-bar span{font-size:9px;letter-spacing:1px;color:var(--tx2)}
 body.light .rb-segs i:not(.on){background:#dfe4ea;border-color:#b9c2cc}
+.sgauge #sRim{display:none}
+
+/* ===== السيارة من الخلف (كامري 2014) على طريق مضيء ===== */
+.car-wrap.rear{top:118px !important;width:250px !important;height:170px}
+body:not(.super) .car-wrap.rear{top:150px !important;width:180px !important;height:125px}
+body.super .speed-center{top:26px !important}
+.car-wrap.rear .road{position:absolute;left:-30px;right:-30px;bottom:-6px;width:calc(100% + 60px);height:62%;overflow:visible}
+.road .grid line{stroke:var(--ac);stroke-opacity:.35;stroke-width:.6;vector-effect:non-scaling-stroke}
+.road .edge{stroke:#3fd0ff;stroke-width:2;fill:none;filter:drop-shadow(0 0 4px #3fd0ff);vector-effect:non-scaling-stroke}
+.road .lane path{fill:var(--ac);opacity:.75}
+.car3{position:absolute;left:0;right:0;bottom:4px;width:100%;aspect-ratio:560/350;--paint:#fff}
+.car3 img{display:block;width:100%;height:100%;position:relative;z-index:1;filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}
+.shadow3{position:absolute;left:4%;right:4%;bottom:-6%;height:16%;border-radius:50%;background:radial-gradient(ellipse at center,rgba(0,0,0,.75),transparent 70%);z-index:0}
+.glow3{position:absolute;z-index:2;border-radius:40%;background:radial-gradient(ellipse at center,rgba(255,40,30,.95),rgba(255,0,0,.4) 45%,transparent 72%);opacity:0;transition:opacity .15s;mix-blend-mode:screen;pointer-events:none}
+.glow3.gl{left:12%;top:35%;width:24%;height:22%}.glow3.gr{left:64%;top:35%;width:24%;height:22%}.glow3.gc{left:46%;top:0;width:8%;height:10%}
+.car3.brake .glow3{opacity:1}
+.plate3{position:absolute;z-index:3;left:36.5%;top:47.5%;width:27%;height:10.5%;display:flex;direction:ltr;align-items:stretch;background:#f7c600;border:1px solid #111;border-radius:2px;color:#111;font-family:"Arial Narrow",Arial,system-ui,sans-serif;font-weight:800;box-shadow:0 1px 2px rgba(0,0,0,.4);overflow:hidden}
+.plate3[hidden]{display:none}
+.plate3 b{flex:5;display:flex;align-items:center;justify-content:center;font-size:12.5px;letter-spacing:-.3px;line-height:1}
+.plate3 .pl3-l{flex:1.6;display:flex;flex-direction:column;align-items:center;justify-content:center;border-inline:1px solid #111;line-height:.95}
+.plate3 .pl3-l i{font-style:normal;font-size:7px}
+.plate3 .pl3-om{flex:2.6;display:flex;align-items:center;justify-content:center;font-size:8px}
+body:not(.super) .plate3 b{font-size:9px}body:not(.super) .plate3 .pl3-om{font-size:6px}body:not(.super) .plate3 .pl3-l i{font-size:5px}
+.door3,.trunk3,.hood3{position:absolute;z-index:3;display:none;pointer-events:none}
+.door3.open,.trunk3.open,.hood3.open{display:block;animation:pulse 1s infinite}
+.door3{width:14%;height:30%;top:22%;background:linear-gradient(90deg,rgba(255,42,61,.85),rgba(255,42,61,.2));border:2px solid #ff2a3d;box-shadow:0 0 10px #ff2a3d;border-radius:4px}
+.door3.dl{left:-9%;transform:skewY(-12deg)}.door3.dr{right:-9%;transform:scaleX(-1) skewY(-12deg)}
+.door3.f{top:16%;height:26%}.door3.r{top:32%;height:30%}
+.trunk3{left:22%;right:22%;top:28%;height:30%;border:2px solid #ff2a3d;border-radius:8px 8px 30% 30%;box-shadow:0 0 12px #ff2a3d,inset 0 0 12px rgba(255,42,61,.5)}
+.hood3{left:30%;right:30%;top:-12%;height:10%;background:rgba(255,42,61,.8);border-radius:6px;box-shadow:0 0 10px #ff2a3d}
+.car-wrap.rear .dir-tag{top:-4px;left:auto;right:-6px}
+body.super .car-wrap{filter:none}
+.car-wrap.rear{top:112px !important;width:226px !important;height:150px}
+.car-wrap.rear .road{height:50%}
+body:not(.super) .car-wrap.rear .dir-tag{top:auto;bottom:-4px;right:-44px}
+.glow3{mix-blend-mode:normal;background:radial-gradient(ellipse at center,rgba(255,60,40,.9),rgba(255,0,0,.45) 40%,transparent 70%);filter:blur(1px)}
+.glow3.gl{left:8%;top:30%;width:30%;height:30%}.glow3.gr{left:62%;top:30%;width:30%;height:30%}
+.door3{width:9%}.door3.dl{left:-2%}.door3.dr{right:-2%}

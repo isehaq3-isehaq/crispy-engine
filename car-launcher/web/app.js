@@ -746,6 +746,24 @@
     });
     g.innerHTML = h;
   }
+  // الطريق المضيء خلف السيارة: خطوط عرضية تتحرك حسب السرعة
+  (() => {
+    let h = '';
+    for (let x = -6; x <= 6; x++) h += `<line x1="${150 + x * 9}" y1="0" x2="${150 + x * 60}" y2="100"/>`;
+    $('roadGrid').innerHTML = h + '<g id="roadRows"></g>';
+  })();
+  let roadOff = 0;
+  function drawRoad(dt) {
+    roadOff = (roadOff + dt * Math.min(1.6, (live.speed || 0) / 60)) % 1;
+    let rows = '', lane = '';
+    for (let i = 0; i < 7; i++) {
+      const t = (i + roadOff) / 7, y = 100 * t * t, w = 32 + (300 - 32) * t * t;
+      rows += `<line x1="${(150 - w / 2).toFixed(1)}" y1="${y.toFixed(2)}" x2="${(150 + w / 2).toFixed(1)}" y2="${y.toFixed(2)}"/>`;
+      if (i % 2 === 0) { const t2 = Math.min(1, (i + 0.9 + roadOff) / 7), y2 = 100 * t2 * t2, lw = 1 + 7 * t, lw2 = 1 + 7 * t2;
+        lane += `<path d="M${150 - lw / 2} ${y} L${150 + lw / 2} ${y} L${150 + lw2 / 2} ${y2} L${150 - lw2 / 2} ${y2}Z"/>`; }
+    }
+    $('roadRows').innerHTML = rows; $('roadLane').innerHTML = lane;
+  }
   let roseDeg = 0, lastFrame = performance.now();
   function frame(t) {
     const dt = Math.min(0.1, (t - lastFrame) / 1000); lastFrame = t;
@@ -758,6 +776,7 @@
       }
     }
     $('carWrap').classList.toggle('nohead', live.heading == null);
+    drawRoad(dt);
     mapRotate(roseDeg);
     $('car').classList.toggle('brake', Date.now() < brakeUntil || (live.speed < 2 && live.gpsOk));
     requestAnimationFrame(frame);
@@ -1766,10 +1785,10 @@
   function plateOf() { return (S.plates || {})[S.car] || null; }
   function renderPlate() {
     const p = plateOf(), g = $('omPlate');
-    if (!p || !p.num) { g.setAttribute('display', 'none'); return; }
+    if (!p || !p.num) { g.hidden = true; return; }
     const ar = (p.ar || '').trim(), en = (p.en || ar.split(/\s+/).map(c => AR2EN[c] || '').join('')).toUpperCase();
-    $('plNumT').textContent = p.num; $('plNumT').setAttribute('textLength', Math.min(14.6, 3.3 * String(p.num).length)); $('plArT').textContent = ar.replace(/\s+/g, ''); $('plEnT').textContent = en.replace(/\s+/g, '');
-    g.setAttribute('display', 'inline');
+    $('plNumT').textContent = p.num; $('plArT').textContent = ar.replace(/\s+/g, ''); $('plEnT').textContent = en.replace(/\s+/g, '');
+    g.hidden = false;
   }
   function fillPlateForm() { const p = plateOf() || {}; $('plNum').value = p.num || ''; $('plAr').value = p.ar || ''; $('plEn').value = p.en || ''; $('plCar').textContent = CARS[S.car].name; }
   $('plSave').onclick = () => {
