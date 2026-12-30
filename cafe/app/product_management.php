@@ -1361,5 +1361,66 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 });
 </script>
+
+<!-- 🔎 بحث في قوائم أصناف المخزن (الأوعية والإضافات والأصناف): نافذة اختيار بحقل بحث بدل القائمة الطويلة -->
+<style>
+#invPickOv { position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 99999; display: none; align-items: flex-end; justify-content: center; }
+#invPickOv.open { display: flex; }
+#invPickCard { background: #fff; width: 100%; max-width: 560px; max-height: 86vh; border-radius: 16px 16px 0 0; display: flex; flex-direction: column; direction: rtl; font-family: inherit; box-shadow: 0 -6px 30px rgba(0,0,0,.25); }
+@media (min-width: 700px) { #invPickOv { align-items: center; } #invPickCard { border-radius: 16px; } }
+#invPickHead { display: flex; gap: 8px; align-items: center; padding: 12px 12px 8px; border-bottom: 1px solid #E2E8F0; }
+#invPickQ { flex: 1; padding: 11px 12px; font-size: 16px; border: 2px solid #CBD5E1; border-radius: 10px; font-family: inherit; outline: none; }
+#invPickQ:focus { border-color: #0F766E; }
+#invPickClose { border: none; background: #F1F5F9; color: #B91C1C; font-size: 20px; width: 42px; height: 42px; border-radius: 10px; cursor: pointer; }
+#invPickList { overflow-y: auto; padding: 6px 8px 14px; -webkit-overflow-scrolling: touch; }
+.invPickItem { display: block; width: 100%; text-align: right; background: #fff; border: none; border-bottom: 1px solid #F1F5F9; padding: 12px 10px; font-size: 14px; font-family: inherit; cursor: pointer; line-height: 1.5; color: #0F172A; }
+.invPickItem:hover, .invPickItem.cur { background: #F0FDFA; }
+.invPickItem.cur { font-weight: bold; color: #0F766E; }
+.invPickItem.new { color: #1D4ED8; font-weight: bold; }
+#invPickEmpty { padding: 18px; text-align: center; color: #64748B; display: none; }
+</style>
+<div id="invPickOv"><div id="invPickCard">
+    <div id="invPickHead"><input type="search" id="invPickQ" placeholder="🔎 ابحث باسم الصنف أو المخزن..." autocomplete="off"><button type="button" id="invPickClose" aria-label="إغلاق">✕</button></div>
+    <div id="invPickList"></div><div id="invPickEmpty">لا يوجد صنف مطابق</div>
+</div></div>
+<script>
+(function () {
+    const ov = document.getElementById('invPickOv'), q = document.getElementById('invPickQ'), list = document.getElementById('invPickList'), empty = document.getElementById('invPickEmpty');
+    let cur = null;
+    const norm = t => String(t || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/📦/g, '').trim();
+    function isInvSelect(s) {
+        if (!s || s.tagName !== 'SELECT' || s.disabled || s.closest('#hiddenInventoryItemsSelectOptionsTemplate')) return false;
+        const f = s.options[0]; return !!(f && f.value === '' && f.textContent.indexOf('اختر من المخزن') !== -1);
+    }
+    function render() {
+        const words = norm(q.value).split(/\s+/).filter(Boolean); let n = 0;
+        list.querySelectorAll('.invPickItem').forEach(b => { const ok = !words.length || b.dataset.v === '' || b.dataset.v === '__new__' || words.every(w => b.dataset.k.indexOf(w) !== -1); b.style.display = ok ? '' : 'none'; if (ok && b.dataset.v !== '' && b.dataset.v !== '__new__') n++; });
+        empty.style.display = (words.length && !n) ? 'block' : 'none';
+    }
+    function open(s) {
+        cur = s; list.innerHTML = '';
+        Array.from(s.options).forEach(o => {
+            if (o.disabled) return;
+            const b = document.createElement('button'); b.type = 'button'; b.className = 'invPickItem' + (o.value === s.value ? ' cur' : '') + (o.value === '__new__' ? ' new' : '');
+            b.textContent = o.textContent; b.dataset.v = o.value; b.dataset.k = norm(o.textContent);
+            b.onclick = () => { const changed = cur.value !== o.value; cur.value = o.value; close(); if (changed || o.value === '__new__') cur.dispatchEvent(new Event('change', { bubbles: true })); };
+            list.appendChild(b);
+        });
+        q.value = ''; render(); ov.classList.add('open'); document.body.style.overflow = 'hidden';
+        setTimeout(() => { q.focus(); const c = list.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 30);
+    }
+    function close() { ov.classList.remove('open'); document.body.style.overflow = ''; }
+    q.addEventListener('input', render);
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const f = Array.from(list.querySelectorAll('.invPickItem')).find(b => b.style.display !== 'none' && b.dataset.v !== '' && b.dataset.v !== '__new__'); if (f) f.click(); } else if (e.key === 'Escape') close(); });
+    document.getElementById('invPickClose').onclick = close;
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    // نمنع قائمة الجوال الأصلية ونفتح نافذة البحث بدلها
+    const grab = e => { const s = e.target.closest && e.target.closest('select'); if (!isInvSelect(s)) return; e.preventDefault(); s.blur(); open(s); };
+    document.addEventListener('mousedown', grab, true);
+    document.addEventListener('touchstart', grab, { capture: true, passive: false });
+    document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') && isInvSelect(document.activeElement)) { e.preventDefault(); open(document.activeElement); } }, true);
+    window.invPickOpen = open;
+})();
+</script>
 </body>
 </html>
