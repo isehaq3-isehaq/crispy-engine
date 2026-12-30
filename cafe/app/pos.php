@@ -1541,7 +1541,7 @@ if (isset($pdo)) {
         /* أزرار الشريط العلوي بنفس الارتفاع والتنسيق */
         .navbar-top > div > .btn-drawer-manual-head, .navbar-top > div > .btn-accounts-head, .navbar-top > div > .btn-quick-exp-head,
         .navbar-top > div > .btn-online-orders-trigger, .navbar-top > div > .btn-reservation-trigger {
-            height: 40px; box-sizing: border-box; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 700;
+            height: 38px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 700; gap: 4px;
             line-height: 1; white-space: nowrap; justify-content: center; align-items: center; font-family: inherit;
         }
         .navbar-top > div > .btn-online-orders-trigger, .navbar-top > div > .btn-reservation-trigger { border: 1px solid transparent; }
@@ -1559,8 +1559,8 @@ if (isset($pdo)) {
         /* 📱 [الجوال والتابلت - طولي وعرضي] كل الأزرار تظهر كاملة بدون قص ولا تمرير جانبي */
         @media (max-width: 1100px) {
             .navbar-top { height: auto; min-height: 60px; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
-            .navbar-top > div { width: 100%; display: grid !important; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px !important; }
-            .navbar-top > div > button, .navbar-top > div > a { justify-content: center; text-align: center; white-space: normal !important; padding: 4px 8px !important; line-height: 1.3 !important; height: 44px !important; }
+            .navbar-top > div { width: 100%; display: grid !important; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 5px !important; }
+            .navbar-top > div > button, .navbar-top > div > a { justify-content: center; text-align: center; white-space: normal !important; padding: 3px 5px !important; line-height: 1.25 !important; height: 40px !important; font-size: 11.5px !important; gap: 3px !important; }
             .brand-title-text { font-size: 19px; }
             .pos-content-container { padding: 14px 12px; }
             .vo-bar > button { flex: 1 1 auto; justify-content: center; }
