@@ -29,6 +29,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     else $r = ['ok' => false];
     echo json_encode($r, JSON_UNESCAPED_UNICODE); exit;
 }
+// 🍽️ طلب طاولة من إشعار الجوال: عرضه وقبوله («✋ قبول»). أول من يقبل يُسجَّل والبقية يرون اسمه
+$tblCard = null;
+if (!empty($_GET['table_order']) && is_file(__DIR__ . '/table_order_lib.php')) {
+    require_once __DIR__ . '/table_order_lib.php';
+    to_ensure($pdo);
+    $toId = (int)$_GET['table_order'];
+    $st = $pdo->prepare('SELECT id, branch_id, table_number, customer_name, total_amount, cart_details, status, created_at, claimed_by_user, claimed_by_name FROM online_orders WHERE id = ? AND table_number > 0 LIMIT 1');
+    $st->execute([$toId]);
+    $tblCard = $st->fetch(PDO::FETCH_ASSOC) ?: ['missing' => 1];
+    $isMgr = in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true);
+    if (empty($tblCard['missing']) && !$isMgr && (!$emp || !in_array((int)$tblCard['branch_id'], ss_emp_branches($emp), true))) $tblCard = ['missing' => 1];
+    if (empty($tblCard['missing']) && !empty($_GET['claim'])) {
+        $myName = (string)($emp['name'] ?? '');
+        if ($myName === '') { $q = $pdo->prepare('SELECT COALESCE(NULLIF(full_name, \'\'), username) FROM users WHERE id = ?'); $q->execute([$uid]); $myName = (string)$q->fetchColumn(); }
+        $r = to_claim($pdo, $toId, $uid, $myName !== '' ? $myName : 'موظف');
+        $_SESSION['tbl_claim_msg'] = $r['ok'] ? '✅ قبلت طلب الطاولة ' . (int)$tblCard['table_number'] . ' — جهّزه وخدِم الزبون' : ($r['msg'] ?? 'تعذر القبول');
+        header('Location: my_schedule.php?table_order=' . $toId); exit;
+    }
+}
+$tblMsg = $_SESSION['tbl_claim_msg'] ?? ''; unset($_SESSION['tbl_claim_msg']);
 $thisWeek = ss_week_start(date('Y-m-d'));
 $weeks = [$thisWeek, date('Y-m-d', strtotime($thisWeek . ' +7 days'))];
 if (!empty($_GET['week'])) { $w = ss_week_start((string)$_GET['week']); if (!in_array($w, $weeks, true)) $weeks[] = $w; }
@@ -83,6 +103,29 @@ lp_head_end();
 ?>
 <div class="grid">
   <div>
+    <?php if ($tblCard): ?>
+    <div class="card" style="border:2px solid #0F754C">
+      <?php if ($tblMsg !== ''): ?><div class="alert <?php echo strpos($tblMsg, '✅') === 0 ? 'ok' : 'err'; ?>" style="margin-bottom:10px"><?php echo $h($tblMsg); ?></div><?php endif; ?>
+      <?php if (!empty($tblCard['missing'])): ?>
+        <div class="alert err">طلب الطاولة غير موجود أو ليس من فرعك.</div>
+      <?php else:
+        $items = json_decode((string)$tblCard['cart_details'], true) ?: [];
+        $done = in_array($tblCard['status'], ['completed', 'cancelled'], true); ?>
+        <h3 style="margin:0 0 6px">🍽️ طاولة <?php echo (int)$tblCard['table_number']; ?> — طلب #<?php echo (int)$tblCard['id']; ?></h3>
+        <div style="color:#64748B;font-size:13px;margin-bottom:8px">⏱️ منذ <?php echo max(0, (int)floor((time() - strtotime($tblCard['created_at'])) / 60)); ?> دقيقة · <?php echo $h($tblCard['customer_name']); ?></div>
+        <ul style="margin:0 0 10px;padding-inline-start:18px;line-height:1.8">
+          <?php foreach ($items as $ci): ?><li><?php echo (int)($ci['quantity'] ?? $ci['qty'] ?? 1); ?> × <?php echo $h($ci['product_name'] ?? ''); ?><?php if (!empty($ci['vessel_name']) && $ci['vessel_name'] !== 'بدون وعاء'): ?> <small>(🥤 <?php echo $h($ci['vessel_name']); ?>)</small><?php endif; ?></li><?php endforeach; ?>
+        </ul>
+        <?php if ($done): ?>
+          <div class="alert err">هذا الطلب منتهٍ أو ملغى.</div>
+        <?php elseif (!empty($tblCard['claimed_by_user'])): ?>
+          <div class="alert ok"><?php echo (int)$tblCard['claimed_by_user'] === $uid ? '✋ أنت قبلت هذا الطلب' : '✋ قبله ' . $h($tblCard['claimed_by_name']); ?></div>
+        <?php else: ?>
+          <a href="my_schedule.php?table_order=<?php echo (int)$tblCard['id']; ?>&amp;claim=1" style="display:block;text-align:center;background:#0F754C;color:#fff;border-radius:12px;padding:13px;font-weight:bold;font-size:17px;text-decoration:none">✋ قبول — أنا أخدم الطاولة</a>
+        <?php endif; ?>
+      <?php endif; ?>
+    </div>
+    <?php endif; ?>
     <?php if (!$emp): ?>
       <?php if (in_array($_SESSION['role'] ?? '', ['executive', 'branch_manager'], true)): ?>
       <div class="card"><div class="alert ok">👔 حسابك إداري وغير مدرج في جدول الدوام. فعّل الإشعارات من الصندوق المجاور ليصلك إشعار عند رفع أي جدول للاعتماد — وجدول الدوام تديره من <a href="staff_schedule.php">«تنسيق دوام الموظفين»</a>.</div></div>

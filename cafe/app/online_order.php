@@ -38,9 +38,36 @@ if (isset($pdo) && is_file(__DIR__ . '/table_qr_lib.php')) {
         header('Location: online_order.php');
         exit;
     }
-    if ($tq_on && isset($_GET['leave_table'])) { unset($_SESSION['tq_table']); header('Location: online_order.php'); exit; }
+    if ($tq_on && isset($_GET['leave_table'])) { unset($_SESSION['tq_table'], $_SESSION['tq_last']); header('Location: online_order.php'); exit; }
 }
 $tq_cur = ($tq_on && tq_mode($pdo) === 'order') ? tq_session() : null;
+// 🍽️ جلسة الطاولة تتجدد مع كل نشاط، ولا تتحول الصفحة إلى طلب أونلاين بصمت إذا انتهت
+$tq_expired = null;
+if ($tq_cur) {
+    $_SESSION['tq_table']['at'] = time();
+    $_SESSION['tq_last'] = ['tenant' => CAFE_TENANT, 'no' => (int)$tq_cur['no'], 'at' => time()];
+} elseif ($tq_on && tq_mode($pdo) === 'order') {
+    $tl = $_SESSION['tq_last'] ?? null;
+    if (is_array($tl) && ($tl['tenant'] ?? '') === CAFE_TENANT && time() - (int)($tl['at'] ?? 0) < 12 * 3600) $tq_expired = $tl;
+    elseif ($tl) unset($_SESSION['tq_last']);
+}
+$tq_is_get_page = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !preg_grep('/^action_/', array_keys($_GET)) && empty($_GET['ajax']);
+if ($tq_expired && (isset($_POST['action_submit_online_order']) || $tq_is_get_page)) {
+    if (isset($_POST['action_submit_online_order'])) { header('Location: online_order.php'); exit; } // يُعرض له «امسح رمز الطاولة» ولا يُرسل كأونلاين
+    $tqn = (int)$tq_expired['no'];
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>امسح رمز الطاولة</title>'
+        . '<style>body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#EFE3CC;color:#1F2559;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}'
+        . '.c{background:#fff;border-radius:20px;max-width:420px;width:100%;padding:28px 22px;text-align:center;box-shadow:0 10px 30px rgba(31,37,89,.18);border-top:8px solid #C8202A}'
+        . '.i{font-size:64px;line-height:1}h1{font-size:21px;margin:14px 0 8px}p{color:#475569;line-height:1.8;font-size:15px;margin:0 0 14px}'
+        . '.s{background:#FEF3C7;border-radius:12px;padding:12px;font-weight:bold;color:#7A5638;margin-bottom:18px}.o{color:#64748B;font-size:13px}.o a{color:#1D4ED8}</style></head><body><div class="c">'
+        . '<div class="i">📷🍽️</div><h1>امسح رمز الطاولة مرة أخرى</h1>'
+        . '<p>انتهت جلسة الطاولة' . ($tqn ? ' رقم <b>' . $tqn . '</b>' : '') . ' على جوالك. حتى يصل طلبك إلى طاولتك ويُحضَّر للجلوس داخل المقهى، امسح رمز QR الموجود على الطاولة بكاميرا الجوال.</p>'
+        . '<div class="s">📌 الرمز ملصق على طاولتك</div>'
+        . '<div class="o">لست في المقهى الآن؟ <a href="online_order.php?leave_table=1">اطلب أونلاين للاستلام</a></div>'
+        . '</div></body></html>';
+    exit;
+}
 // ⭐ إخفاء «كسب نقاط الولاء» في منيو الطاولة حسب إعداد صفحة الطاولات
 $tq_hide_loyalty = ($tq_cur && function_exists('tq_loyalty_visible') && !tq_loyalty_visible($pdo));
 
@@ -926,6 +953,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $verified_json_payload = json_encode($verified_cart_items, JSON_UNESCAPED_UNICODE);
 
+                // 🛑 منع تكرار الطلب بنفس الضغطة (ضغط مزدوج أو إعادة إرسال النموذج): رمز لكل سلة + نفس المحتوى خلال 90 ثانية
+                $sub_nonce = preg_replace('/[^a-z0-9]/i', '', (string)($_POST['order_nonce'] ?? ''));
+                $dupId = ($sub_nonce !== '' && isset($_SESSION['used_order_nonces'][$sub_nonce])) ? (int)$_SESSION['used_order_nonces'][$sub_nonce] : 0;
+                if (!$dupId && ($table_no || $cust_phone !== '')) {
+                    $dq = $pdo->prepare("SELECT id FROM online_orders WHERE branch_id = ? AND cart_details = ? AND status <> 'cancelled' AND created_at >= NOW() - INTERVAL 90 SECOND AND " . ($table_no ? 'table_number = ?' : 'customer_phone = ?') . " ORDER BY id DESC LIMIT 1");
+                    $dq->execute([$branch_id, $verified_json_payload, $table_no ? $table_no : $cust_phone]);
+                    $dupId = (int)$dq->fetchColumn();
+                }
+                if ($dupId) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
+                    header("Location: online_order.php?order_success=1");
+                    exit;
+                }
+
                 if ($table_no) {
                     $stmtOnline = $pdo->prepare("INSERT INTO online_orders (branch_id, customer_name, customer_phone, car_plate, table_number, pickup_time, total_amount, wallet_deduction, cart_details, status, grace_expires_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)");
                     $stmtOnline->execute([$branch_id, $cust_name, $cust_phone, $table_no, 'طاولة ' . $table_no, $server_calculated_total, $final_deduction_omr, $verified_json_payload, $initial_order_status, $grace_expires]);
@@ -934,6 +975,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmtOnline->execute([$branch_id, $cust_name, $cust_phone, $car_plate, $server_calculated_total, $final_deduction_omr, $verified_json_payload, $initial_order_status, $grace_expires]);
                 }
                 $online_id = $pdo->lastInsertId();
+                if ($sub_nonce !== '') { $_SESSION['used_order_nonces'][$sub_nonce] = (int)$online_id; $_SESSION['used_order_nonces'] = array_slice($_SESSION['used_order_nonces'], -20, null, true); }
 
                 // ⭐ ربط الطلب بحساب الزبون برقمه حتى يكسب نقاط الولاء عند إتمام الدفع في الكاشير
                 $meta_cust_id = 0;
@@ -992,7 +1034,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (is_file(__DIR__ . '/staff_schedule_lib.php')) {
                     try {
                         require_once __DIR__ . '/staff_schedule_lib.php';
-                        ss_order_push_later($pdo, (int)$branch_id, (int)$online_id, (string)$cust_name, (float)$server_calculated_total, $table_no ? (string)$table_no : '', (string)($car_plate ?? ''));
+                        if ($table_no) {
+                            // 🍽️ طلب الطاولة: إشعار لمداومي الفرع مع زر «✋ قبول» (ويُعاد بعد دقيقة إن لم يقبله أحد)
+                            require_once __DIR__ . '/table_order_lib.php';
+                            to_ensure($pdo);
+                            to_push_later($pdo, (int)$branch_id, to_order_payload((int)$online_id, (string)$cust_name, (float)$server_calculated_total, (string)$table_no));
+                        } else {
+                            ss_order_push_later($pdo, (int)$branch_id, (int)$online_id, (string)$cust_name, (float)$server_calculated_total, '', (string)($car_plate ?? ''));
+                        }
                     } catch (\Throwable $e) { error_log('order push: ' . $e->getMessage()); }
                 }
 
@@ -1674,6 +1723,7 @@ if (isset($_SESSION['success_flash'])) { $pay_ok_msg = (string)$_SESSION['succes
         <form id="mainOrderForm" method="POST" action="online_order.php" onsubmit="return submitOnlineOrderForm()">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
             <input type="hidden" name="action_submit_online_order" value="1">
+            <input type="hidden" name="order_nonce" id="orderNonceInput" value="<?php echo bin2hex(random_bytes(12)); ?>">
             <input type="hidden" name="cart_items_json" id="checkoutCartJson">
 
             <div style="margin-bottom:10px;">
@@ -2203,6 +2253,7 @@ function toggleOnlineCarPlate() {
 }
 document.addEventListener('DOMContentLoaded', function () { if (document.getElementById('onlineOrderType')) toggleOnlineCarPlate(); });
 
+window.addEventListener('pageshow', e => { if (e.persisted) { window.__orderSubmitting = false; const sb = document.querySelector('#mainOrderForm button[type="submit"]'); if (sb) { sb.disabled = false; sb.style.opacity = ''; sb.innerHTML = '<i class="bi bi-send-fill"></i> تأكيد وإرسال الطلب للمطبخ ☕'; } } });
 function submitOnlineOrderForm() {
     if (cart.length === 0) { sayyarAlert('السلة فارغة!'); return false; }
 
@@ -2226,6 +2277,8 @@ function submitOnlineOrderForm() {
         return false;
     }
 
+    // 🛑 ضغطة واحدة = طلب واحد: نمنع الإرسال الثاني ونعطّل الزر حتى يصل الرد
+    if (window.__orderSubmitting) return false;
     document.getElementById('checkoutCartJson').value = JSON.stringify(cart);
     
     const name = document.getElementById('formCustomerName').value;
@@ -2236,6 +2289,9 @@ function submitOnlineOrderForm() {
         const info = { name: name, phone: phone, car_plate: carPlate };
         localStorage.setItem('sayyar_quick_order_info', JSON.stringify(info));
     }
+    window.__orderSubmitting = true;
+    const sb = document.querySelector('#mainOrderForm button[type="submit"]');
+    if (sb) { sb.disabled = true; sb.style.opacity = '0.6'; sb.innerHTML = '⏳ جاري إرسال الطلب...'; }
     return true;
 }
 

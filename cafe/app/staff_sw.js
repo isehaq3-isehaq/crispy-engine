@@ -10,19 +10,22 @@ self.addEventListener('push', function (e) {
     body: d.body || '',
     tag: d.tag || 'staff',
     renotify: true,
-    requireInteraction: false,
+    requireInteraction: !!d.require,
+    actions: Array.isArray(d.actions) ? d.actions.slice(0, 2) : [],
     icon: 'logo_cup.png',
     badge: 'logo_cup.png',
     dir: 'rtl',
     lang: 'ar',
     vibrate: [200, 100, 200],
-    data: { url: d.url || 'my_schedule.php' }
+    data: { url: d.url || 'my_schedule.php', claim: d.claim_url || '' }
   }));
 });
 
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
-  var url = new URL((e.notification.data && e.notification.data.url) || 'my_schedule.php', self.registration.scope).href;
+  var dd = e.notification.data || {};
+  // ✋ زر «قبول» في إشعار طلب الطاولة يفتح رابط القبول مباشرة
+  var url = new URL((e.action === 'claim' && dd.claim) ? dd.claim : (dd.url || 'my_schedule.php'), self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
     for (var i = 0; i < list.length; i++) {
       if (list[i].url.indexOf(self.registration.scope) === 0 && 'focus' in list[i]) { list[i].navigate(url); return list[i].focus(); }

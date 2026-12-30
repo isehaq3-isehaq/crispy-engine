@@ -1033,6 +1033,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (in_array((string)($oo['payment_status'] ?? ''), ['paid', 'awaiting'], true) || floatval($oo['wallet_deduction'] ?? 0) > 0) { echo json_encode(['status' => 'fallback']); exit; }
 
             $taker_name = 'الزبون (طاولة QR)'; $taker_id = 0;
+            if (empty($oo['staff_user_id']) && !empty($oo['claimed_by_user'])) { $taker_name = pos_clean_staff((string)$oo['claimed_by_name']); $taker_id = (int)$oo['claimed_by_user']; }
             if (!empty($oo['staff_user_id'])) {
                 try {
                     $su = $pdo->prepare("SELECT full_name, username FROM users WHERE id = ? LIMIT 1");
@@ -1348,7 +1349,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if (isset($pdo)) {
             $pdo->exec("UPDATE online_orders SET status = 'pending' WHERE status = 'grace_period' AND grace_expires_at <= NOW()");
 
-            $stmt = $pdo->prepare("SELECT * FROM online_orders WHERE branch_id = ? AND status IN ('pending', 'in_prep', 'ready', 'outside') ORDER BY id DESC");
+            // 🍽️ تذكير مداومي الفرع بطلبات الطاولة غير المقبولة بعد دقيقة (مرة واحدة)
+            if (is_file(__DIR__ . '/table_order_lib.php')) { require_once __DIR__ . '/table_order_lib.php'; to_ensure($pdo); if (is_file(__DIR__ . '/staff_schedule_lib.php')) { require_once __DIR__ . '/staff_schedule_lib.php'; to_repush_due($pdo, (int)$branch_id); } }
+            $stmt = $pdo->prepare("SELECT *, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_sec FROM online_orders WHERE branch_id = ? AND status IN ('pending', 'in_prep', 'ready', 'outside') ORDER BY id DESC");
             $stmt->execute([$branch_id]);
             $list = $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
@@ -1754,7 +1757,10 @@ if (isset($pdo)) {
             <i class="bi bi-dash-circle"></i> مصروف من الدرج 💵
         </button>
 
-        <button type="button" class="btn-online-orders-trigger" id="btnOnlineOrdersMasterTrigger" onclick="openCustomModalView('posOnlineOrdersQueryModal')">
+        <button type="button" class="btn-online-orders-trigger btn-table-orders-trigger" id="btnTableOrdersMasterTrigger" onclick="posOpenOrdersTab('table')">
+            🍽️ الطاولات (<span id="lblLiveTableOrdersCounter">0</span>)
+        </button>
+        <button type="button" class="btn-online-orders-trigger" id="btnOnlineOrdersMasterTrigger" onclick="posOpenOrdersTab('online')">
             <i class="bi bi-globe2"></i> الطلبات أونلاين (<span id="lblLiveOnlineOrdersCounter">0</span>)
         </button>
 
@@ -2105,7 +2111,8 @@ if (isset($pdo)) {
 <div class="modal-custom-overlay" id="posOnlineOrdersQueryModal">
     <div class="modal-custom-card" style="max-width:1120px;">
         <div class="modal-custom-header">
-            <h3 style="font-size:15px; font-weight:700; color:var(--pos-blue);"><i class="bi bi-globe2"></i> لوحة استئناف وإقرار الطلبات الأونلاين (<?php echo htmlspecialchars($current_branch_name); ?>)</h3>
+            <h3 style="font-size:15px; font-weight:700; color:var(--pos-blue);"><span id="posOrdersTabTitle"><i class="bi bi-globe2"></i> الطلبات الأونلاين</span> (<?php echo htmlspecialchars($current_branch_name); ?>)</h3>
+            <div class="pos-otabs"><button type="button" id="posTabBtnTable" onclick="posOpenOrdersTab('table')">🍽️ الطاولات (<span id="lblTabTableCnt">0</span>)</button><button type="button" id="posTabBtnOnline" onclick="posOpenOrdersTab('online')">📱 أونلاين (<span id="lblTabOnlineCnt">0</span>)</button></div>
             <button type="button" class="modal-custom-close" onclick="closeCustomModalView('posOnlineOrdersQueryModal')">&times;</button>
         </div>
         
@@ -2322,6 +2329,17 @@ let isRecalledOnlineOrderWithDiscount = false;
 let globalAudioBeepContext = null;
 let lastKnownOnlineOrderCount = 0;
 let lastOnlineOrdersRenderSig = '';
+let posOrdersTab = 'online', posLastOrdersList = [];
+function posOpenOrdersTab(tab) {
+    posOrdersTab = tab === 'table' ? 'table' : 'online';
+    const t = document.getElementById('posOrdersTabTitle');
+    if (t) t.innerHTML = posOrdersTab === 'table' ? '🍽️ طلبات الطاولات (داخل المقهى)' : '<i class="bi bi-globe2"></i> الطلبات الأونلاين';
+    const bT = document.getElementById('posTabBtnTable'), bO = document.getElementById('posTabBtnOnline');
+    if (bT) bT.classList.toggle('on', posOrdersTab === 'table'); if (bO) bO.classList.toggle('on', posOrdersTab === 'online');
+    openCustomModalView('posOnlineOrdersQueryModal');
+    lastOnlineOrdersRenderSig = '';
+    if (typeof fetchLiveOnlineOrdersQueue === 'function') fetchLiveOnlineOrdersQueue();
+}
 let unavailableSelectionState = {}; // { orderId: ['اسم المنتج المحدد', ...] } - يبقى محفوظاً عبر كل إعادة تحديث تلقائية للقائمة
 
 const OFFICIAL_MANAGER_GENERAL_PHONE = '<?php echo htmlspecialchars(addslashes($cashier_general_phone)); ?>';
@@ -2608,12 +2626,19 @@ function escapeHtml(text) {
 // ويختفي تلقائياً بمجرد التعامل معه (قبوله أو تحويله أو إلغاؤه). زر × يخفيه دقيقة ثم يعود إن لم يُعالج.
 const posToastSnooze = {};
 // 🔈 نغمة خفيفة (دينغ-دونغ هادئة) عند نزول إشعار طلب جديد
-function playPosToastSound() {
+(function () { const st = document.createElement('style'); st.textContent =
+    '.btn-table-orders-trigger{background:#0F754C!important;color:#fff!important;border-color:#0F754C!important}'
+  + '.pos-otabs{display:flex;gap:6px;margin-inline-start:auto;margin-inline-end:10px}.pos-otabs button{border:2px solid #CBD5E1;background:#fff;border-radius:10px;padding:6px 12px;font-weight:bold;font-family:inherit;cursor:pointer;font-size:13px}'
+  + '.pos-otabs button.on{background:#1D4ED8;color:#fff;border-color:#1D4ED8}#posTabBtnTable.on{background:#0F754C;border-color:#0F754C}'
+  + '.pos-tblno{display:inline-block;background:#DCFCE7;color:#0F754C;border-radius:8px;padding:3px 8px;font-size:15px;font-weight:bold}';
+  document.head.appendChild(st); })();
+function playPosToastSound(isTable) {
     try {
         if (!globalAudioBeepContext) globalAudioBeepContext = new (window.AudioContext || window.webkitAudioContext)();
         const ctx = globalAudioBeepContext;
         if (ctx.state === 'suspended') ctx.resume();
-        [[783.99, 0], [1046.5, 0.18]].forEach(([f, d]) => {
+        // 🍽️ نغمة طلب الطاولة (ثلاث نغمات صاعدة) مختلفة عن نغمة الأونلاين
+        (isTable ? [[659.25, 0], [880, 0.15], [1318.5, 0.3]] : [[783.99, 0], [1046.5, 0.18]]).forEach(([f, d]) => {
             const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + d;
             o.type = 'sine'; o.frequency.setValueAtTime(f, t);
             g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
@@ -2626,7 +2651,8 @@ document.addEventListener('pointerdown', function posAudioUnlock() {
     try { if (!globalAudioBeepContext) globalAudioBeepContext = new (window.AudioContext || window.webkitAudioContext)(); if (globalAudioBeepContext.state === 'suspended') globalAudioBeepContext.resume(); } catch (e) {}
 }, { once: true });
 function posShowOnlineOrder(orderId) {
-    openCustomModalView('posOnlineOrdersQueryModal');
+    const oo = (posLastOrdersList || []).find(x => parseInt(x.id) === parseInt(orderId));
+    posOpenOrdersTab(oo && parseInt(oo.table_number) > 0 ? 'table' : 'online');
     const w = document.getElementById('posOrderToasts'); if (w) w.style.visibility = 'hidden';
     setTimeout(() => {
         const rows = document.querySelectorAll('#onlineOrdersTableBodyDOM tr');
@@ -2662,12 +2688,12 @@ function renderPosOrderToasts(list) {
     const now = Date.now();
     const waiting = (list || []).filter(o => (o.status === 'pending' || o.status === 'outside') && !(posToastSnooze[o.id + ':' + o.status] > now));
     const keep = {};
-    let addedNew = false;
+    let addedNew = false, addedTbl = false;
     waiting.forEach(o => {
         const key = 'pt-' + parseInt(o.id) + '-' + o.status;
         keep[key] = 1;
         if (document.getElementById(key)) return;
-        if (!(posToastSnooze[o.id + ':' + o.status])) addedNew = true;
+        if (!(posToastSnooze[o.id + ':' + o.status])) { addedNew = true; if (parseInt(o.table_number) > 0 && o.status !== 'outside') addedTbl = true; }
         const isTbl = parseInt(o.table_number) > 0, isOut = o.status === 'outside';
         const el = document.createElement('div');
         el.id = key; el.className = 'pos-otoast' + (isOut ? ' out' : (isTbl ? ' tbl' : ''));
@@ -2684,7 +2710,7 @@ function renderPosOrderToasts(list) {
         });
         wrap.prepend(el);
     });
-    if (addedNew) playPosToastSound();
+    if (addedNew) playPosToastSound(addedTbl);
     [...wrap.children].forEach(el => { if (!keep[el.id] && !el.classList.contains('bye')) { el.classList.add('bye'); setTimeout(() => el.remove(), 350); } });
 }
 
@@ -2693,34 +2719,35 @@ function fetchLiveOnlineOrdersQueue() {
     .then(res => res.json())
     .then(list => {
         try { renderPosOrderToasts(list); } catch (e) { console.warn('toasts', e); }
+        // 🍽️ طلبات الطاولة منفصلة عن الأونلاين (زر وتبويب وعداد وتنبيه خاص)
+        const isTblO = o => parseInt(o.table_number) > 0;
+        const tblList = list.filter(isTblO), onList = list.filter(o => !isTblO(o));
+        posLastOrdersList = list;
         const btnTrigger = document.getElementById('btnOnlineOrdersMasterTrigger');
-        const counterLbl = document.getElementById('lblLiveOnlineOrdersCounter');
+        const btnTbl = document.getElementById('btnTableOrdersMasterTrigger');
         const tbody = document.getElementById('onlineOrdersTableBodyDOM');
-
-        counterLbl.innerText = list.length;
-
-        let hasPendingOrOutside = list.some(o => o.status === 'pending' || o.status === 'outside');
-
-        if (hasPendingOrOutside) {
-            btnTrigger.classList.add('pulsing-alert');
-            // 🔈 الصوت يصدر الآن مع الإشعار العلوي (playPosToastSound) فلا نكرره هنا
-        } else {
-            btnTrigger.classList.remove('pulsing-alert');
-        }
+        document.getElementById('lblLiveOnlineOrdersCounter').innerText = onList.length;
+        if (document.getElementById('lblLiveTableOrdersCounter')) document.getElementById('lblLiveTableOrdersCounter').innerText = tblList.length;
+        ['lblTabTableCnt', 'lblTabOnlineCnt'].forEach((id, i) => { const e = document.getElementById(id); if (e) e.innerText = i ? onList.length : tblList.length; });
+        const waitingO = l => l.some(o => o.status === 'pending' || o.status === 'outside');
+        btnTrigger.classList.toggle('pulsing-alert', waitingO(onList));
+        if (btnTbl) btnTbl.classList.toggle('pulsing-alert', waitingO(tblList));
         lastKnownOnlineOrderCount = list.length;
+        list = posOrdersTab === 'table' ? tblList : onList;
 
         if (tbody) {
             // 👆 لا نعيد رسم الجدول إن لم يتغير شيء: إعادة الرسم كل 4 ثوانٍ كانت تُضيّع لمسة الكاشير على الأزرار
-            const sig = JSON.stringify(list);
+            const sig = posOrdersTab + JSON.stringify(list.map(o => Object.assign({}, o, { age_sec: Math.floor((parseInt(o.age_sec) || 0) / 60) })));
             if (sig === lastOnlineOrdersRenderSig && tbody.children.length) return;
             lastOnlineOrdersRenderSig = sig;
             if (list.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:#888;">لا توجد طلبات أونلاين قائمة حالياً في هذا الفرع.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:#888;">' + (posOrdersTab === 'table' ? 'لا توجد طلبات طاولات قائمة حالياً في هذا الفرع.' : 'لا توجد طلبات أونلاين قائمة حالياً في هذا الفرع.') + '</td></tr>';
                 return;
             }
             tbody.innerHTML = '';
             list.forEach(o => {
-                let carInfo = parseInt(o.table_number) > 0 ? `🍽️ طاولة ${parseInt(o.table_number)}` : ((o.car_plate || o.car_model) ? `🚗 ${escapeHtml(o.car_plate || '')} (${escapeHtml(o.car_model || '')} - ${escapeHtml(o.car_color || '')})` : 'بدون مركبة');
+                const tblMins = Math.max(0, Math.floor((parseInt(o.age_sec) || 0) / 60));
+                let carInfo = parseInt(o.table_number) > 0 ? `<span class="pos-tblno">🍽️ طاولة ${parseInt(o.table_number)}</span><br><small>⏱️ منذ ${tblMins} د</small>${o.claimed_by_name ? `<br><small style="color:#0F754C;font-weight:bold;">✋ قبله ${escapeHtml(o.claimed_by_name)}</small>` : ''}` : ((o.car_plate || o.car_model) ? `🚗 ${escapeHtml(o.car_plate || '')} (${escapeHtml(o.car_model || '')} - ${escapeHtml(o.car_color || '')})` : 'بدون مركبة');
                 let cartItemsArr = [];
                 try { cartItemsArr = JSON.parse(o.cart_details); } catch(e){}
                 let itemsHtml = "";
