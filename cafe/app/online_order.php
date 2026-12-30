@@ -64,7 +64,6 @@ if ($tq_expired && (isset($_POST['action_submit_online_order']) || $tq_is_get_pa
         . '<div class="i">📷🍽️</div><h1>امسح رمز الطاولة مرة أخرى</h1>'
         . '<p>انتهت جلسة الطاولة' . ($tqn ? ' رقم <b>' . $tqn . '</b>' : '') . ' على جوالك. حتى يصل طلبك إلى طاولتك ويُحضَّر للجلوس داخل المقهى، امسح رمز QR الموجود على الطاولة بكاميرا الجوال.</p>'
         . '<div class="s">📌 الرمز ملصق على طاولتك</div>'
-        . '<div class="o">لست في المقهى الآن؟ <a href="online_order.php?leave_table=1">اطلب أونلاين للاستلام</a></div>'
         . '</div></body></html>';
     exit;
 }
