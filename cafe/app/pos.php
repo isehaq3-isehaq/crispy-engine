@@ -1747,11 +1747,9 @@ if (isset($pdo)) {
         </a>
         <?php endif; ?>
 
-        <?php if (in_array($user_role, ['executive', 'branch_manager'], true) || cafe_action_allowed('invoice_reprint')): ?>
-        <button type="button" class="btn-reprint-head" onclick="openReprintInvoicesModal()">
-            <i class="bi bi-printer-fill"></i> إعادة طباعة فاتورة 🧾
+        <button type="button" class="btn-reservation-trigger" onclick="openCustomModalView('posReservationQueryModal')">
+            <i class="bi bi-calendar-check-fill"></i> قائمة الحجز (<span id="lblLiveReservationsCounterOM"><?php echo count($reservations_list); ?></span>)
         </button>
-        <?php endif; ?>
 
         <button type="button" class="btn-quick-exp-head" onclick="openCustomModalView('quickExpenseModal')">
             <i class="bi bi-dash-circle"></i> مصروف من الدرج 💵
@@ -1764,9 +1762,11 @@ if (isset($pdo)) {
             <i class="bi bi-globe2"></i> الطلبات أونلاين (<span id="lblLiveOnlineOrdersCounter">0</span>)
         </button>
 
-        <button type="button" class="btn-reservation-trigger" onclick="openCustomModalView('posReservationQueryModal')">
-            <i class="bi bi-calendar-check-fill"></i> قائمة الحجز (<span id="lblLiveReservationsCounterOM"><?php echo count($reservations_list); ?></span>)
+        <?php if (in_array($user_role, ['executive', 'branch_manager'], true) || cafe_action_allowed('invoice_reprint')): ?>
+        <button type="button" class="btn-reprint-head" onclick="openReprintInvoicesModal()">
+            <i class="bi bi-printer-fill"></i> إعادة طباعة فاتورة 🧾
         </button>
+        <?php endif; ?>
     </div>
 </div>
 
