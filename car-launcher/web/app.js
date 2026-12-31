@@ -2251,7 +2251,7 @@
     vaPoll = setInterval(() => {
       let st; try { st = JSON.parse(Android.voiceStatus()); } catch (e) { return; }
       if (st.seq === vaSeq && st.s !== 'speaking') return; vaSeq = st.seq;
-      $('vaMic').style.transform = `scale(${1 + Math.max(0, Math.min(10, st.rms || 0)) / 25})`;
+      $('vaMic').style.transform = `scale(${1 + Math.max(0, Math.min(10, st.rms || 0)) / 70})`;
       if (st.s === 'perm') $('vaState').textContent = 'اسمح للانشر باستخدام المايك';
       else if (st.s === 'listening') $('vaState').textContent = 'أسمعك… تكلّم';
       else if (st.s === 'speaking') { $('vaState').textContent = 'أسمعك…'; if (st.partial) $('vaText').textContent = st.partial; }
