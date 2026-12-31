@@ -629,7 +629,7 @@
   if (NATIVE) {
     document.body.classList.add('native');
     $('btnManual').onclick = () => {
-      let v = $('obdManual').value.trim().toUpperCase().replace(/[^0-9A-F]/g, '');
+      let v = $('obdManual').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).trim().toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-F]/g, '');   // تسامح مع O بدل الصفر والأرقام العربية
       if (v.length !== 12) { log('العنوان يجب أن يكون 12 حرفاً/رقماً مثل 001DA568988B'); return; }
       v = v.match(/../g).join(':');
       $('obdManual').value = v;
