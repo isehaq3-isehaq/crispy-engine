@@ -36,6 +36,26 @@ class JsBridge(private val act: MainActivity) {
     }
 
     // ---------- القرآن ----------
+    /** فتح مساعد جوجل: يجرّب أكثر من طريقة لأن الشاشات القديمة تختلف. يعيد اسم الطريقة التي نجحت أو "" */
+    @JavascriptInterface fun googleAssistant(): String {
+        val g = "com.google.android.googlequicksearchbox"
+        val tries = listOf(
+            "assist" to Intent(Intent.ACTION_VOICE_COMMAND).setPackage(g),
+            "assistant" to Intent("android.intent.action.ASSIST").setPackage(g),
+            "voice" to Intent(Intent.ACTION_VOICE_COMMAND),
+            "search" to Intent("android.speech.action.WEB_SEARCH").setPackage(g),
+            "app" to (act.packageManager.getLaunchIntentForPackage(g) ?: Intent())
+        )
+        for ((name, i) in tries) {
+            try {
+                if (i.component == null && i.action == null) continue
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (i.resolveActivity(act.packageManager) == null) continue
+                act.startActivity(i); RemoteDiag.addLog("🎤 مساعد جوجل ($name)"); return name
+            } catch (_: Exception) {}
+        }
+        RemoteDiag.addLog("🎤 مساعد جوجل غير متاح"); return ""
+    }
     @JavascriptInterface fun voiceListen(lang: String) = Voice.start(act, lang)
     @JavascriptInterface fun voiceStop() = Voice.stop()
     @JavascriptInterface fun voiceStatus(): String = Voice.status()

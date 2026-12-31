@@ -13,7 +13,7 @@
   ];
   const DEF = {
     tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -542,7 +542,7 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop' };
+  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop', sVaMode: 'vaMode' };
   let snapshot;
   $('sCar').innerHTML = Object.entries(CARS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('');
   $('sCar').onchange = () => { const P = CARS[$('sCar').value]; if (P) $('sTank').value = P.tank; };
@@ -2276,8 +2276,18 @@
     clearTimeout(vaAuto); vaAuto = setTimeout(vaClose, 4000);
   }
   function vaClose() { clearInterval(vaPoll); clearTimeout(vaAuto); if (vaBusy && NATIVE && Android.voiceStop) Android.voiceStop(); vaBusy = false; $('vaBox').hidden = true; }
-  function vaToggle() { if (!$('vaBox').hidden && vaBusy) return vaClose(); if (zkOn) zikrHide(); vaOpen(); }
-  $('btnMic').onclick = vaToggle;
+  function googleAssist() {
+    if (zkOn) zikrHide();
+    if (NATIVE && Android.googleAssistant && Android.googleAssistant()) return true;
+    toast('مساعد جوجل غير متاح في الشاشة — يُستخدم المساعد المدمج'); vaOpen(); return false;
+  }
+  function vaToggle() { if (!$('vaBox').hidden && vaBusy) return vaClose(); if (zkOn) zikrHide(); if (S.vaMode === 'google') return googleAssist(); vaOpen(); }
+  // ضغطة: المساعد المختار • ضغط مطوّل: الآخر
+  { let t = null, long = false; const b = $('btnMic');
+    b.addEventListener('pointerdown', () => { long = false; t = setTimeout(() => { long = true; if (S.vaMode === 'google') vaOpen(); else googleAssist(); }, 700); });
+    b.addEventListener('pointerup', () => clearTimeout(t)); b.addEventListener('pointerleave', () => clearTimeout(t));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    b.onclick = () => { if (!long) vaToggle(); }; }
   $('vaClose').onclick = vaClose;
   $('vaBox').addEventListener('click', e => { if (e.target === $('vaBox')) vaClose(); });
   window.__va = { handle: vaHandle, findApp, findSurah, AR };
