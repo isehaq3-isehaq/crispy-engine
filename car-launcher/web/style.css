@@ -655,3 +655,4 @@ body:not(.super) .car-wrap.rear .dir-tag{top:auto;bottom:-4px;right:-44px}
 .va-text{font-size:24px;font-weight:700;min-height:30px}
 .va-reply{font-size:20px;color:var(--ac);min-height:26px}
 .va-hint{font-size:13px;color:var(--tx3)}
+.va-mic{margin-bottom:8px}
