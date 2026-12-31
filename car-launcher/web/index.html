@@ -34,6 +34,7 @@
       <button type="button" class="chip bt-chip" id="btChip" title="البلوتوث"><i class="dot"></i><span class="bt-ic">ᛒ</span><span id="btName">بلوتوث</span></button>
       <span class="chip" id="obdChip" hidden><i class="dot"></i>OBD</span>
       <button class="icon-btn" id="btnFull" aria-label="ملء الشاشة">⛶</button>
+      <button class="icon-btn mic-btn" id="btnMic" aria-label="المساعد الصوتي" title="المساعد الصوتي">🎤</button>
       <button class="icon-btn more-btn" id="btnMore" aria-label="المزيد" title="الصلاة • القرآن • المشاوير • مكاني • الفحص">☰</button>
       <button class="icon-btn native-only" id="btnDrawer" aria-label="كل التطبيقات">▦</button>
       <button class="icon-btn" id="btnSettings" aria-label="الإعدادات">⚙</button>
@@ -391,13 +392,14 @@
 <!-- تعيين أزرار المقود للاستغفار -->
 <dialog id="swcDlg">
   <form method="dialog" class="sheet small">
-    <h2>أزرار عدّاد الاستغفار</h2>
-    <p class="hint">اختر بنفسك أي زر في المقود يزيد العدّاد، وأي زر يصفّره. اضغط «إضافة» ثم اضغط الزر في المقود.</p>
+    <h2>أزرار المقود</h2>
+    <p class="hint">اختر بنفسك أي زر في المقود يزيد عدّاد الاستغفار، وأي زر يصفّره، وأي زر يفتح المساعد الصوتي. اضغط «إضافة» ثم اضغط الزر في المقود.</p>
     <p id="swcWait" class="swc-wait" hidden></p>
     <div id="swcList" class="swc-list"></div>
     <div class="swc-add">
       <button type="button" class="btn" id="swcAddCount">➕ زر يزيد العدّاد</button>
       <button type="button" class="btn ghost" id="swcAddReset">➕ زر للتصفير</button>
+      <button type="button" class="btn ghost" id="swcAddVoice">➕ زر المساعد الصوتي 🎤</button>
     </div>
     <label class="swc-tap"><input type="checkbox" id="swcTap"> لمس المربع على الشاشة يزيد العدّاد أيضاً</label>
     <div class="sheet-foot">
@@ -428,6 +430,16 @@
   </form>
 </dialog>
 
+<div class="va-box" id="vaBox" hidden>
+  <div class="va-card">
+    <div class="va-mic" id="vaMic">🎤</div>
+    <div class="va-state" id="vaState">أسمعك…</div>
+    <div class="va-text" id="vaText"></div>
+    <div class="va-reply" id="vaReply"></div>
+    <div class="va-hint" id="vaHint">مثال: «شغّل تيوب ميت» • «ودّني البيت» • «سورة الكهف» • «كم باقي على الصلاة»</div>
+    <button type="button" class="btn ghost" id="vaClose">إغلاق</button>
+  </div>
+</div>
 <div class="zikr-saver" id="zikrSaver" hidden>
   <div class="zk-top"><b id="zkClock"></b><span id="zkDate"></span></div>
   <div class="zk-box" id="zkBox"><div class="zk-orn">۞</div><p id="zkText" class="zk-text"></p></div>

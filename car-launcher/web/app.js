@@ -394,7 +394,7 @@
      S.swc = { count: [معرّفات], reset: [معرّفات] } — المعرّف 'can:N' من صندوق CAN أو 'key:N' من أندرويد */
   let P = load('presses', { n: 0, by: {} });
   const savePresses = () => localStorage.setItem('presses', JSON.stringify(P));
-  S.swc = S.swc || { count: [], reset: [] };
+  S.swc = S.swc || { count: [], reset: [] }; S.swc.voice = S.swc.voice || [];
   S.swcNames = S.swcNames || {};
   let swcWait = null, swcSeq = 0;   // swcWait: 'count' | 'reset' أثناء انتظار ضغطة زر
   function addPressBox() {
@@ -423,11 +423,11 @@
   }
   const swcLabel = id => S.swcNames[id] || ('زر ' + (id.startsWith('can:') ? 'المقود ' : '') + id.split(':')[1]);
   function renderSwcDlg() {
-    const rows = [...S.swc.count.map(id => [id, 'count']), ...S.swc.reset.map(id => [id, 'reset'])];
+    const rows = [...S.swc.count.map(id => [id, 'count']), ...S.swc.reset.map(id => [id, 'reset']), ...S.swc.voice.map(id => [id, 'voice'])];
     $('swcList').innerHTML = rows.length ? '' : '<p class="hint">لا توجد أزرار معيّنة.</p>';
     rows.forEach(([id, k]) => {
       const r = document.createElement('div'); r.className = 'swc-row';
-      r.innerHTML = `<input type="text" maxlength="20"><select><option value="count">يزيد العدّاد</option><option value="reset">يصفّر العدّاد</option></select><span class="swc-n"></span><button type="button" class="btn ghost" title="حذف">✕</button>`;
+      r.innerHTML = `<input type="text" maxlength="20"><select><option value="count">يزيد العدّاد</option><option value="reset">يصفّر العدّاد</option><option value="voice">المساعد الصوتي 🎤</option></select><span class="swc-n"></span><button type="button" class="btn ghost" title="حذف">✕</button>`;
       const [inp, sel, n, del] = r.children;
       inp.value = swcLabel(id); inp.onchange = () => { S.swcNames[id] = inp.value.trim(); save(); };
       sel.value = k; sel.onchange = () => { S.swc[k] = S.swc[k].filter(x => x !== id); S.swc[sel.value].push(id); save(); renderSwcDlg(); };
@@ -436,7 +436,7 @@
       $('swcList').appendChild(r);
     });
     $('swcWait').hidden = !swcWait;
-    $('swcWait').textContent = swcWait === 'reset' ? '⏳ اضغط الآن الزر اللي تبغاه للتصفير في المقود…' : '⏳ اضغط الآن الزر اللي تبغاه يزيد العدّاد في المقود…';
+    $('swcWait').textContent = swcWait === 'voice' ? '⏳ اضغط الآن الزر اللي تبغاه للمساعد الصوتي في المقود…' : swcWait === 'reset' ? '⏳ اضغط الآن الزر اللي تبغاه للتصفير في المقود…' : '⏳ اضغط الآن الزر اللي تبغاه يزيد العدّاد في المقود…';
     $('swcTap').checked = !!S.pbTap;
   }
   function startSwcLearn() { swcWait = null; renderSwcDlg(); $('swcDlg').showModal(); }
@@ -446,13 +446,14 @@
   }
   $('swcAddCount').onclick = () => swcAdd('count');
   $('swcAddReset').onclick = () => swcAdd('reset');
+  $('swcAddVoice').onclick = () => swcAdd('voice');
   $('swcTap').onchange = () => { S.pbTap = $('swcTap').checked; save(); renderPresses(); };
   $('swcZero').onclick = () => { P = { n: 0, by: {} }; savePresses(); renderPresses(); renderSwcDlg(); };
-  $('swcClear').onclick = () => { if (!confirm('مسح كل الأزرار المعيّنة؟')) return; S.swc = { count: [], reset: [] }; S.swcNames = {}; save(); renderSwcDlg(); renderPresses(); };
+  $('swcClear').onclick = () => { if (!confirm('مسح كل الأزرار المعيّنة؟')) return; S.swc = { count: [], reset: [], voice: [] }; S.swcNames = {}; save(); renderSwcDlg(); renderPresses(); };
   $('swcDlg').addEventListener('close', () => { swcWait = null; renderPresses(); });
   function onSwc(id) {
     if (swcWait) {
-      if (S.swc.count.includes(id) || S.swc.reset.includes(id)) { toast('هذا الزر معيّن من قبل: ' + swcLabel(id)); return; }
+      if (S.swc.count.includes(id) || S.swc.reset.includes(id) || S.swc.voice.includes(id)) { toast('هذا الزر معيّن من قبل: ' + swcLabel(id)); return; }
       S.swc[swcWait].push(id); swcWait = null; save();
       if (S.voice) say('تم تعيين الزر');
       renderSwcDlg(); renderPresses(); return;
@@ -460,6 +461,7 @@
     if ($('swcDlg').open) return;
     if (S.swc.reset.includes(id)) { P = { n: 0, by: {} }; savePresses(); renderPresses(); return; }
     if (S.swc.count.includes(id)) countUp(id);
+    if (S.swc.voice.includes(id)) vaToggle();
   }
   if (NATIVE && window.Android && Android.keyEvents) {
     try { swcSeq = Android.keySeq(); } catch {}
@@ -2126,6 +2128,159 @@
   }, 1000);
   $('zikrPreview').onclick = () => { $('settings').close(); setTimeout(() => zikrStart(true), 300); };
   window.__zikr = { start: zikrStart, show: zikrShow, hide: zikrHide, get on() { return zkOn; } };
+
+
+  /* ---------- المساعد الصوتي ----------
+     زر 🎤 أو زر المقود → يسمع جملة واحدة (خدمة التعرّف على الكلام في الجهاز) → يفهم الأمر وينفّذه ويرد بالصوت. */
+  const AR = t => String(t || '').toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[^\u0600-\u06FFa-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  // أسماء شائعة تُنطق بالعربي ← كلمات تُبحث في اسم التطبيق أو حزمته
+  const APP_ALIAS = [
+    [/تيوب ?م[اي]?ت|توب ?ميت|تيوبمات/, ['tubemate']],
+    [/يوتيوب ميوزك|يوتيوب موسيقي/, ['youtube.music', 'youtube music']],
+    [/يوتيوب|يوتوب/, ['com.google.android.youtube', 'youtube']],
+    [/سبوتيفاي|سبوتفاي|سبوتي فاي/, ['spotify']],
+    [/انغامي|أنغامي/, ['anghami']],
+    [/واتساب|واتس اب|الواتس/, ['whatsapp']],
+    [/(خرايط|الخرايط|خريطه)( (جوجل|قوقل|غوغل))?|قوقل ماب|جوجل ماب/, ['com.google.android.apps.maps', 'maps']],
+    [/فيس ?بوك/, ['com.facebook.katana', 'facebook']], [/انستقرام|انستغرام|انستا/, ['instagram']],
+    [/ويز|وايز/, ['waze']],
+    [/الاعدادات|الضبط/, ['com.android.settings']],
+    [/المتصفح|كروم/, ['chrome', 'browser']],
+    [/الراديو|راديو/, ['radio', 'fm']],
+    [/البلوتوث|الهاتف|المكالمات/, ['bt', 'bluetooth', 'phone', 'dialer']],
+    [/الكاميرا/, ['camera']],
+    [/نتفليكس/, ['netflix']], [/تيك ?توك/, ['tiktok', 'musically']], [/سناب/, ['snapchat']], [/شاهد/, ['shahid']],
+  ];
+  function findApp(q) {
+    const list = NATIVE ? getInstalled() : S.apps.map(a => ({ pkg: a.target, name: a.name }));
+    const nq = AR(q).replace(/^(تطبيق|برنامج) /, '');
+    if (!nq) return null;
+    for (const [re, keys] of APP_ALIAS) if (re.test(nq)) {
+      for (const k of keys) { const m = list.find(x => x.pkg === k) || list.find(x => (x.pkg + ' ' + x.name).toLowerCase().includes(k)); if (m) return m; }
+    }
+    return list.find(x => AR(x.name) === nq) || list.find(x => AR(x.name).includes(nq) || (nq.length > 3 && nq.includes(AR(x.name)) && AR(x.name).length > 2)) || null;
+  }
+  function findSurah(q) {
+    const nq = AR(q).replace(/^سوره /, '').replace(/^ال/, '');
+    if (!nq) return 0;
+    let i = SURAHS.findIndex(n => AR(n).replace(/^ال/, '') === nq);
+    if (i < 0) i = SURAHS.findIndex(n => AR(n).replace(/^ال/, '').startsWith(nq) && nq.length > 1);
+    return i + 1;
+  }
+  function vaSpeak(t) {
+    $('vaReply').textContent = t;
+    try { if (NATIVE && Android.speak) Android.speak(t); else { const u = new SpeechSynthesisUtterance(t); u.lang = 'ar-SA'; speechSynthesis.speak(u); } } catch (e) {}
+  }
+  const nf = n => fmtNum(n);
+  const VERB = '(?:شغل|شغلي|شغللي|افتح|افتحي|افتح لي|شغل لي|ابي|ابغي|ابغا|اريد|ودي|حط|دخلني|روح)';
+  async function vaHandle(raw, alts) {
+    const cands = [raw, ...(alts || [])].map(AR).filter(Boolean);
+    const t = cands[0] || '';
+    const any = re => cands.some(c => re.test(c));
+    const pick = re => { for (const c of cands) { const m = c.match(re); if (m) return m; } return null; };
+    let m;
+    // الملاحة
+    if (any(/(وقف|الغ|اوقف|انه).{0,6}(الملاحه|التوجيه|الرحله)/)) { if (nav) { stopNav(); return vaSpeak('أوقفت الملاحة'); } return vaSpeak('ما فيه ملاحة شغّالة'); }
+    if (any(/(البيت|المنزل)/) && any(/(ودني|وديني|خذني|روحني|رجعني|الطريق|ارجع|روح|ملاحه|وصلني)/)) {
+      if (!S.home) return vaSpeak('ما حفظت موقع البيت. اضغط زر البيت في الخريطة أول مرة');
+      startNav({ lat: S.home.lat, lon: S.home.lon, name: 'المنزل' }); return vaSpeak('أبشر، الطريق للبيت');
+    }
+    if ((m = pick(/^(?:ودني|وديني|خذني|روحني|وصلني|ابي اروح|ابغي اروح|ابغا اروح|اريد اروح|توجه|الطريق|ملاحه)(?: (?:الي|علي|لين|حق|ل))? (.+)$/))) {
+      const q = m[1].replace(/^(الي|علي) /, '');
+      $('navQ').value = q; vaSpeak('أدوّر على ' + q);
+      await search(q);
+      const first = $('navResults').querySelector('button');
+      if (first && first.querySelector('b')) { const nm = first.querySelector('b').textContent; first.click(); return vaSpeak('أبشر، الطريق إلى ' + nm); }
+      return vaSpeak('ما لقيت ' + q);
+    }
+    // الصلاة
+    if (any(/(الصلاه|الاذان|اذان|صلاه)/) && !any(/سوره/)) {
+      const n = nextPrayer(); if (!n) return vaSpeak('ما قدرت أحسب أوقات الصلاة. شغّل الـ GPS');
+      const mins = Math.round((n.at - Date.now()) / 60000), h = Math.floor(mins / 60), mm = mins % 60;
+      const left = (h ? (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : nf(h) + ' ساعات') + (mm ? ' و' : '') : '') + (mm ? (mm === 1 ? 'دقيقة' : mm === 2 ? 'دقيقتين' : nf(mm) + ' دقيقة') : '');
+      return vaSpeak(`باقي على صلاة ${n.name} ${left || 'أقل من دقيقة'}، الساعة ${n.at.toLocaleTimeString('ar-u-nu-' + (S.digits === 'latn' ? 'latn' : 'arab'), { hour: 'numeric', minute: '2-digit' })}`);
+    }
+    // القرآن
+    if (any(/(وقف|اوقف|سكر|طفي).{0,4}(القران|التلاوه)/)) { qCmd('stop'); return vaSpeak('أوقفت القرآن'); }
+    if ((m = pick(/سوره (.+)$/))) {
+      const n = findSurah(m[1]); if (!n) return vaSpeak('ما عرفت السورة ' + m[1]);
+      qPlay(n, false); return vaSpeak('سورة ' + SURAHS[n - 1]);
+    }
+    if (any(/(شغل|افتح|ابي|ابغي|اريد).{0,6}(القران|قران)/)) { qPlay(1, true); return vaSpeak('أبشر، القرآن الكريم'); }
+    // الاستغفار والأذكار
+    if (any(/(صفر|صفري|امسح).{0,6}(العداد|الاستغفار)/)) { P = { n: 0, by: {} }; savePresses(); renderPresses(); return vaSpeak('صفّرت عدّاد الاستغفار'); }
+    if (any(/(كم|عدد).{0,6}(الاستغفار|استغفرت|العداد)/)) return vaSpeak('عدّاد الاستغفار ' + nf(P.n));
+    if (any(/^(الاذكار|اذكار|شاشه الاذكار)$/)) { vaClose(); setTimeout(() => zikrStart(true), 400); return; }
+    // الوقت والتاريخ
+    if (any(/(كم الساعه|الساعه كم|كم الوقت|الوقت الحين)/)) return vaSpeak('الساعة ' + new Date().toLocaleTimeString('ar-u-nu-' + (S.digits === 'latn' ? 'latn' : 'arab'), { hour: 'numeric', minute: '2-digit' }));
+    if (any(/(التاريخ|اليوم كم|كم اليوم|وش اليوم|ايش اليوم)/)) {
+      const d = new Date(); let h = ''; try { h = '، ' + d.toLocaleDateString('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long' }); } catch (e) {}
+      return vaSpeak(d.toLocaleDateString('ar', { weekday: 'long', day: 'numeric', month: 'long' }) + h);
+    }
+    // الوقود والمسافة
+    if (any(/(البنزين|الوقود|المسافه المتبقيه|كم باقي|كم يمشي|كم تمشي)/)) { const r = $('range').textContent; return vaSpeak(/\d|[٠-٩]/.test(r) ? 'المسافة المتبقية تقريباً ' + r + ' كيلو' : 'ما عندي قراءة للوقود الحين'); }
+    // الوسائط والصوت
+    if (any(/^(التالي|الي بعده|اللي بعده|الاغنيه الجايه|بعده|قدم)$/)) { NATIVE && Android.mediaKey('next'); return vaSpeak('التالي'); }
+    if (any(/^(السابق|الي قبله|اللي قبله|رجع)$/)) { NATIVE && Android.mediaKey('prev'); return vaSpeak('السابق'); }
+    if (any(/^(وقف|اوقف|ايقاف|سكت|اسكت|بوز|وقف الاغنيه|وقف الصوت)$/)) { NATIVE && Android.mediaKey('pause'); return vaClose(); }
+    if (any(/^(كمل|استمر|كملي|شغل)$/)) { NATIVE && Android.mediaKey('play'); return vaClose(); }
+    if (any(/(ارفع|علي|زود).{0,4}(الصوت)/)) { if (NATIVE) for (let i = 0; i < 3; i++) Android.volume(1); return vaClose(); }
+    if (any(/(نزل|خفض|وطي|قلل).{0,4}(الصوت)/)) { if (NATIVE) for (let i = 0; i < 3; i++) Android.volume(-1); return vaClose(); }
+    // فتح تطبيق
+    m = pick(new RegExp('^' + VERB + '(?: (?:لي|لنا))? (.+)$'));
+    const q = m ? m[1] : t;
+    const app = findApp(q) || (m ? null : null);
+    if (app) { vaSpeak('أبشر، ' + app.name); setTimeout(() => { vaClose(); launch(app.pkg); }, 900); return; }
+    if (m) return vaSpeak('ما لقيت تطبيق اسمه ' + m[1]);
+    vaSpeak('ما فهمت «' + raw + '»');
+  }
+  let vaPoll = null, vaSeq = -1, vaBusy = false;
+  function vaOpen() {
+    $('vaBox').hidden = false; $('vaText').textContent = ''; $('vaReply').textContent = ''; $('vaState').textContent = 'أسمعك… تكلّم';
+    $('vaBox').classList.add('listening'); vaBusy = true;
+    if (!NATIVE || !Android.voiceListen) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { $('vaState').textContent = 'المساعد متاح على شاشة السيارة'; return; }
+      const r = new SR(); r.lang = 'ar-SA'; r.maxAlternatives = 5; r.interimResults = true;
+      r.onresult = e => { const res = e.results[e.results.length - 1]; $('vaText').textContent = res[0].transcript;
+        if (res.isFinal) { vaDone(res[0].transcript, [...res].map(x => x.transcript)); } };
+      r.onerror = () => vaFail(); r.start(); return;
+    }
+    Android.voiceListen('ar-SA');
+    clearInterval(vaPoll); vaSeq = -1;
+    vaPoll = setInterval(() => {
+      let st; try { st = JSON.parse(Android.voiceStatus()); } catch (e) { return; }
+      if (st.seq === vaSeq && st.s !== 'speaking') return; vaSeq = st.seq;
+      $('vaMic').style.transform = `scale(${1 + Math.max(0, Math.min(10, st.rms || 0)) / 25})`;
+      if (st.s === 'perm') $('vaState').textContent = 'اسمح للانشر باستخدام المايك';
+      else if (st.s === 'listening') $('vaState').textContent = 'أسمعك… تكلّم';
+      else if (st.s === 'speaking') { $('vaState').textContent = 'أسمعك…'; if (st.partial) $('vaText').textContent = st.partial; }
+      else if (st.s === 'thinking') $('vaState').textContent = 'لحظة…';
+      else if (st.s === 'done') { clearInterval(vaPoll); vaDone(st.text, st.alts); }
+      else if (st.s === 'error') { clearInterval(vaPoll); vaFail(st.err); }
+    }, 120);
+  }
+  window.onMicPerm = ok => { if (ok && !$('vaBox').hidden) vaOpen(); else if (!ok) $('vaState').textContent = 'لازم تسمح بالمايك عشان يشتغل المساعد'; };
+  function vaDone(text, alts) {
+    $('vaBox').classList.remove('listening'); vaBusy = false;
+    $('vaText').textContent = text ? '«' + text + '»' : '';
+    $('vaState').textContent = '';
+    if (!text) return vaFail(7);
+    vaHandle(text, alts).catch(e => vaSpeak('صار خطأ')).finally(() => { clearTimeout(vaAuto); vaAuto = setTimeout(vaClose, 6000); });
+  }
+  let vaAuto = null;
+  function vaFail(code) {
+    $('vaBox').classList.remove('listening'); vaBusy = false;
+    const msg = { 1: 'ما فيه إنترنت لخدمة الكلام', 2: 'ما فيه إنترنت لخدمة الكلام', 3: 'المايك مشغول (يمكن البلوتوث أو برنامج ثاني)', 6: 'ما سمعت شي', 7: 'ما فهمت، جرّب مرة ثانية', 8: 'الخدمة مشغولة، جرّب بعد شوي', 9: 'لازم تسمح بالمايك', '-1': 'خدمة التعرّف على الكلام غير موجودة في الجهاز (ثبّت تطبيق Google)' };
+    $('vaState').textContent = msg[code] || 'ما سمعت شي';
+    clearTimeout(vaAuto); vaAuto = setTimeout(vaClose, 4000);
+  }
+  function vaClose() { clearInterval(vaPoll); clearTimeout(vaAuto); if (vaBusy && NATIVE && Android.voiceStop) Android.voiceStop(); vaBusy = false; $('vaBox').hidden = true; }
+  function vaToggle() { if (!$('vaBox').hidden && vaBusy) return vaClose(); if (zkOn) zikrHide(); vaOpen(); }
+  $('btnMic').onclick = vaToggle;
+  $('vaClose').onclick = vaClose;
+  $('vaBox').addEventListener('click', e => { if (e.target === $('vaBox')) vaClose(); });
+  window.__va = { handle: vaHandle, findApp, findSurah, AR };
 
   /* ---------- بدء التشغيل ---------- */
   buildGauge(); renderApps(); tick(); drawSpeed(0); render();

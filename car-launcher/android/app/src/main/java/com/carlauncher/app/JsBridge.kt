@@ -36,6 +36,11 @@ class JsBridge(private val act: MainActivity) {
     }
 
     // ---------- القرآن ----------
+    @JavascriptInterface fun voiceListen(lang: String) = Voice.start(act, lang)
+    @JavascriptInterface fun voiceStop() = Voice.stop()
+    @JavascriptInterface fun voiceStatus(): String = Voice.status()
+    @JavascriptInterface fun mediaKey(what: String) = Voice.mediaKey(act, what)
+    @JavascriptInterface fun volume(dir: Int) = Voice.volume(act, dir)
     @JavascriptInterface fun quranPlay(urls: String, titles: String, start: Int) = QuranPlayer.play(act, urls, titles, start)
     @JavascriptInterface fun quranCmd(c: String) { when (c) { "pause" -> QuranPlayer.pause(); "resume" -> QuranPlayer.resume(); "next" -> QuranPlayer.next(); "prev" -> QuranPlayer.prev(); "stop" -> QuranPlayer.stop() } }
     @JavascriptInterface fun quranSeek(ms: Int) = QuranPlayer.seek(ms)
