@@ -298,6 +298,10 @@ class ObdClient(private val adapter: BluetoothAdapter) {
             query("0C")?.let { if (it.size >= 2) Car.rpm = ((it[0] shl 8) + it[1]) / 4 }
             if (n % 10 == 0) {
                 query("05")?.let { Car.coolant = it[0] - 40 }
+                try {
+                    Regex("(\\d{1,2}(?:\\.\\d)?)\\s*V", RegexOption.IGNORE_CASE).find(cmd("ATRV", 1500))?.groupValues?.get(1)?.toDoubleOrNull()
+                        ?.let { if (it in 6.0..18.0) Car.battV = it }
+                } catch (_: Exception) {}
                 val f = query("2F")
                 if (f != null) {
                     Car.fuelPct = f[0] * 100.0 / 255.0

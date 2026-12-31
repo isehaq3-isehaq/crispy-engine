@@ -26,6 +26,7 @@ object Car {
     @Volatile var fuelUnsupported = false
     @Volatile var rpm: Int? = null
     @Volatile var coolant: Int? = null
+    @Volatile var battV: Double? = null      // جهد بطارية السيارة من قطعة OBD (ATRV)
     @Volatile var obdGear: String? = null   // وضع الجير من OBD (إن عُرف أمره)
     @Volatile var obdGearAt = 0L
 
@@ -74,6 +75,7 @@ object Car {
         rpm?.let { o.put("rpm", it) }
         if (obdGear != null && System.currentTimeMillis() - obdGearAt < 5000) o.put("gear", obdGear)
         coolant?.let { o.put("coolant", it) }
+        battV?.let { o.put("batt", it) }
         if (devicesChanged) { o.put("devices", true); devicesChanged = false }
         if (logs.isNotEmpty()) { o.put("log", logs.joinToString("\n")); logs.clear() }
         return o

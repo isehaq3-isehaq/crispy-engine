@@ -1,6 +1,20 @@
 /* لانشر السيارة — المنطق الرئيسي */
 (() => {
   const $ = id => document.getElementById(id);
+  /* ---------- حفظ دائم ----------
+     تخزين المتصفح (localStorage) قد يرجع لقيمة قديمة إذا انقطعت كهرباء الشاشة مع إطفاء السيارة قبل أن يُكتب على القرص.
+     لذلك تُنسخ المفاتيح المهمة في تخزين أندرويد (يُكتب فوراً)، وعند التشغيل تُسترجع منه. */
+  const KEEP = new Set(['settings', 'trip', 'presses', 'trips', 'curTrip', 'park', 'praySaid', 'aliveAt', 'lastPos', 'dtcLast', 'dtcSaid']);
+  if (window.Android && Android.kvSet) {
+    try {
+      const all = JSON.parse(Android.kvAll());
+      for (const k in all) if (KEEP.has(k)) localStorage.setItem(k, all[k]);
+      for (const k of KEEP) { const v = localStorage.getItem(k); if (v != null && !(k in all)) Android.kvSet(k, v); }  // أول تشغيل بعد التحديث
+    } catch (e) {}
+    const _set = Storage.prototype.setItem, _rm = Storage.prototype.removeItem;
+    localStorage.setItem = function (k, v) { _set.call(this, k, v); if (KEEP.has(k)) try { Android.kvSet(k, String(v)); } catch (e) {} };
+    localStorage.removeItem = function (k) { _rm.call(this, k); if (KEEP.has(k)) try { Android.kvRemove(k); } catch (e) {} };
+  }
   const DEFAULT_APPS = [
     { icon: '🗺️', name: 'خرائط جوجل', target: 'com.google.android.apps.maps', color: '#1e8e3e' },
     { icon: '🚙', name: 'Waze', target: 'com.waze', color: '#21a9d6' },
@@ -55,7 +69,7 @@
   }
   let T = load('trip', { dist: 0, drive: 0, max: 0, fuelL: S.tank * 0.5, sinceRefuel: 0 });
   const NATIVE = !!(window.Android && window.Android.isNative);
-  const live = { speed: 0, src: 'GPS', obdSpeed: null, obdFuel: null, fuelUnsupported: false, coolant: null, rpm: null, heading: null, alt: null, gpsOk: false, lastFix: null, obdOn: false };
+  const live = { speed: 0, src: 'GPS', obdSpeed: null, obdFuel: null, fuelUnsupported: false, coolant: null, batt: null, rpm: null, heading: null, alt: null, gpsOk: false, lastFix: null, obdOn: false };
   const save = () => { localStorage.setItem('settings', JSON.stringify(S)); };
   const saveTrip = () => localStorage.setItem('trip', JSON.stringify(T));
 
@@ -204,6 +218,10 @@
     $('avg').textContent = T.drive > 30 ? Math.round(T.dist / (T.drive / 3600)) : 0;
     $('max').textContent = Math.round(T.max);
     $('coolant').textContent = live.coolant ?? '—';
+    // البطارية بجانب الحرارة (كلاهما من قطعة OBD)
+    const bt = live.batt != null ? `🔋 ${live.batt.toFixed(1)} فولت` : '';
+    $('coolantNote').textContent = live.coolant != null ? '°م' + (bt ? ' • ' + bt : '') : bt || (live.obdOn ? '°م' : 'يحتاج قطعة OBD');
+    $('coolantNote').classList.toggle('warn', live.batt != null && live.batt < 11.8);
 
     drawSuper(live.speed);
     $('heading').textContent = live.heading == null ? '—' : dirName(live.heading);
@@ -746,7 +764,7 @@
   function demo() {
     clearInterval(demoTimer); demoTimer = null;
     if (!S.demo) return;
-    live.src = 'DEMO'; live.heading = 45; live.alt = 32; live.coolant = 88; live.rpm = 2100;
+    live.src = 'DEMO'; live.heading = 45; live.alt = 32; live.coolant = 88; live.batt = 14.2; live.rpm = 2100;
     demoTimer = setInterval(() => {
       demoT += 0.5;
       const v = 70 + 45 * Math.sin(demoT / 6) + 10 * Math.sin(demoT / 1.7);
@@ -817,6 +835,7 @@
     if (d.alt != null) live.alt = d.alt;
     if (d.rpm != null) live.rpm = d.rpm;
     if (d.coolant != null) live.coolant = d.coolant;
+    if (d.batt != null) live.batt = d.batt;
     let fuel = d.fuel != null ? d.fuel : (d.fuelL != null ? d.fuelL / S.tank * 100 : null);
     if (fuel != null) {
       fuel = Math.min(100, fuel);

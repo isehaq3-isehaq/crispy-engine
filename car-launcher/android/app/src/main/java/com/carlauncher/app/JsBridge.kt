@@ -56,6 +56,20 @@ class JsBridge(private val act: MainActivity) {
         }
         RemoteDiag.addLog("🎤 مساعد جوجل غير متاح"); return ""
     }
+    /** نسخة دائمة من بيانات الواجهة المهمة (الرحلة، العدّاد، الإعدادات…) في SharedPreferences.
+     *  تخزين WebView قد يضيع آخر التعديلات عند فصل كهرباء الشاشة مع إطفاء السيارة؛ commit() يكتب على القرص فوراً. */
+    private val kv by lazy { act.getSharedPreferences("webkv", Context.MODE_PRIVATE) }
+    private val kvCache = HashMap<String, String>()
+    @JavascriptInterface fun kvSet(key: String, value: String) {
+        synchronized(kvCache) { if (kvCache[key] == value) return; kvCache[key] = value }
+        kv.edit().putString(key, value).commit()
+    }
+    @JavascriptInterface fun kvRemove(key: String) { synchronized(kvCache) { kvCache.remove(key) }; kv.edit().remove(key).commit() }
+    @JavascriptInterface fun kvAll(): String {
+        val o = JSONObject()
+        for ((k, v) in kv.all) if (v is String) { o.put(k, v); synchronized(kvCache) { kvCache[k] = v } }
+        return o.toString()
+    }
     @JavascriptInterface fun voiceListen(lang: String) = Voice.start(act, lang)
     @JavascriptInterface fun voiceStop() = Voice.stop()
     @JavascriptInterface fun voiceStatus(): String = Voice.status()
