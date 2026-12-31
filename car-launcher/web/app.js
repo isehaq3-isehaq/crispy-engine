@@ -13,10 +13,11 @@
   ];
   const DEF = {
     tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, zikr: true, zikrIdle: 2, zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
+  if (S.zikrIdle === 2) S.zikrIdle = 'sys';   // الافتراضي القديم (1.0.59) ← حسب سكون الجهاز
   /* ---------- أنواع السيارات ----------
      كل نوع يحمل ربط CAN الافتراضي وسعة الخزان ومفتاح متوسط الاستهلاك.
      ربط CAN المكتشف عن بعد يُحفظ لكل سيارة على حدة (S.carMaps). */
@@ -2091,6 +2092,26 @@
     if (preview) zkLastTouch = Date.now();
   }
   function zikrHide() { zkOn = false; $('zikrSaver').hidden = true; }
+  // مهلة السكون: من إعداد سكون الشاشة في أندرويد (اللانشر يمنع إطفاء الشاشة ويعرض الأذكار بدلاً منه)
+  let sysTimeout = -1;
+  function readSysTimeout() { try { if (NATIVE && Android.screenTimeout) sysTimeout = +Android.screenTimeout(); } catch (e) {} }
+  readSysTimeout(); setInterval(readSysTimeout, 30000);
+  function zikrIdleMs() {
+    if (S.zikrIdle !== 'sys') return (+S.zikrIdle || 2) * 60000;
+    if (sysTimeout > 0) return sysTimeout;
+    return sysTimeout === 0 ? Infinity : 2 * 60000;   // «أبداً» في الجهاز = لا تظهر، وغير معروفة = دقيقتان
+  }
+  function zikrSysNote() {
+    const el = $('zikrSysNote'); if (!el) return;
+    readSysTimeout();
+    const f = ms => { if (ms < 60000) return Math.round(ms / 1000) + ' ثانية'; const m = +(ms / 60000).toFixed(1);
+      return m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتان' : m > 2 && m <= 10 && m % 1 === 0 ? m + ' دقائق' : m + ' دقيقة'; };
+    el.textContent = !NATIVE ? '' : sysTimeout > 0 ? 'سكون الشاشة في الجهاز: ' + f(sysTimeout)
+      : sysTimeout === 0 ? 'سكون الشاشة في الجهاز: أبداً — لن تظهر الأذكار حتى تغيّره' : 'تعذّرت قراءة إعداد السكون — تُستخدم دقيقتان';
+  }
+  $('btnDisplaySet').onclick = () => { try { Android.openDisplaySettings(); } catch (e) {} };
+  $('sZikrIdle').addEventListener('change', zikrSysNote);
+  $('btnSettings').addEventListener('click', () => setTimeout(zikrSysNote, 50));
   function anyDialogOpen() { return [...document.querySelectorAll('dialog')].some(d => d.open); }
   setInterval(() => {
     if (zkOn) {
@@ -2101,7 +2122,7 @@
     }
     if (!S.zikr || document.visibilityState !== 'visible' || anyDialogOpen() || nav) return;
     if (S.zikrStop && (live.speed || 0) > 8) return;
-    if (Date.now() - zkLastTouch >= (+S.zikrIdle || 2) * 60000) zikrStart();
+    if (Date.now() - zkLastTouch >= zikrIdleMs()) zikrStart();
   }, 1000);
   $('zikrPreview').onclick = () => { $('settings').close(); setTimeout(() => zikrStart(true), 300); };
   window.__zikr = { start: zikrStart, show: zikrShow, hide: zikrHide, get on() { return zkOn; } };

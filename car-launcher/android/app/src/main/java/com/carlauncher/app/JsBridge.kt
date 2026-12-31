@@ -179,6 +179,12 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun setFullscreen(on: Boolean) { act.runOnUiThread { act.setFullscreen(on) } }
     @JavascriptInterface fun isFullscreen(): Boolean = DriveService.prefs(act).getBoolean("full", false)
 
+    /** مهلة سكون الشاشة من إعدادات أندرويد بالمللي ثانية (-1 = غير معروفة، 0 = أبداً) */
+    @JavascriptInterface fun screenTimeout(): Long = try {
+        val v = Settings.System.getLong(act.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT)
+        if (v <= 0 || v >= Int.MAX_VALUE.toLong() || v > 24L * 3600_000) 0L else v
+    } catch (_: Exception) { -1L }
+    @JavascriptInterface fun openDisplaySettings() = open(Settings.ACTION_DISPLAY_SETTINGS)
     @JavascriptInterface fun openBluetoothSettings() = open(Settings.ACTION_BLUETOOTH_SETTINGS)
     @JavascriptInterface fun openHomeSettings() = open(Settings.ACTION_HOME_SETTINGS)
 

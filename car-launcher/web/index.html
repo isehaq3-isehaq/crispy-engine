@@ -295,8 +295,9 @@
       <h3 class="sub">📿 شاشة الأذكار عند السكون</h3>
       <label class="check"><input type="checkbox" id="sZikr"> عرض الأذكار عند عدم لمس الشاشة</label>
       <label>تظهر بعد
-        <select id="sZikrIdle"><option value="1">دقيقة</option><option value="2">دقيقتين</option><option value="3">3 دقائق</option><option value="5">5 دقائق</option><option value="10">10 دقائق</option></select>
+        <select id="sZikrIdle"><option value="sys">حسب سكون الشاشة في الجهاز</option><option value="1">دقيقة</option><option value="2">دقيقتين</option><option value="3">3 دقائق</option><option value="5">5 دقائق</option><option value="10">10 دقائق</option></select>
       </label>
+      <div class="native-only hint"><span id="zikrSysNote"></span> <button type="button" class="btn ghost" id="btnDisplaySet">تغيير سكون الشاشة</button></div>
       <label class="check"><input type="checkbox" id="sZikrSound"> رنّة خفيفة عند تغيّر الذكر (كل دقيقة)</label>
       <label class="check"><input type="checkbox" id="sZikrStop"> عند وقوف السيارة فقط</label>
       <button type="button" class="btn ghost" id="zikrPreview">👁 معاينة شاشة الأذكار</button>
