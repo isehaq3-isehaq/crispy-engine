@@ -658,3 +658,7 @@ body:not(.super) .car-wrap.rear .dir-tag{top:auto;bottom:-4px;right:-44px}
 .va-mic{margin-bottom:8px}
 
 #coolantNote.warn{color:#ff5a4a;font-weight:700}
+
+.zk-head{font-size:16px;color:#d8c27a;margin:-4px 0 8px;letter-spacing:.5px}
+.zk-head[hidden]{display:none}
+.zk-text.xlong{font-size:26px;line-height:1.75}
