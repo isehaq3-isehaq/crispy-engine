@@ -128,6 +128,9 @@ object RemoteDiag {
         t.replace(Regex("(\\\\?\"[A-Za-z_]*(?:[Kk]ey|[Tt]oken|[Ss]ecret)\\\\?\"\\s*:\\s*\\\\?\")[^\"\\\\]{6,}"), "$1***")
             .replace(Regex("(key=)[A-Za-z0-9_-]{12,}"), "$1***")
             .replace(Regex("(gh[pousr]_|github_pat_)[A-Za-z0-9_]{10,}"), "***")
+            // الموقع لا يُنشر أبداً (التقارير عامة): أي إحداثيات تُخفى
+            .replace(Regex("(\\\\?\"(?:lat|lon|lng|latitude|longitude|home)\\\\?\"\\s*:\\s*)(-?\\d+(?:\\.\\d+)?|\\{[^}]*\\})"), "$1\"hidden\"")
+            .replace(Regex("-?\\d{1,3}\\.\\d{4,}\\s*,\\s*-?\\d{1,3}\\.\\d{4,}"), "hidden")
 
     private fun post(num: Int, text: String) {
         http("POST", "$API/issues/$num/comments", JSONObject().put("body", redact(text).take(65000)).toString())

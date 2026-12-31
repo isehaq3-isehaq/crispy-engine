@@ -1484,7 +1484,7 @@
     if (Android.reportUi) setInterval(() => {
       try {
         Android.reportUi(JSON.stringify({
-          settings: { ...S, apps: undefined, tomtomKey: S.tomtomKey ? 'set' : '', gmapsKey: S.gmapsKey ? 'set' : '' }, trip: T,   // لا تُرسل المفاتيح أبداً (التقارير عامة)
+          settings: { ...S, apps: undefined, home: S.home ? 'set' : undefined, plates: undefined, tomtomKey: S.tomtomKey ? 'set' : '', gmapsKey: S.gmapsKey ? 'set' : '' }, trip: T,   // ولا الموقع ولا اللوحة   // لا تُرسل المفاتيح أبداً (التقارير عامة)
           live: { speed: live.speed, src: live.src, rpm: live.rpm, coolant: live.coolant, canRange: live.canRange, odo: live.odo, econ: live.econ, obdOn: live.obdOn, obdFuel: live.obdFuel },
           range: $('range') ? $('range').textContent : null, note: $('rangeNote') ? $('rangeNote').textContent : null,
           screen: innerWidth + 'x' + innerHeight
