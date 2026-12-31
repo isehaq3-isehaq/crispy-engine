@@ -292,6 +292,14 @@
         </select>
       </label>
       <label class="check"><input type="checkbox" id="sWake"> إبقاء الشاشة مضاءة</label>
+      <h3 class="sub">📿 شاشة الأذكار عند السكون</h3>
+      <label class="check"><input type="checkbox" id="sZikr"> عرض الأذكار عند عدم لمس الشاشة</label>
+      <label>تظهر بعد
+        <select id="sZikrIdle"><option value="1">دقيقة</option><option value="2">دقيقتين</option><option value="3">3 دقائق</option><option value="5">5 دقائق</option><option value="10">10 دقائق</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="sZikrSound"> رنّة خفيفة عند تغيّر الذكر (كل دقيقة)</label>
+      <label class="check"><input type="checkbox" id="sZikrStop"> عند وقوف السيارة فقط</label>
+      <button type="button" class="btn ghost" id="zikrPreview">👁 معاينة شاشة الأذكار</button>
       <label class="check native-only"><input type="checkbox" id="sAuto"> فتح اللانشر تلقائياً عند تشغيل السيارة</label>
       <div class="native-only" id="gmapsRow">إرشادات خرائط جوجل داخل اللانشر: <b id="gmapsState">—</b> <button type="button" class="btn ghost" id="btnGmapsAccess">السماح بقراءة إشعار الملاحة</button></div>
       <div class="native-only muted" id="homeHint" hidden>للفتح الأكيد: اجعل اللانشر هو الشاشة الرئيسية الافتراضية <button type="button" class="btn ghost" id="btnHomeSet">تعيين كشاشة رئيسية</button></div>
@@ -419,6 +427,11 @@
   </form>
 </dialog>
 
+<div class="zikr-saver" id="zikrSaver" hidden>
+  <div class="zk-top"><b id="zkClock"></b><span id="zkDate"></span></div>
+  <div class="zk-box" id="zkBox"><div class="zk-orn">۞</div><p id="zkText" class="zk-text"></p></div>
+  <div class="zk-foot"><span id="zkSpeed" hidden></span><span id="zkCount"></span><small>المس الشاشة للعودة</small></div>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <dialog id="moreDlg">

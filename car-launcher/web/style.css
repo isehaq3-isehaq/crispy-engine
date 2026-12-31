@@ -624,3 +624,21 @@ body:not(.super) .car-wrap.rear .dir-tag{top:auto;bottom:-4px;right:-44px}
 .swc-add{display:flex;gap:8px;flex-wrap:wrap}
 .swc-tap{display:flex;gap:8px;align-items:center;font-size:14px}
 .swc-row .btn{flex:none;width:44px;padding:6px 0}
+
+/* ===== شاشة الأذكار ===== */
+.zikr-saver{position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:26px 40px 22px;
+  background:radial-gradient(ellipse at 50% 45%,#10233a 0%,#070d17 60%,#03060b 100%);color:#e9eef5;cursor:none}
+.zikr-saver[hidden]{display:none!important}
+.zk-top{display:flex;flex-direction:column;align-items:center;gap:2px}
+.zk-top b{font-size:54px;font-weight:300;letter-spacing:1px;color:#fff;font-variant-numeric:tabular-nums}
+.zk-top span{font-size:17px;color:#8fa3bb}
+.zk-box{max-width:860px;text-align:center;transition:transform 1.5s ease}
+.zk-orn{font-size:30px;color:var(--ac);opacity:.75;margin-bottom:10px}
+.zk-text{font-family:"Amiri","Noto Naskh Arabic","Scheherazade New",serif;font-size:44px;line-height:1.75;color:#f4efe1;text-shadow:0 0 18px rgba(255,220,150,.18)}
+.zk-text.long{font-size:30px;line-height:1.7}
+.zk-text.in{animation:zkIn 1.2s ease}
+@keyframes zkIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.zk-foot{display:flex;gap:22px;align-items:center;font-size:16px;color:#8fa3bb}
+.zk-foot #zkSpeed{color:var(--ac);font-weight:800;font-size:20px}
+.zk-foot #zkCount{color:#d8c27a}
+.zk-foot small{opacity:.6}

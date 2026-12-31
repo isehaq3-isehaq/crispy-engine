@@ -13,7 +13,7 @@
   ];
   const DEF = {
     tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, alertsOff: {}, apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, zikr: true, zikrIdle: 2, zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -539,7 +539,7 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice' };
+  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop' };
   let snapshot;
   $('sCar').innerHTML = Object.entries(CARS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('');
   $('sCar').onchange = () => { const P = CARS[$('sCar').value]; if (P) $('sTank').value = P.tank; };
@@ -1260,7 +1260,7 @@
   const lastSaid = {}, wasOn = {};
   // مقاطع صوتية مسجّلة بصوت طبيعي (ElevenLabs) في web/sounds — تُستخدم بدل النطق الآلي
   const CLIPS = ['door_fl', 'door_fr', 'door_rl', 'door_rr', 'trunk', 'hood', 'belt_d', 'belt_p', 'handbrake', 'speed', 'fuel', 'heat', 'arrived', 'reroute',
-    'pre_fajr', 'pre_dhuhr', 'pre_asr', 'pre_maghrib', 'pre_isha', 'adhan_fajr', 'adhan_dhuhr', 'adhan_asr', 'adhan_maghrib', 'adhan_isha', 'park_saved', 'dtc_found'];
+    'pre_fajr', 'pre_dhuhr', 'pre_asr', 'pre_maghrib', 'pre_isha', 'adhan_fajr', 'adhan_dhuhr', 'adhan_asr', 'adhan_maghrib', 'adhan_isha', 'park_saved', 'dtc_found', 'zikr_chime'];
   let clipAudio = null;
   function playClip(id) {
     if (!CLIPS.includes(id)) return false;
@@ -2019,6 +2019,92 @@
   setInterval(prayTick, 20000);
   setInterval(tripTick, 5000);
   window.__feat = { prayTimes, nextPrayer, qiblaBearing, endTrip, get CUR() { return CUR; }, get TRIPS() { return TRIPS; }, get PARK() { return PARK; } };
+
+
+  /* ---------- شاشة الأذكار عند السكون ----------
+     بعد S.zikrIdle دقيقة بلا لمس تظهر الأذكار، تتغير كل دقيقة مع رنّة خفيفة، وتختفي عند لمس الشاشة.
+     أزرار المقود لا تغلقها (عدّاد الاستغفار يبقى يعمل ويظهر فيها). */
+  const ADHKAR = [
+    'سُبْحَانَ اللهِ وَبِحَمْدِهِ، سُبْحَانَ اللهِ الْعَظِيمِ',
+    'لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    'أَسْتَغْفِرُ اللهَ وَأَتُوبُ إِلَيْهِ',
+    'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ',
+    'سُبْحَانَ اللهِ، وَالْحَمْدُ لِلَّهِ، وَلَا إِلَهَ إِلَّا اللهُ، وَاللهُ أَكْبَرُ',
+    'اللَّهُمَّ صَلِّ وَسَلِّمْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
+    'حَسْبِيَ اللهُ لَا إِلَهَ إِلَّا هُوَ، عَلَيْهِ تَوَكَّلْتُ، وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ',
+    'سُبْحَانَ اللهِ وَبِحَمْدِهِ، عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ',
+    'لَا إِلَهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ',
+    'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+    'اللَّهُمَّ إِنِّي أَسْأَلُكَ الْعَفْوَ وَالْعَافِيَةَ فِي الدُّنْيَا وَالْآخِرَةِ',
+    'يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ، أَصْلِحْ لِي شَأْنِي كُلَّهُ، وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ',
+    'بِسْمِ اللهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ، وَهُوَ السَّمِيعُ الْعَلِيمُ',
+    'رَضِيتُ بِاللهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ ﷺ نَبِيًّا',
+    'اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ',
+    'سُبْحَانَ الَّذِي سَخَّرَ لَنَا هَذَا وَمَا كُنَّا لَهُ مُقْرِنِينَ، وَإِنَّا إِلَى رَبِّنَا لَمُنْقَلِبُونَ',
+    'اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ، وَالْعَجْزِ وَالْكَسَلِ، وَالْبُخْلِ وَالْجُبْنِ، وَضَلَعِ الدَّيْنِ وَغَلَبَةِ الرِّجَالِ',
+    'رَبِّ اغْفِرْ لِي وَتُبْ عَلَيَّ، إِنَّكَ أَنْتَ التَّوَّابُ الرَّحِيمُ',
+    'أَعُوذُ بِكَلِمَاتِ اللهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ',
+    'يَا مُقَلِّبَ الْقُلُوبِ، ثَبِّتْ قَلْبِي عَلَى دِينِكَ',
+    'اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي',
+    'أَلَا بِذِكْرِ اللهِ تَطْمَئِنُّ الْقُلُوبُ',
+    'رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا، وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً، إِنَّكَ أَنْتَ الْوَهَّابُ',
+    'الْحَمْدُ لِلَّهِ الَّذِي بِنِعْمَتِهِ تَتِمُّ الصَّالِحَاتُ',
+    'اللَّهُمَّ اهْدِنِي وَسَدِّدْنِي',
+    'رَبِّ زِدْنِي عِلْمًا',
+    'اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي، فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ',
+    'سُبْحَانَ اللهِ وَبِحَمْدِهِ، أَسْتَغْفِرُ اللهَ وَأَتُوبُ إِلَيْهِ',
+  ];
+  const ADHKAR_AM = ['أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+    'اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ'];
+  const ADHKAR_PM = ['أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللهُ وَحْدَهُ لَا شَرِيكَ لَهُ',
+    'اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ'];
+  let zkLastTouch = Date.now(), zkOn = false, zkNext = 0, zkI = Math.floor(Math.random() * ADHKAR.length), zkTimeout = null;
+  const zkTouch = () => { zkLastTouch = Date.now(); if (zkOn) zikrHide(); };
+  ['pointerdown', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, zkTouch, { capture: true, passive: true }));
+  function zikrPool() {
+    const h = new Date().getHours();
+    return ADHKAR.concat(h >= 4 && h < 11 ? ADHKAR_AM : h >= 15 && h < 21 ? ADHKAR_PM : []);
+  }
+  function zikrShow(first) {
+    const pool = zikrPool();
+    zkI = (zkI + 1 + (first ? 0 : Math.floor(Math.random() * 3))) % pool.length;
+    const t = pool[zkI], el = $('zkText');
+    el.classList.remove('in'); void el.offsetWidth;
+    el.textContent = t; el.classList.toggle('long', t.length > 110); el.classList.add('in');
+    // إزاحة بسيطة كل مرة لحماية الشاشة من ثبات الصورة
+    $('zkBox').style.transform = `translate(${Math.round(Math.random() * 40 - 20)}px, ${Math.round(Math.random() * 30 - 15)}px)`;
+    if (!first && S.zikrSound) playClip('zikr_chime');
+  }
+  function zikrClock() {
+    const d = new Date(), nu = S.digits === 'latn' ? 'latn' : 'arab';
+    $('zkClock').textContent = d.toLocaleTimeString('ar-u-nu-' + nu, { hour: 'numeric', minute: '2-digit' });
+    let ds = d.toLocaleDateString('ar', { weekday: 'long' });
+    try { ds += ' • ' + d.toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-' + nu, { day: 'numeric', month: 'long' }); } catch (e) {}
+    $('zkDate').textContent = ds;
+    const sp = live.speed != null ? Math.round(live.speed) : null;
+    $('zkSpeed').hidden = !(sp > 3); if (sp > 3) $('zkSpeed').textContent = sp + ' كم/س';
+    const pb = $('pbNum'); $('zkCount').textContent = pb && +P.n ? 'الاستغفار: ' + (+P.n).toLocaleString('ar-u-nu-' + nu) : '';
+  }
+  function zikrStart(preview) {
+    zkOn = true; $('zikrSaver').hidden = false;
+    zikrShow(true); zikrClock(); zkNext = Date.now() + 60000;
+    if (preview) zkLastTouch = Date.now();
+  }
+  function zikrHide() { zkOn = false; $('zikrSaver').hidden = true; }
+  function anyDialogOpen() { return [...document.querySelectorAll('dialog')].some(d => d.open); }
+  setInterval(() => {
+    if (zkOn) {
+      if (S.zikrStop && (live.speed || 0) > 8) { zikrHide(); zkLastTouch = Date.now(); return; }
+      zikrClock();
+      if (Date.now() >= zkNext) { zikrShow(false); zkNext = Date.now() + 60000; }
+      return;
+    }
+    if (!S.zikr || document.visibilityState !== 'visible' || anyDialogOpen() || nav) return;
+    if (S.zikrStop && (live.speed || 0) > 8) return;
+    if (Date.now() - zkLastTouch >= (+S.zikrIdle || 2) * 60000) zikrStart();
+  }, 1000);
+  $('zikrPreview').onclick = () => { $('settings').close(); setTimeout(() => zikrStart(true), 300); };
+  window.__zikr = { start: zikrStart, show: zikrShow, hide: zikrHide, get on() { return zkOn; } };
 
   /* ---------- بدء التشغيل ---------- */
   buildGauge(); renderApps(); tick(); drawSpeed(0); render();
