@@ -729,3 +729,20 @@ body.twin.twc-amber{--tw1:#ffb300;--tw2:#e08a00;--tw3:#ffd77a;--tw4:#ffecb8;--tw
 body.twin.twc-red{--tw1:#ff2d3d;--tw2:#c8101f;--tw3:#ff9aa2;--tw4:#ffd0d4;--tw5:#ffe8ea;--twt:#d99aa0;--twrgb:255,45,61;--twbg:#2a0608}
 body.twin.twc-purple{--tw1:#b455ff;--tw2:#7d1fe0;--tw3:#dcb0ff;--tw4:#efd9ff;--tw5:#f7ecff;--twt:#b9a0d0;--twrgb:180,85,255;--twbg:#1c0830}
 .tw-road stop{stop-color:var(--tw1)}
+
+/* مشغل الأغاني داخل الدائرة اليسار */
+.tw-left.as-player #twTicks,.tw-left.as-player .tw-hand,.tw-left.as-player .tw-pin,.tw-left.as-player .tw-dtxt{display:none}
+.tw-player[hidden]{display:none}
+.tw-player{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tw-prog{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tw-track2{fill:none;stroke:rgba(var(--twrgb),.15);stroke-width:6}
+.tw-progv{fill:none;stroke:var(--tw1);stroke-width:6;stroke-linecap:round;filter:drop-shadow(0 0 6px var(--tw1));transition:stroke-dasharray .8s linear}
+.tw-art{position:relative;width:44%;aspect-ratio:1;border-radius:50%;overflow:hidden;border:3px solid var(--tw1);background:radial-gradient(circle,rgba(var(--twrgb),.35),#0a0605);box-shadow:0 0 18px rgba(var(--twrgb),.6);padding:0;display:grid;place-items:center;margin-top:6%}
+.tw-art img{width:100%;height:100%;object-fit:cover}
+.tw-art span{font-size:54px}
+.tw-ptxt{text-align:center;margin-top:8px;max-width:66%;line-height:1.3}
+.tw-ptxt b{display:block;font-size:17px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-ptxt span{display:block;font-size:13px;color:var(--twt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-pmedia{margin-top:8px}
+.tw-pmedia button{width:42px;height:42px;font-size:17px}
+.tw-allow{margin-top:8px;background:var(--tw1);color:#fff;border:0;border-radius:18px;padding:6px 14px;font-family:inherit;font-size:13px}

@@ -27,7 +27,7 @@
   ];
   const DEF = {
     tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', twinColor: 'orange', zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', twinColor: 'orange', twinLeft: 'clock', zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -519,7 +519,35 @@
     $('twTicks').innerHTML = tk;
     $('twEq').innerHTML = '<i></i>'.repeat(15);
     const eq = [...$('twEq').children];
-    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => NATIVE ? Android.mediaKey(b.dataset.k) : toast(b.getAttribute('aria-label')));
+    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
+    // مشغل الأغاني في الدائرة اليسار: العنوان وصورة الألبوم من أي مشغل (مشغل الأضواء أولاً)
+    const ADWA = 'com.adwakamma.player';
+    let np = {}, artKey = null;
+    $('twAllow').onclick = () => NATIVE && Android.openMediaAccess();
+    $('twArt').onclick = () => {
+      if (!NATIVE) return;
+      const pkg = np.pkg || ADWA;
+      if (!Android.launch(pkg) && pkg !== ADWA) Android.launch(ADWA);
+    };
+    function player() {
+      const on = S.twinLeft === 'player';
+      $('twPlayer').hidden = !on;
+      document.querySelector('.tw-left').classList.toggle('as-player', on);
+      if (!on || !NATIVE || !Android.nowPlaying) return;
+      try { np = JSON.parse(Android.nowPlaying(false)) || {}; } catch (e) { np = {}; }
+      $('twAllow').hidden = np.ok !== false;
+      $('twTitle').textContent = np.title || (np.ok === false ? 'مشغل الأغاني' : 'لا يوجد تشغيل');
+      $('twArtist').textContent = np.artist || (np.title ? '' : 'اضغط الصورة لفتح المشغل');
+      $('twPlayBtn').textContent = np.playing ? '⏸' : '▶';
+      $('twProg').setAttribute('stroke-dasharray', `${np.dur > 0 ? Math.min(100, np.pos / np.dur * 100) : 0} 100`);
+      if ((np.artKey || '') !== artKey) {
+        artKey = np.artKey || '';
+        let art = '';
+        if (artKey) try { art = JSON.parse(Android.nowPlaying(true)).art || ''; } catch (e) {}
+        $('twArtImg').hidden = !art; $('twArtPh').hidden = !!art;
+        if (art) $('twArtImg').src = art;
+      }
+    }
     function dock() {
       const box = $('twDock'); box.innerHTML = '';
       const list = S.apps.slice(0, 6).map((a, i) => ({ a, i }));
@@ -587,6 +615,7 @@
       if (S.style !== 'twin') { if (moved) panelClose(); return; }
       const k = JSON.stringify(S.apps.slice(0, 6)); if (k !== dockKey) { dockKey = k; dock(); }
       const d = new Date(), h = d.getHours() % 12, m = d.getMinutes(), sc = d.getSeconds();
+      player();
       $('twH').setAttribute('transform', `rotate(${h * 30 + m / 2} 150 150)`);
       $('twM').setAttribute('transform', `rotate(${m * 6 + sc / 10} 150 150)`);
       $('twS').setAttribute('transform', `rotate(${sc * 6} 150 150)`);
@@ -657,7 +686,7 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop', sVaMode: 'vaMode', sTwinColor: 'twinColor' };
+  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop', sVaMode: 'vaMode', sTwinColor: 'twinColor', sTwinLeft: 'twinLeft' };
   let snapshot;
   $('sCar').innerHTML = Object.entries(CARS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('');
   $('sCar').onchange = () => { const P = CARS[$('sCar').value]; if (P) $('sTank').value = P.tank; };
