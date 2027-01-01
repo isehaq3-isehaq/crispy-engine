@@ -523,18 +523,24 @@
     $('twEq').innerHTML = '<i></i>'.repeat(44);
     const isTw = () => S.style === 'twin' || S.style === 'wings', isW = () => S.style === 'wings';
     const eq = [...$('twEq').children];
-    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && srcBt && Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, 'com.syu.bt') : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && Android.lpCmd ? Android.lpCmd(b.dataset.k) : Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, S.musicApp || '') : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
+    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && srcBt && Android.mediaCmdFor ? btCmd(b.dataset.k) : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && Android.lpCmd ? Android.lpCmd(b.dataset.k) : Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, S.musicApp || '') : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
     // مشغل الأغاني في الدائرة اليسار: العنوان وصورة الألبوم من أي مشغل (مشغل الأضواء أولاً)
     const ADWA = 'com.adwakamma.player';
     const internal = () => !S.musicApp || S.musicApp === 'internal';   // مشغل اللانشر المدمج (الافتراضي)
     // المصدر: مشغل اللانشر إن كان يشغّل، وإلا أغنية الهاتف عبر البلوتوث إن كانت حديثة
-    let srcBt = false;
+    let srcBt = false, btLast = '', btSrcAt = 0;
+    // صوت البلوتوث يخرج فقط والبلوتوث هو «المصدر» في الشاشة: نفتح تطبيقه لحظة ثم نرجع
+    function btCmd(k) {
+      try { Android.lpCmd && Android.lpCmd('yield'); } catch (e) {}
+      if (Date.now() - btSrcAt > 60000 && Android.btToFront) { btSrcAt = Date.now(); Android.btToFront(); setTimeout(() => { try { Android.mediaCmdFor(k, 'com.syu.bt'); } catch (e) {} }, 1500); }
+      else try { Android.mediaCmdFor(k, 'com.syu.bt'); } catch (e) {}
+    }
     const NPs = w => {
       if (!(internal() && Android.lpStatus)) { srcBt = false; return Android.nowPlaying(w); }
       const lp = Android.lpStatus(w); let o = {}; try { o = JSON.parse(lp); } catch (e) {}
       if (o.state === 'play' || o.state === 'loading' || !Android.btMusic) { srcBt = false; return lp; }
       let b = {}; try { b = JSON.parse(Android.btMusic()); } catch (e) {}
-      if (b.title && b.age < Math.max((b.dur || 0) + 120000, 900000)) { srcBt = true; return JSON.stringify(b); }
+      if (b.title && b.age < Math.max((b.dur || 0) + 120000, 900000)) { if (!srcBt || b.title !== btLast) { btLast = b.title; try { Android.lpCmd('yield'); } catch (e) {} } srcBt = true; return JSON.stringify(b); }
       srcBt = false; return lp;
     };
     let np = {}, artKey = null;
@@ -690,7 +696,7 @@
           const c = document.createElement('div'); c.className = 'tw-btcard';
           c.innerHTML = '<div class="tw-btic">📱</div><div class="tw-bttx"><small>من الهاتف (بلوتوث)</small><b></b><span></span></div><div class="tw-btk"><button type="button" data-k="prev">⏮</button><button type="button" data-k="play">⏯</button><button type="button" data-k="next">⏭</button></div>';
           c.querySelector('b').textContent = bt.title; c.querySelector('span').textContent = bt.artist || '';
-          c.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); try { Android.lpCmd && Android.lpCmd('pause'); Android.mediaCmdFor(b.dataset.k, 'com.syu.bt'); } catch (x) {} });
+          c.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); btCmd(b.dataset.k); });
           c.onclick = () => { try { Android.lpCmd && Android.lpCmd('pause'); } catch (x) {} Android.launch('com.syu.bt'); };
           box.appendChild(c);
         } }

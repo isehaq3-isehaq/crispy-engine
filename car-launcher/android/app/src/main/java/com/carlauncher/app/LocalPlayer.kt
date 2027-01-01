@@ -128,11 +128,20 @@ object LocalPlayer {
         if (queue.isNotEmpty()) { idx = if (idx > 0) idx - 1 else queue.size - 1; open() }
     }
     fun stop() = main.post { release(); state = "stop"; abandon(); syncSession() }
+    /** صوت من الهاتف بدأ (بلوتوث): إن لم يكن مشغل اللانشر يعزف فعلاً نترك الصوت للبلوتوث (مع حفظ الموضع للرجوع) */
+    fun yieldToBt() = main.post {
+        if (state == "play" || state == "loading") return@post
+        val c = app
+        val pos = try { mp?.currentPosition ?: 0 } catch (_: Exception) { 0 }
+        release(); if (pos > 0) startAt = pos
+        if (c != null) try { prefs(c).edit().putInt("pos", startAt).apply() } catch (_: Exception) {}
+        state = "stop"; abandon(); session?.isActive = false
+    }
     fun seek(ms: Int) = main.post { try { mp?.seekTo(ms) } catch (_: Exception) {} }
     fun cmd(ctx: Context, c: String) {
         if (app == null) app = ctx.applicationContext
         when (c) { "play" -> toggle(); "pause" -> pause(); "next" -> next(); "prev" -> prev(); "stop" -> stop()
-            "shuffle" -> shuffle = !shuffle; "repeat" -> repeat = !repeat }
+            "yield" -> yieldToBt(); "shuffle" -> shuffle = !shuffle; "repeat" -> repeat = !repeat }
     }
 
     /** نفس صيغة NowPlaying.status حتى تعرضها دائرة المشغل كما هي */

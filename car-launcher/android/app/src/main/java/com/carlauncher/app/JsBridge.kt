@@ -97,6 +97,13 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun lpPlay(queue: String, start: Int) = try { LocalPlayer.play(act, queue, start) } catch (e: Exception) { Car.log("المشغل: ${e.message}") }
     @JavascriptInterface fun lpCmd(c: String) = LocalPlayer.cmd(act, c)
     @JavascriptInterface fun lpSeek(ms: Int) = LocalPlayer.seek(ms)
+    @JavascriptInterface fun btToFront() = act.runOnUiThread {
+        // تطبيق بلوتوث الشاشة يصبح مصدر الصوت، ثم نرجع للانشر بعد ثانيتين
+        try { act.packageManager.getLaunchIntentForPackage("com.syu.bt")?.let { act.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } } catch (_: Exception) {}
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            try { act.startActivity(android.content.Intent(act, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {}
+        }, 2200)
+    }
     @JavascriptInterface fun btMusic(): String = try { NowPlaying.btStatus() } catch (e: Exception) { "{}" }
     @JavascriptInterface fun lpStatus(withArt: Boolean): String = try { LocalPlayer.status(act, withArt) } catch (e: Exception) { "{}" }
 
