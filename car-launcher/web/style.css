@@ -746,3 +746,29 @@ body.twin.twc-purple{--tw1:#b455ff;--tw2:#7d1fe0;--tw3:#dcb0ff;--tw4:#efd9ff;--t
 .tw-pmedia{margin-top:8px}
 .tw-pmedia button{width:42px;height:42px;font-size:17px}
 .tw-allow{margin-top:8px;background:var(--tw1);color:#fff;border:0;border-radius:18px;padding:6px 14px;font-family:inherit;font-size:13px}
+
+/* ===== نمط «أجنحة» (مبني على دائرتين) ===== */
+.tw-wing,.tw-rmini{display:none}
+body.wings .tw-wing{display:inline}
+body.wings .tw-wing .wl{stroke:#fff;stroke-width:5;stroke-linecap:round;filter:drop-shadow(0 0 8px var(--tw1))}
+body.wings .tw-wing .wg{stroke:rgba(var(--twrgb),.35);stroke-width:1.2}
+body.wings .tw-wing .wl0{stroke:rgba(var(--twrgb),.25);stroke-width:1}
+body.wings .tw-road>path,body.wings .tw-road>rect,body.wings #twLanes{display:none}
+body.wings .tw-dial{top:16%;width:31%}
+body.wings .tw-left{left:2%}body.wings .tw-right{right:2%}
+body.wings .tw-ring{fill:rgba(0,0,0,.45);stroke:#fff;stroke-width:4;filter:drop-shadow(0 0 10px var(--tw1))}
+body.wings .tw-arc{stroke-width:10}
+body.wings .tw-center{top:auto;bottom:160px;width:20%}
+body.wings .tw-center b{font-size:46px}
+body.wings .tw-rmini{display:block;margin-top:2px}
+body.wings .tw-rmini b{display:inline!important;font-size:15px!important;text-shadow:none!important}
+body.wings .tw-eq{position:fixed;left:18%;right:18%;top:64px;height:70px;gap:2px;margin:0}
+body.wings .tw-eq i{width:auto;flex:1;border-radius:1px}
+body.wings .tw-car{top:30%;width:19%}
+body.wings .tw-gear{top:24%}
+body.wings .tw-stats{top:auto;bottom:118px}
+body.wings .tw-right.as-player .tw-inner,body.wings .tw-right.as-player .tw-fuel,body.wings .tw-right.as-player .tw-track{display:none}
+body.wings .tw-dock{height:100px;background:linear-gradient(transparent,rgba(var(--twrgb),.12));border-top:1px solid rgba(var(--twrgb),.35)}
+body.wings .tw-app .ic{width:48px;height:48px;font-size:22px}
+body.wings .tw-center{transform:none;left:40%}
+body.wings .tw-eq{top:70px;height:80px;left:14%;right:14%}

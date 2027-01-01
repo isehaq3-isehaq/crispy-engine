@@ -199,6 +199,12 @@
       <path d="M492 150 L532 150 L640 470 Q512 500 384 470 Z" fill="url(#twRoadG)"/>
       <path d="M384 470 Q512 500 640 470" stroke="var(--tw1)" stroke-width="3" fill="none" opacity=".8"/>
       <g id="twLanes" fill="var(--tw4)" opacity=".55"></g>
+      <g class="tw-wing" fill="none">
+        <path d="M0 120 L1024 120" class="wl0"/>
+        <path d="M330 330 L452 150" class="wl"/><path d="M694 330 L572 150" class="wl"/>
+        <path d="M400 380 L624 380" class="wg"/><path d="M430 330 L594 330" class="wg"/><path d="M455 290 L569 290" class="wg"/><path d="M473 258 L551 258" class="wg"/>
+        <path d="M512 150 L512 420 M470 150 L380 420 M554 150 L644 420" class="wg"/>
+      </g>
     </svg>
     <div class="tw-dial tw-left">
       <svg viewBox="0 0 300 300">
@@ -242,7 +248,7 @@
       </div>
     </div>
     <div class="tw-center">
-      <b id="twSpeed">0</b><small>كم / ساعة</small>
+      <b id="twSpeed">0</b><small>كم / ساعة</small><small class="tw-rmini">المتبقي <b id="twRangeMini">—</b> كم</small>
       <div class="tw-eq" id="twEq"></div>
     </div>
     <img class="tw-car" src="img_camry_rear.webp" alt="">
@@ -326,6 +332,7 @@
           <option value="sport">رياضي</option>
           <option value="super">سوبر كار</option>
           <option value="twin">دائرتين (برتقالي نيون)</option>
+          <option value="wings">أجنحة (ذهبي)</option>
         </select>
       </label>
       <label>السمة
@@ -341,6 +348,7 @@
           <option value="player">مشغل الأغاني</option>
         </select>
       </label>
+      <label class="check"><input type="checkbox" id="sTwinViz"> الأعمدة تهتز مع الموسيقى (دائرتين/أجنحة)</label>
       <label>لون واجهة «دائرتين»
         <select id="sTwinColor">
           <option value="orange">برتقالي</option>

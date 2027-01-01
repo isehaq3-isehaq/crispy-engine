@@ -27,7 +27,7 @@
   ];
   const DEF = {
     tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', twinColor: 'orange', twinLeft: 'clock', zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', twinColor: 'orange', twinLeft: 'clock', twinViz: true, zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -190,7 +190,9 @@
     document.body.classList.toggle('sport', S.style === 'sport' || S.style === 'super');
     document.body.classList.toggle('super', S.style === 'super');
     document.body.className = document.body.className.replace(/twc-\w+/g, '').trim(); if (S.twinColor && S.twinColor !== 'orange') document.body.classList.add('twc-' + S.twinColor);
-    document.body.classList.toggle('twin', S.style === 'twin'); $('twinView').hidden = S.style !== 'twin';
+    const tw = S.style === 'twin' || S.style === 'wings';
+    document.body.classList.toggle('twin', tw); document.body.classList.toggle('wings', S.style === 'wings'); $('twinView').hidden = !tw;
+    if (S.style === 'wings' && (S.twinColor || 'orange') === 'orange') document.body.classList.add('twc-amber');   // الأجنحة ذهبية افتراضياً
   }
 
   /* ---------- الوقود والمدى ---------- */
@@ -517,7 +519,8 @@
     for (let i = 0; i < 60; i++) { const a = i * 6 * Math.PI / 180, big = i % 5 === 0, r1 = big ? 112 : 120, r2 = 128;
       tk += `<line x1="${150 + r1 * Math.sin(a)}" y1="${150 - r1 * Math.cos(a)}" x2="${150 + r2 * Math.sin(a)}" y2="${150 - r2 * Math.cos(a)}" class="${big ? 'b' : ''}"/>`; }
     $('twTicks').innerHTML = tk;
-    $('twEq').innerHTML = '<i></i>'.repeat(15);
+    $('twEq').innerHTML = '<i></i>'.repeat(44);
+    const isTw = () => S.style === 'twin' || S.style === 'wings', isW = () => S.style === 'wings';
     const eq = [...$('twEq').children];
     document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
     // مشغل الأغاني في الدائرة اليسار: العنوان وصورة الألبوم من أي مشغل (مشغل الأضواء أولاً)
@@ -530,9 +533,12 @@
       if (!Android.launch(pkg) && pkg !== ADWA) Android.launch(ADWA);
     };
     function player() {
-      const on = S.twinLeft === 'player';
+      const w = isW(), on = w || S.twinLeft === 'player';
+      const host = document.querySelector(w ? '.tw-right' : '.tw-left');   // الأجنحة: الساعة يساراً والمشغل يميناً
+      if ($('twPlayer').parentNode !== host) host.appendChild($('twPlayer'));
       $('twPlayer').hidden = !on;
-      document.querySelector('.tw-left').classList.toggle('as-player', on);
+      document.querySelector('.tw-left').classList.toggle('as-player', on && !w);
+      document.querySelector('.tw-right').classList.toggle('as-player', on && w);
       if (!on || !NATIVE || !Android.nowPlaying) return;
       try { np = JSON.parse(Android.nowPlaying(false)) || {}; } catch (e) { np = {}; }
       $('twAllow').hidden = np.ok !== false;
@@ -557,7 +563,7 @@
     }
     function item(k, n, a, fn, longFn) {
       const b = document.createElement('button'); b.className = 'tw-app';
-      const t = n > 1 ? k / (n - 1) : .5, x = 14 + t * 72, y = 10 + Math.pow((t - .5) * 2, 2) * 46;  // قوس يرتفع عند الطرفين
+      const t = n > 1 ? k / (n - 1) : .5, x = 14 + t * 72, y = isW() ? 8 : 10 + Math.pow((t - .5) * 2, 2) * 46;  // قوس يرتفع عند الطرفين
       b.style.left = x + '%'; b.style.bottom = y + 'px';
       const real = NATIVE && a.target && !/^(https?:|geo:|intent:)/.test(a.target) ? Android.appIcon(a.target) : '';
       b.innerHTML = real ? '<img class="ic real" alt="">' : `<span class="ic" style="background:${a.color || '#37474f'}">${a.icon || '◻'}</span>`;
@@ -579,12 +585,35 @@
         h += `<rect x="${512 - w / 2}" y="${y}" width="${w}" height="${hh}" rx="${w / 2}"/>`; }
       $('twLanes').innerHTML = h;
     }
+    // اهتزاز مع الموسيقى: طيف الصوت الحقيقي من الشاشة إن توفر
+    let vizOn = false, vizTry = 0, vizAt = 0, vizLv = null, vizPermAsked = false;
+    function vizTick(t) {
+      const want = NATIVE && Android.vizStart && isTw() && S.twinViz !== false && !document.hidden;
+      if (!want) { if (vizOn) { Android.vizStop(); vizOn = false; } vizLv = null; return; }
+      if (!vizOn && t - vizTry > 10000) { vizTry = t;
+        const r = Android.vizStart(44);
+        if (r === 'on') vizOn = true; else if (r === 'perm') { if (vizPermAsked) vizTry = t + 1e9; vizPermAsked = true; } }
+      if (vizOn && t - vizAt > 45) { vizAt = t; const l = Android.vizLevels(); vizLv = l ? l.split(',').map(Number) : null; }
+    }
     function loop(t) {
-      if (S.style === 'twin' && !document.hidden) {
+      vizTick(t);
+      if (isTw() && !document.hidden && vizLv) {
+        const nb = isW() ? 44 : 15;
+        eq.forEach((e, i) => { if (i >= nb) return;
+          const j = isW() ? i : (i < 8 ? 7 - i : i - 7) * 2;   // دائرتين: الجهير بالوسط
+          const v = (vizLv[Math.min(vizLv.length - 1, j)] || 0) / 99;
+          e.style.height = (4 + v * (isW() ? 66 : 56)) + 'px'; });
+        const bass = ((vizLv[0] || 0) + (vizLv[1] || 0) + (vizLv[2] || 0)) / 297;
+        $('twArt').style.transform = `scale(${1 + bass * 0.09})`;
+        document.querySelector('.tw-car').style.filter = `drop-shadow(0 10px ${14 + bass * 30}px rgba(var(--twrgb),${0.45 + bass * 0.5}))`;
+        lanes(Math.min(.1, (t - lastT) / 1000)); lastT = t; requestAnimationFrame(loop); return;
+      }
+      if (isTw() && !document.hidden) {
         const dt = Math.min(.1, (t - lastT) / 1000);
         lanes(dt);
         const lvl = live.rpm ? Math.min(1, live.rpm / 6000) : Math.min(1, live.speed / 140);
-        eq.forEach((e, i) => { const c = 1 - Math.abs(i - 7) / 8; e.style.height = (6 + c * (10 + lvl * 44) * (0.55 + 0.45 * Math.sin(t / 160 + i * 1.7) ** 2)) + 'px'; });
+        const nb = isW() ? 44 : 15, mid = (nb - 1) / 2;
+        eq.forEach((e, i) => { if (i >= nb) return; const c = isW() ? 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(i * 2.3) * Math.cos(i * 0.7)) : 1 - Math.abs(i - mid) / (mid + 1); e.style.height = (6 + c * (10 + lvl * 44) * (0.55 + 0.45 * Math.sin(t / 160 + i * 1.7) ** 2)) + 'px'; });
       }
       lastT = t; requestAnimationFrame(loop);
     }
@@ -612,8 +641,8 @@
       b.addEventListener('pointerleave', () => { if (t) { clearTimeout(t); t = null; } });
       b.addEventListener('contextmenu', e => e.preventDefault()); }
     setInterval(() => {
-      if (S.style !== 'twin') { if (moved) panelClose(); return; }
-      const k = JSON.stringify(S.apps.slice(0, 6)); if (k !== dockKey) { dockKey = k; dock(); }
+      if (!isTw()) { if (moved) panelClose(); return; }
+      const k = S.style + JSON.stringify(S.apps.slice(0, 6)); if (k !== dockKey) { dockKey = k; dock(); }
       const d = new Date(), h = d.getHours() % 12, m = d.getMinutes(), sc = d.getSeconds();
       player();
       $('twH').setAttribute('transform', `rotate(${h * 30 + m / 2} 150 150)`);
@@ -623,7 +652,7 @@
       $('twDate').textContent = ($('hijri').textContent || $('date').textContent);
       $('twSpeed').textContent = $('speed').textContent;
       $('twSpeed').classList.toggle('over', $('speed').classList.contains('over'));
-      $('twRange').textContent = $('range').textContent;
+      $('twRange').textContent = $('range').textContent; $('twRangeMini').textContent = $('range').textContent;
       const fp = Math.round(fuelPct());
       $('twFuelPct').textContent = fmtNum(fp);
       $('twFuel').setAttribute('stroke-dasharray', `${fp * 0.75} 100`);
@@ -686,7 +715,7 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop', sVaMode: 'vaMode', sTwinColor: 'twinColor', sTwinLeft: 'twinLeft' };
+  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop', sVaMode: 'vaMode', sTwinColor: 'twinColor', sTwinLeft: 'twinLeft', sTwinViz: 'twinViz' };
   let snapshot;
   $('sCar').innerHTML = Object.entries(CARS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('');
   $('sCar').onchange = () => { const P = CARS[$('sCar').value]; if (P) $('sTank').value = P.tank; };
