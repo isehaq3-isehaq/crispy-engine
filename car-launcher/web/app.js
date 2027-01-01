@@ -639,27 +639,65 @@
     $('twMapBtn').onclick = () => panelOpen($('navCard'));
     $('twFuelBtn').onclick = () => panelOpen(document.querySelector('.fuel-card'));
     // قائمة الأغاني: اختر واشغّل في مشغل الأضواء دون فتحه
-    let songs = null;
+    let songs = null, sView = 'songs', sAlbum = null;
+    const artCache = {};
+    const mmS = ms => { const t = Math.round(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+    function songRow(x, box) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-srow';
+      b.innerHTML = '<span class="tw-sn"></span><span class="tw-sa"></span><i></i>';
+      b.children[0].textContent = x.t; b.children[1].textContent = [x.a, sView === 'songs' ? x.al : ''].filter(Boolean).join(' · '); b.children[2].textContent = mmS(x.d);
+      b.onclick = () => { try { Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
+      box.appendChild(b);
+    }
+    function lazyArt(img, al) {
+      if (artCache[al.ai] !== undefined) { if (artCache[al.ai]) img.src = artCache[al.ai]; return; }
+      const io = new IntersectionObserver(es => { if (!es[0].isIntersecting) return; io.disconnect();
+        setTimeout(() => { let d = ''; try { d = Android.albumArt(String(al.ai), String(al.first)) || ''; } catch (e) {} artCache[al.ai] = d; if (d) img.src = d; }, 0); });
+      io.observe(img.parentNode);   // الصورة مخفية قبل التحميل فلا تُرصد هي نفسها
+    }
+    function albums() {
+      const m = new Map();
+      for (const x of songs || []) { const k = x.ai || x.al; let a = m.get(k); if (!a) m.set(k, a = { ai: x.ai, name: x.al || 'بدون ألبوم', artist: x.a, first: x.id, list: [] }); a.list.push(x); if (a.artist !== x.a) a.artist = a.artist && x.a ? 'فنانون متعددون' : (a.artist || x.a); }
+      return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    }
     function songsRender() {
       const q = $('twSongQ').value.trim().toLowerCase(), box = $('twSList');
-      const l = (songs || []).filter(x => !q || (x.t + ' ' + x.a).toLowerCase().includes(q)).slice(0, 300);
-      const mm = ms => { const t = Math.round(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
-      box.innerHTML = '';
-      if (!l.length) { box.innerHTML = '<p class="tw-sempty">' + (songs ? 'لا توجد أغانٍ' : 'جاري التحميل…') + '</p>'; return; }
-      for (const x of l) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-srow';
-        b.innerHTML = '<span class="tw-sn"></span><span class="tw-sa"></span><i></i>';
-        b.children[0].textContent = x.t; b.children[1].textContent = x.a || ''; b.children[2].textContent = mm(x.d);
-        b.onclick = () => { try { Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
-        box.appendChild(b);
+      const has = x => !q || (x.t + ' ' + x.a + ' ' + (x.al || '')).toLowerCase().includes(q);
+      document.querySelectorAll('.tw-stabs [data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === sView); b.hidden = !!sAlbum; });
+      $('twSBack').hidden = !sAlbum;
+      box.innerHTML = ''; box.classList.toggle('grid', sView === 'albums' && !sAlbum);
+      if (!songs) { box.innerHTML = '<p class="tw-sempty">جاري التحميل…</p>'; return; }
+      if (sAlbum) {
+        const hd = document.createElement('div'); hd.className = 'tw-ahead'; hd.innerHTML = '<img alt=""><div><b></b><span></span></div>';
+        hd.querySelector('b').textContent = sAlbum.name; hd.querySelector('span').textContent = (sAlbum.artist || '') + ' · ' + sAlbum.list.length + ' أغنية';
+        lazyArt(hd.querySelector('img'), sAlbum); box.appendChild(hd);
+        sAlbum.list.filter(has).forEach(x => songRow(x, box)); return;
       }
+      if (sView === 'albums') {
+        const l = albums().filter(a => !q || (a.name + ' ' + a.artist).toLowerCase().includes(q) || a.list.some(has));
+        if (!l.length) { box.innerHTML = '<p class="tw-sempty">لا توجد ألبومات</p>'; return; }
+        for (const a of l.slice(0, 400)) {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-alb';
+          b.innerHTML = '<div class="tw-acov"><img alt=""><span>💿</span></div><b></b><small></small>';
+          b.querySelector('b').textContent = a.name; b.querySelector('small').textContent = a.list.length + ' أغنية' + (a.artist ? ' · ' + a.artist : '');
+          const img = b.querySelector('img'); img.onload = () => b.classList.add('art'); lazyArt(img, a);
+          b.onclick = () => { sAlbum = a; $('twSongQ').value = ''; songsRender(); box.scrollTop = 0; };
+          box.appendChild(b);
+        }
+        return;
+      }
+      const l = songs.filter(has).slice(0, 300);
+      if (!l.length) { box.innerHTML = '<p class="tw-sempty">لا توجد أغانٍ</p>'; return; }
+      l.forEach(x => songRow(x, box));
     }
+    document.querySelectorAll('.tw-stabs [data-v]').forEach(b => b.onclick = () => { sView = b.dataset.v; sAlbum = null; songsRender(); $('twSList').scrollTop = 0; });
+    $('twSBack').onclick = () => { sAlbum = null; songsRender(); };
     $('twSongQ').oninput = songsRender;
     $('twSongsBtn').onclick = () => {
       if (!NATIVE || !Android.songList) return toast('القائمة تعمل على الشاشة فقط', 2500);
       let r = {}; try { r = JSON.parse(Android.songList() || '{}'); } catch (e) {}
       if (r.perm === false) { try { Android.openMediaAccess(); } catch (e) {} return toast('وافق على إذن ملفات الصوت ثم اضغط «الأغاني» مرة ثانية', 4000); }
-      songs = r.list || []; $('twSongQ').value = ''; $('twSongs').hidden = false; panelOpen($('twSongs')); songsRender();
+      songs = r.list || []; sAlbum = null; $('twSongQ').value = ''; $('twSongs').hidden = false; panelOpen($('twSongs')); songsRender();
     };
     { const b = $('twPbBtn'); let t = null;   // نفس زر الاستغفار: لمسة تعد (إن فُعّلت) ومطوّل لتعيين أزرار المقود
       b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = null; startSwcLearn(); }, 700); });
