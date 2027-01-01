@@ -282,4 +282,16 @@ object NowPlaying {
         val o = ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.JPEG, 80, o)
         return "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
     }
+
+    /** أغنية الهاتف عبر بلوتوث الشاشة (وحدة 2 في خدمة FYT: 0=العنوان، 1=الفنان، 3=المدة) */
+    fun btStatus(): String {
+        fun str(k: String) = (FytCan.get(k) ?: "").let { if (it.startsWith("s:")) it.substring(2) else "" }.trim().takeIf { it != "null" } ?: ""
+        val title = str("2:0"); val artist = str("2:1")
+        val dur = FytCan.get("2:3")?.trim()?.toLongOrNull() ?: 0L
+        val at = FytCan.at("2:0")
+        val pos = if (at > 0) System.currentTimeMillis() - at else 0L
+        return JSONObject().put("ok", true).put("pkg", "bt").put("src", "bt").put("title", title).put("artist", artist)
+            .put("dur", dur).put("pos", if (dur > 0) minOf(pos, dur) else 0L).put("age", pos).put("playing", title.isNotEmpty() && (dur == 0L || pos < dur + 5000))
+            .put("artKey", "").toString()
+    }
 }

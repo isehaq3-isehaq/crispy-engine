@@ -523,15 +523,25 @@
     $('twEq').innerHTML = '<i></i>'.repeat(44);
     const isTw = () => S.style === 'twin' || S.style === 'wings', isW = () => S.style === 'wings';
     const eq = [...$('twEq').children];
-    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && Android.lpCmd ? Android.lpCmd(b.dataset.k) : Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, S.musicApp || '') : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
+    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && srcBt && Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, 'com.syu.bt') : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && Android.lpCmd ? Android.lpCmd(b.dataset.k) : Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, S.musicApp || '') : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
     // مشغل الأغاني في الدائرة اليسار: العنوان وصورة الألبوم من أي مشغل (مشغل الأضواء أولاً)
     const ADWA = 'com.adwakamma.player';
     const internal = () => !S.musicApp || S.musicApp === 'internal';   // مشغل اللانشر المدمج (الافتراضي)
-    const NPs = w => internal() && Android.lpStatus ? Android.lpStatus(w) : Android.nowPlaying(w);
+    // المصدر: مشغل اللانشر إن كان يشغّل، وإلا أغنية الهاتف عبر البلوتوث إن كانت حديثة
+    let srcBt = false;
+    const NPs = w => {
+      if (!(internal() && Android.lpStatus)) { srcBt = false; return Android.nowPlaying(w); }
+      const lp = Android.lpStatus(w); let o = {}; try { o = JSON.parse(lp); } catch (e) {}
+      if (o.state === 'play' || o.state === 'loading' || !Android.btStatus) { srcBt = false; return lp; }
+      let b = {}; try { b = JSON.parse(Android.btStatus()); } catch (e) {}
+      if (b.title && b.age < Math.max((b.dur || 0) + 120000, 900000)) { srcBt = true; return JSON.stringify(b); }
+      srcBt = false; return lp;
+    };
     let np = {}, artKey = null;
     $('twAllow').onclick = () => NATIVE && Android.openMediaAccess();
     $('twArt').onclick = () => {
       if (!NATIVE) return;
+      if (srcBt) return Android.launch('com.syu.bt');
       if (internal()) return $('twSongsBtn').click();
       const pkg = S.musicApp || np.pkg || ADWA;
       if (!Android.launch(pkg) && pkg !== ADWA) Android.launch(ADWA);
@@ -547,7 +557,8 @@
       if (!on || !NATIVE || !Android.nowPlaying) return;
       try { np = JSON.parse(NPs(false)) || {}; } catch (e) { np = {}; }
       $('twAllow').hidden = np.perm !== false;
-      $('twTitle').textContent = np.title || (np.ok === false ? 'مشغل الأغاني' : 'لا يوجد تشغيل');
+      $('twPlayer').classList.toggle('bt', !!srcBt);
+      $('twTitle').textContent = (srcBt && np.title ? 'ᛒ ' : '') + np.title || (np.ok === false ? 'مشغل الأغاني' : 'لا يوجد تشغيل');
       $('twArtist').textContent = np.artist || (np.title ? '' : internal() ? 'اضغط «الأغاني» واختر' : 'اضغط الصورة لفتح المشغل');
       $('twPlayBtn').textContent = np.playing ? '⏸' : '▶';
       $('twProg').setAttribute('stroke-dasharray', `${np.dur > 0 ? Math.min(100, np.pos / np.dur * 100) : 0} 100`);
