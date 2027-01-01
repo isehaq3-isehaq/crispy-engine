@@ -772,3 +772,14 @@ body.wings .tw-dock{height:100px;background:linear-gradient(transparent,rgba(var
 body.wings .tw-app .ic{width:48px;height:48px;font-size:22px}
 body.wings .tw-center{transform:none;left:40%}
 body.wings .tw-eq{top:70px;height:80px;left:14%;right:14%}
+
+/* التحديث */
+.upd-box{display:flex;flex-direction:column;gap:10px}
+.upd-cur{font-size:16px}.upd-cur b{font-size:20px}
+.upd-st{font-size:17px;font-weight:700}
+.upd-st.available{color:#ffb300}.upd-st.uptodate{color:#2ecc71}.upd-st.error{color:#ff5a4a}
+.upd-bar{height:12px;border-radius:6px;background:rgba(255,255,255,.1);overflow:hidden}
+.upd-bar i{display:block;height:100%;width:0;background:var(--accent,#1de9b6);transition:width .4s}
+.upd-notes{max-height:120px;overflow:auto;font-size:13px;opacity:.8;white-space:pre-wrap;margin:0}
+#btnSettings.has-upd,.tab.has-upd{position:relative}
+#btnSettings.has-upd::after,.tab.has-upd::after{content:'';position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 6px #ff3b3b}

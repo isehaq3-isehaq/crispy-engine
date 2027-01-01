@@ -541,7 +541,7 @@
       document.querySelector('.tw-right').classList.toggle('as-player', on && w);
       if (!on || !NATIVE || !Android.nowPlaying) return;
       try { np = JSON.parse(Android.nowPlaying(false)) || {}; } catch (e) { np = {}; }
-      $('twAllow').hidden = np.ok !== false;
+      $('twAllow').hidden = np.perm !== false;
       $('twTitle').textContent = np.title || (np.ok === false ? 'مشغل الأغاني' : 'لا يوجد تشغيل');
       $('twArtist').textContent = np.artist || (np.title ? '' : 'اضغط الصورة لفتح المشغل');
       $('twPlayBtn').textContent = np.playing ? '⏸' : '▶';
@@ -719,6 +719,45 @@
   let snapshot;
   $('sCar').innerHTML = Object.entries(CARS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('');
   $('sCar').onchange = () => { const P = CARS[$('sCar').value]; if (P) $('sTank').value = P.tank; };
+  /* ---------- التحديث من داخل الإعدادات ---------- */
+  const updFmt = n => fmtNum('1.0.' + n);
+  let updPoll = null;
+  function updRender() {
+    if (!NATIVE || !Android.updStatus) return;
+    let u; try { u = JSON.parse(Android.updStatus()); } catch (e) { return; }
+    $('updCur').textContent = updFmt(u.cur);
+    const st = $('updSt'), go = $('btnUpdGo');
+    const has = u.latest > u.cur;
+    $('btnSettings').classList.toggle('has-upd', has);
+    $('tabUpd').classList.toggle('has-upd', has);
+    go.hidden = !(has && ['available', 'error', 'ready', 'needperm'].includes(u.state));
+    $('updBar').hidden = u.state !== 'downloading'; $('updFill').style.width = u.pct + '%';
+    $('updNotes').hidden = !(has && u.notes); $('updNotes').textContent = u.notes || '';
+    st.className = 'upd-st ' + u.state;
+    st.textContent = {
+      idle: 'اضغط «البحث عن تحديث»', checking: 'جاري البحث…',
+      available: `يوجد إصدار جديد: ${updFmt(u.latest)} ✨`, uptodate: `لديك آخر إصدار ✅ (${updFmt(u.cur)})`,
+      downloading: `جاري التنزيل… ${fmtNum(u.pct)}٪`, ready: 'تم التنزيل — اضغط «تثبيت» في النافذة',
+      needperm: 'فعّل «السماح من هذا المصدر» ثم ارجع واضغط «تنزيل وتثبيت»',
+      error: 'تعذّر: ' + (u.err || 'تحقق من الإنترنت'),
+    }[u.state] || u.state;
+    go.textContent = u.state === 'ready' || u.state === 'needperm' ? 'تثبيت' : 'تنزيل وتثبيت';
+    const busy = u.state === 'checking' || u.state === 'downloading';
+    $('btnUpdCheck').disabled = busy;
+    if (!busy && updPoll) { clearInterval(updPoll); updPoll = null; }
+  }
+  function updWatch() { if (!updPoll) updPoll = setInterval(updRender, 500); updRender(); }
+  if (NATIVE && Android.updCheck) {
+    $('btnUpdCheck').onclick = () => { Android.updCheck(); updWatch(); };
+    $('btnUpdGo').onclick = () => { Android.updInstall(); updWatch(); };
+    document.querySelector('[data-tab="upd"]').addEventListener('click', updRender);
+    window.addEventListener('focus', () => setTimeout(updRender, 300));   // بعد الرجوع من صفحة السماح
+    const last = +localStorage.getItem('updAt') || 0;
+    setTimeout(() => {   // فحص تلقائي (مرة كل 6 ساعات)، بصمت
+      if (Date.now() - last > 6 * 3600e3) { localStorage.setItem('updAt', Date.now()); Android.updCheck(); }
+      let n = 0; const iv = setInterval(() => { updRender(); if (++n > 40) clearInterval(iv); }, 1500);
+    }, 20000);
+  }
   function openSettings() {
     snapshot = JSON.stringify(S);
     for (const [id, k] of Object.entries(fields)) { const el = $(id); el.type === 'checkbox' ? el.checked = S[k] : el.value = S[k]; }

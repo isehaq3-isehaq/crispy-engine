@@ -1,120 +1,120 @@
 package com.carlauncher.app
 
-import android.content.ComponentName
+import android.Manifest
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Icon
-import android.media.MediaMetadata
-import android.media.session.MediaController
-import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import android.service.notification.NotificationListenerService
+import android.provider.MediaStore
 import android.util.Base64
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
-/** يلزم لقراءة الأغنية الحالية (العنوان والصورة) من أي مشغل */
-class MediaListener : NotificationListenerService() {
-    override fun onListenerConnected() { MediaListenerRef.svc = this }
-    override fun onListenerDisconnected() { if (MediaListenerRef.svc === this) MediaListenerRef.svc = null }
-}
-
 /**
- * الأغنية الحالية من أي مشغل: من جلسة الوسائط (MediaSession)،
- * وإلا من إشعار المشغل (مثل مشغل الأضواء) — العنوان والفنان وصورة الألبوم.
+ * الأغنية الحالية بدون أي صلاحية حساسة (صلاحية قراءة الإشعارات تجعل Play Protect يحظر التطبيق):
+ * نستقبل بث «تغيّر الأغنية» الذي ترسله المشغلات (com.android.music.metachanged وأشباهه)،
+ * والصورة من ملف الأغنية نفسه (id أو path في البث).
  */
 object NowPlaying {
     const val ADWA = "com.adwakamma.player"
-    private var artKey = ""; private var artData = ""
+    private val ACTIONS = listOf(
+        "com.android.music.metachanged", "com.android.music.playstatechanged", "com.android.music.playbackcomplete",
+        "$ADWA.metachanged", "$ADWA.playstatechanged",
+        "com.spotify.music.metadatachanged", "com.spotify.music.playbackstatechanged",
+        "com.sec.android.app.music.metachanged", "com.sec.android.app.music.playstatechanged",
+        "com.miui.player.metachanged", "com.htc.music.metachanged", "com.andrew.apollo.metachanged",
+        "com.maxmpz.audioplayer.TRACK_CHANGED", "com.maxmpz.audioplayer.STATUS_CHANGED",
+        "com.syu.music.metachanged", "com.android.music.musicservicecommand")
+    @Volatile private var title = ""; @Volatile private var artist = ""; @Volatile private var pkg = ""
+    @Volatile private var playing = false; @Volatile private var pos = 0L; @Volatile private var dur = 0L; @Volatile private var at = 0L
+    @Volatile private var artKey = ""; @Volatile private var artData = ""
+    private var registered = false
+    private lateinit var app: Context
 
-    fun allowed(ctx: Context): Boolean {
-        val s = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
-        return s.contains(ctx.packageName)
+    fun register(ctx: Context) {
+        if (registered) return
+        app = ctx.applicationContext
+        val f = IntentFilter(); ACTIONS.forEach { f.addAction(it) }
+        val r = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { onMeta(i) } }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_EXPORTED) else app.registerReceiver(r, f)
+            registered = true
+        } catch (_: Exception) {}
     }
 
-    fun openAccess(ctx: Context) {
-        try { ctx.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (e: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
+    private fun onMeta(i: Intent) {
+        val a = i.action ?: return
+        if (a.endsWith("musicservicecommand")) return
+        val ex = i.extras ?: return
+        fun str(vararg k: String) = k.firstNotNullOfOrNull { ex.get(it)?.toString()?.takeIf { s -> s.isNotBlank() } }
+        fun num(vararg k: String) = k.firstNotNullOfOrNull { (ex.get(it) as? Number)?.toLong() ?: ex.get(it)?.toString()?.toLongOrNull() }
+        str("track", "title", "trackname")?.let { title = it }
+        str("artist", "artistname")?.let { artist = it }
+        if (ex.containsKey("playing")) playing = ex.getBoolean("playing") else if (ex.containsKey("isplaying")) playing = ex.getBoolean("isplaying") else if (a.contains("meta")) playing = true
+        num("duration", "length")?.let { dur = it }
+        pos = num("position", "pos") ?: if (a.contains("meta")) 0 else pos
+        at = System.currentTimeMillis()
+        pkg = when { a.startsWith(ADWA) -> ADWA; a.startsWith("com.spotify") -> "com.spotify.music"; a.startsWith("com.sec") -> "com.sec.android.app.music"
+            a.startsWith("com.maxmpz") -> "com.maxmpz.audioplayer"; else -> str("package", "pkg") ?: pkg }
+        // الصورة: مسار الملف/الرابط، أو رقم الأغنية في مكتبة الجهاز
+        val path = str("path", "data", "uri", "file")
+        val id = num("id", "audioId", "songId") ?: -1
+        val key = "$title|$artist|$path|$id"
+        if (key != artKey) {
+            artKey = key; artData = ""
+            Thread { artData = loadArt(path, id) }.start()
+        }
     }
 
-    private fun controllers(ctx: Context): List<MediaController> = try {
-        val m = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-        m.getActiveSessions(ComponentName(ctx, MediaListener::class.java))
-    } catch (e: Exception) { emptyList() }
+    private fun loadArt(path: String?, id: Long): String = try {
+        val r = MediaMetadataRetriever()
+        when {
+            path != null && (path.startsWith("content:") || path.startsWith("file:")) -> r.setDataSource(app, Uri.parse(path))
+            path != null -> r.setDataSource(path)
+            id > 0 -> r.setDataSource(app, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id))
+            else -> return ""
+        }
+        val pic = r.embeddedPicture; r.release()
+        if (pic == null) "" else {
+            var b = BitmapFactory.decodeByteArray(pic, 0, pic.size)
+            val sc = 320f / maxOf(b.width, b.height)
+            if (sc < 1) b = Bitmap.createScaledBitmap(b, (b.width * sc).toInt(), (b.height * sc).toInt(), true)
+            val o = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 82, o)
+            "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
+        }
+    } catch (e: Exception) { "" }
 
-    private fun pick(ctx: Context): MediaController? {
-        val cs = controllers(ctx)
-        return cs.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: cs.firstOrNull { it.packageName == ADWA } ?: cs.firstOrNull()
+    /** إذن قراءة ملفات الأغاني (لصورة الألبوم) */
+    fun askPerm(act: Activity) {
+        val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (Build.VERSION.SDK_INT >= 23 && act.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) act.requestPermissions(arrayOf(p), 11)
+    }
+    fun hasPerm(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return true
+        val p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        return ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun enc(b: Bitmap?, key: String): String {
-        if (b == null) return ""
-        if (key == artKey) return artData
-        val sz = 320; val sc = sz.toFloat() / maxOf(b.width, b.height)
-        val s = if (sc < 1) Bitmap.createScaledBitmap(b, (b.width * sc).toInt().coerceAtLeast(1), (b.height * sc).toInt().coerceAtLeast(1), true) else b
-        val o = ByteArrayOutputStream(); s.compress(Bitmap.CompressFormat.JPEG, 82, o)
-        artKey = key; artData = "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
-        return artData
-    }
-
-    /** withArt=false: بدون الصورة (تُطلب فقط عند تغيّر artKey) */
     fun status(ctx: Context, withArt: Boolean): String {
-        val o = JSONObject().put("ok", allowed(ctx))
-        if (!allowed(ctx)) return o.toString()
-        val c = pick(ctx)
-        if (c != null) {
-            val md = c.metadata; val st = c.playbackState
-            val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: ""
-            val artist = md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""
-            val bmp = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-            val key = c.packageName + "|" + title + "|" + artist + "|" + (bmp?.generationId ?: 0)
-            o.put("src", "session").put("pkg", c.packageName).put("title", title).put("artist", artist)
-                .put("playing", st?.state == PlaybackState.STATE_PLAYING)
-                .put("pos", st?.position ?: 0).put("dur", md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0)
-                .put("artKey", if (bmp != null) key else "")
-            if (withArt && bmp != null) o.put("art", enc(bmp, key))
-            return o.toString()
-        }
-        // بدون جلسة: إشعار المشغل
-        val n = try { MediaListenerRef.active()?.firstOrNull { it.packageName == ADWA } ?: MediaListenerRef.active()?.firstOrNull { it.notification.extras.containsKey("android.mediaSession") } } catch (e: Exception) { null }
-        if (n != null) {
-            val ex = n.notification.extras
-            val title = ex.getCharSequence("android.title")?.toString() ?: ""
-            val artist = ex.getCharSequence("android.text")?.toString() ?: ""
-            var bmp: Bitmap? = null
-            try {
-                bmp = if (Build.VERSION.SDK_INT >= 23) (n.notification.getLargeIcon()?.loadDrawable(ctx) as? BitmapDrawable)?.bitmap else null
-            } catch (_: Exception) {}
-            if (bmp == null) bmp = try { ex.getParcelable("android.largeIcon") as? Bitmap } catch (_: Exception) { null }
-            val key = n.packageName + "|" + title + "|" + artist + "|" + (bmp?.generationId ?: 0)
-            o.put("src", "notif").put("pkg", n.packageName).put("title", title).put("artist", artist).put("playing", true)
-                .put("artKey", if (bmp != null) key else "")
-            if (withArt && bmp != null) o.put("art", enc(bmp, key))
-        }
+        register(ctx)
+        val p = if (playing && at > 0) pos + (System.currentTimeMillis() - at) else pos
+        val o = JSONObject().put("ok", true).put("perm", hasPerm(ctx)).put("pkg", pkg).put("title", title).put("artist", artist)
+            .put("playing", playing).put("pos", if (dur > 0) p.coerceAtMost(dur) else 0).put("dur", dur)
+            .put("artKey", if (artData.isNotEmpty()) artKey else "")
+        if (withArt && artData.isNotEmpty()) o.put("art", artData)
         return o.toString()
     }
 
-    /** تحكم مباشر بالمشغل الحالي، وإلا أزرار الوسائط العامة */
     fun cmd(ctx: Context, what: String) {
-        val c = if (allowed(ctx)) pick(ctx) else null
-        val t = c?.transportControls
-        if (t == null) { Voice.mediaKey(ctx, what); return }
-        when (what) {
-            "next" -> t.skipToNext(); "prev" -> t.skipToPrevious()
-            "play" -> if (c?.playbackState?.state == PlaybackState.STATE_PLAYING) t.pause() else t.play()
-            "pause" -> t.pause()
-            else -> Voice.mediaKey(ctx, what)
-        }
+        if (what == "play") playing = !playing
+        Voice.mediaKey(ctx, what)
     }
-}
-
-/** مرجع لخدمة الإشعارات (لقراءة إشعار المشغل إن لم يكن له جلسة وسائط) */
-object MediaListenerRef {
-    @Volatile var svc: NotificationListenerService? = null
-    fun active() = svc?.activeNotifications?.toList()
 }

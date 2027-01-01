@@ -227,7 +227,7 @@
           <button type="button" data-k="play" aria-label="تشغيل/إيقاف" id="twPlayBtn">⏯</button>
           <button type="button" data-k="next" aria-label="التالي">⏭</button>
         </div>
-        <button type="button" class="tw-allow" id="twAllow" hidden>اسمح بعرض الأغنية الحالية</button>
+        <button type="button" class="tw-allow" id="twAllow" hidden>اسمح بعرض صور الأغاني</button>
       </div>
     </div>
     <div class="tw-dial tw-right">
@@ -274,6 +274,7 @@
       <button type="button" class="tab" data-tab="display">العرض</button>
       <button type="button" class="tab" data-tab="alerts">التنبيهات</button>
       <button type="button" class="tab native-only" data-tab="diag">تشخيص</button>
+      <button type="button" class="tab native-only" data-tab="upd" id="tabUpd">تحديث</button>
     </div>
 
     <div class="pane active" data-pane="car">
@@ -408,6 +409,20 @@
       <p class="hint">اختر خلفية جاهزة أو صورة من الجهاز لكل جزء. التغيير يُطبَّق فوراً.</p>
       <div id="bgEditor" class="bg-editor"></div>
       <label>تعتيم الصور (لوضوح الأرقام)<input type="range" id="bgDim" min="0" max="85" step="5" style="width:220px"></label>
+    </div>
+
+    <div class="pane" data-pane="upd">
+      <div class="upd-box">
+        <p class="upd-cur">الإصدار الحالي: <b id="updCur">—</b></p>
+        <p class="upd-st" id="updSt">اضغط «البحث عن تحديث»</p>
+        <div class="upd-bar" id="updBar" hidden><i id="updFill"></i></div>
+        <pre class="upd-notes" id="updNotes" hidden></pre>
+        <div class="obd-row">
+          <button type="button" class="btn" id="btnUpdCheck">البحث عن تحديث</button>
+          <button type="button" class="btn" id="btnUpdGo" hidden>تنزيل وتثبيت</button>
+        </div>
+        <p class="hint">يفحص اللانشر وجود إصدار جديد تلقائياً كل ما تشغّل السيارة، وتظهر نقطة حمراء على ⚙ إذا فيه تحديث. أول مرة قد يطلب أندرويد السماح «بتثبيت التطبيقات من هذا المصدر»: فعّله ثم ارجع واضغط «تنزيل وتثبيت» مرة ثانية. إعداداتك وبياناتك تبقى كما هي بعد التحديث.</p>
+      </div>
     </div>
 
     <div class="pane" data-pane="diag">

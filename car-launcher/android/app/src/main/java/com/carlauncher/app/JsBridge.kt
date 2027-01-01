@@ -76,10 +76,13 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun mediaKey(what: String) = Voice.mediaKey(act, what)
     @JavascriptInterface fun nowPlaying(withArt: Boolean): String = try { NowPlaying.status(act, withArt) } catch (e: Exception) { "{}" }
     @JavascriptInterface fun mediaCmd(what: String) = NowPlaying.cmd(act, what)
+    @JavascriptInterface fun updCheck() = Updater.check(act)
+    @JavascriptInterface fun updInstall() { if (Updater.state == "ready" || Updater.state == "needperm") Updater.openInstaller(act) else Updater.install(act) }
+    @JavascriptInterface fun updStatus(): String = Updater.status(act)
     @JavascriptInterface fun vizStart(n: Int): String { var r = ""; val l = Object(); act.runOnUiThread { r = Viz.start(act, n); synchronized(l) { l.notifyAll() } }; synchronized(l) { try { l.wait(1500) } catch (_: Exception) {} }; return r }
     @JavascriptInterface fun vizStop() { act.runOnUiThread { Viz.stop() } }
     @JavascriptInterface fun vizLevels(): String = Viz.levels()
-    @JavascriptInterface fun openMediaAccess() = NowPlaying.openAccess(act)
+    @JavascriptInterface fun openMediaAccess() { act.runOnUiThread { NowPlaying.askPerm(act) } }
     @JavascriptInterface fun volume(dir: Int) = Voice.volume(act, dir)
     @JavascriptInterface fun quranPlay(urls: String, titles: String, start: Int) = QuranPlayer.play(act, urls, titles, start)
     @JavascriptInterface fun quranCmd(c: String) { when (c) { "pause" -> QuranPlayer.pause(); "resume" -> QuranPlayer.resume(); "next" -> QuranPlayer.next(); "prev" -> QuranPlayer.prev(); "stop" -> QuranPlayer.stop() } }
