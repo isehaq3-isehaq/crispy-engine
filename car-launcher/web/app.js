@@ -624,7 +624,7 @@
     // لوحة منبثقة: تنقل بطاقة الخريطة أو الوقود الأصلية (بكل أزرارها) ثم تعيدها مكانها
     let moved = null;
     function panelClose() {
-      if (moved) { moved.home.insertBefore(moved.el, moved.next); moved = null; }
+      if (moved) { moved.home.insertBefore(moved.el, moved.next); if (moved.el.id === 'twSongs') moved.el.hidden = true; moved = null; }
       $('twPanel').hidden = true;
       try { map && setTimeout(() => map.invalidateSize(), 50); } catch (e) {}
     }
@@ -638,6 +638,29 @@
     $('twX').onclick = panelClose;
     $('twMapBtn').onclick = () => panelOpen($('navCard'));
     $('twFuelBtn').onclick = () => panelOpen(document.querySelector('.fuel-card'));
+    // قائمة الأغاني: اختر واشغّل في مشغل الأضواء دون فتحه
+    let songs = null;
+    function songsRender() {
+      const q = $('twSongQ').value.trim().toLowerCase(), box = $('twSList');
+      const l = (songs || []).filter(x => !q || (x.t + ' ' + x.a).toLowerCase().includes(q)).slice(0, 300);
+      const mm = ms => { const t = Math.round(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+      box.innerHTML = '';
+      if (!l.length) { box.innerHTML = '<p class="tw-sempty">' + (songs ? 'لا توجد أغانٍ' : 'جاري التحميل…') + '</p>'; return; }
+      for (const x of l) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-srow';
+        b.innerHTML = '<span class="tw-sn"></span><span class="tw-sa"></span><i></i>';
+        b.children[0].textContent = x.t; b.children[1].textContent = x.a || ''; b.children[2].textContent = mm(x.d);
+        b.onclick = () => { try { Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
+        box.appendChild(b);
+      }
+    }
+    $('twSongQ').oninput = songsRender;
+    $('twSongsBtn').onclick = () => {
+      if (!NATIVE || !Android.songList) return toast('القائمة تعمل على الشاشة فقط', 2500);
+      let r = {}; try { r = JSON.parse(Android.songList() || '{}'); } catch (e) {}
+      if (r.perm === false) { try { Android.openMediaAccess(); } catch (e) {} return toast('وافق على إذن ملفات الصوت ثم اضغط «الأغاني» مرة ثانية', 4000); }
+      songs = r.list || []; $('twSongQ').value = ''; $('twSongs').hidden = false; panelOpen($('twSongs')); songsRender();
+    };
     { const b = $('twPbBtn'); let t = null;   // نفس زر الاستغفار: لمسة تعد (إن فُعّلت) ومطوّل لتعيين أزرار المقود
       b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = null; startSwcLearn(); }, 700); });
       b.addEventListener('pointerup', () => { if (t) { clearTimeout(t); t = null; if (S.pbTap) countUp('tap'); else toast('العدّ من أزرار المقود — اضغط مطولاً للتعيين، أو فعّل العدّ باللمس من نافذة الأزرار', 4000); } });

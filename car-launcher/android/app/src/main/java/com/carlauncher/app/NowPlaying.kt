@@ -127,4 +127,35 @@ object NowPlaying {
         if (what == "play") playing = !playing
         Voice.mediaKey(ctx, what)
     }
+
+    /** كل أغاني الجهاز (MediaStore) — للقائمة داخل اللانشر */
+    fun songs(ctx: Context): String {
+        if (!hasPerm(ctx)) return "{\"perm\":false,\"list\":[]}"
+        val arr = org.json.JSONArray()
+        val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATA)
+        ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, MediaStore.Audio.Media.DURATION + ">15000", null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE")?.use { c ->
+            while (c.moveToNext() && arr.length() < 3000) {
+                val a = c.getString(2) ?: ""
+                arr.put(JSONObject().put("id", c.getLong(0)).put("t", c.getString(1) ?: "").put("a", if (a == "<unknown>") "" else a).put("d", c.getLong(3)).put("p", c.getString(4) ?: ""))
+            }
+        }
+        return JSONObject().put("perm", true).put("list", arr).toString()
+    }
+
+    /** تشغيل أغنية مختارة في مشغل الأضواء (بث صريح، ثم فتح الملف بالمشغل كاحتياط) */
+    fun playSong(ctx: Context, id: Long, path: String) {
+        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        try {
+            ctx.sendBroadcast(Intent("$ADWA.play").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons"))
+                .putExtra("id", id).putExtra("path", path).putExtra("uri", uri.toString()))
+        } catch (_: Exception) {}
+        // احتياط: إن لم يستجب المشغل للبث خلال ثانيتين افتحه على الملف
+        val before = System.currentTimeMillis()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (at < before) try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/*").setPackage(ADWA)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (_: Exception) {}
+        }, 2000)
+    }
 }
