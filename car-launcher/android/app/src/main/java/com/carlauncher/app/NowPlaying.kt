@@ -80,7 +80,7 @@ object NowPlaying {
             path != null && (path.startsWith("content:") || path.startsWith("file:")) -> r.setDataSource(app, Uri.parse(path))
             path != null -> r.setDataSource(path)
             id > 0 -> r.setDataSource(app, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id))
-            else -> return ""
+            else -> throw Exception("no source")
         }
         val pic = r.embeddedPicture; r.release()
         if (pic == null) "" else {
