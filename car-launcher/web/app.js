@@ -27,7 +27,7 @@
   ];
   const DEF = {
     tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', twinColor: 'orange', twinLeft: 'clock', twinViz: true, zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', twinColor: 'orange', twinLeft: 'clock', twinViz: true, musicApp: '', musicAppName: '', zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -523,14 +523,14 @@
     $('twEq').innerHTML = '<i></i>'.repeat(44);
     const isTw = () => S.style === 'twin' || S.style === 'wings', isW = () => S.style === 'wings';
     const eq = [...$('twEq').children];
-    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
+    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, S.musicApp || '') : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
     // مشغل الأغاني في الدائرة اليسار: العنوان وصورة الألبوم من أي مشغل (مشغل الأضواء أولاً)
     const ADWA = 'com.adwakamma.player';
     let np = {}, artKey = null;
     $('twAllow').onclick = () => NATIVE && Android.openMediaAccess();
     $('twArt').onclick = () => {
       if (!NATIVE) return;
-      const pkg = np.pkg || ADWA;
+      const pkg = S.musicApp || np.pkg || ADWA;
       if (!Android.launch(pkg) && pkg !== ADWA) Android.launch(ADWA);
     };
     function player() {
@@ -646,7 +646,7 @@
       const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-srow';
       b.innerHTML = '<span class="tw-sn"></span><span class="tw-sa"></span><i></i>';
       b.children[0].textContent = x.t; b.children[1].textContent = [x.a, sView === 'songs' ? x.al : ''].filter(Boolean).join(' · '); b.children[2].textContent = mmS(x.d);
-      b.onclick = () => { try { Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
+      b.onclick = () => { try { Android.playSongIn ? Android.playSongIn(String(x.id), x.p || '', S.musicApp || '') : Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
       box.appendChild(b);
     }
     function lazyArt(img, al) {
@@ -751,9 +751,12 @@
     }
     openDrawer(i);
   }
+  function musicAppLabel() { const b = $('sMusicApp'); if (b) b.textContent = (S.musicAppName || 'مشغل الأضواء') + ' — تغيير'; }
+  musicAppLabel();
+  $('sMusicApp').onclick = () => { if (!NATIVE) return toast('على الشاشة فقط', 2000); $('settings').close(); openDrawer('music'); };
   function openDrawer(pick) {
-    const picking = typeof pick === 'number';
-    $('drawerTitle').textContent = picking ? 'اختر تطبيقاً بدل «' + S.apps[pick].name + '»' : 'كل التطبيقات';
+    const picking = typeof pick === 'number', music = pick === 'music';
+    $('drawerTitle').textContent = music ? 'اختر مشغل الأغاني' : picking ? 'اختر تطبيقاً بدل «' + S.apps[pick].name + '»' : 'كل التطبيقات';
     const g = $('drawerGrid'); g.innerHTML = '';
     getInstalled().forEach(x => {
       const b = document.createElement('button'); b.className = 'app';
@@ -761,7 +764,8 @@
       b.lastChild.textContent = x.name;
       b.onclick = () => {
         $('drawer').close();
-        if (picking) { S.apps[pick] = { name: x.name, target: x.pkg, icon: x.name.slice(0, 1), color: '#37474f' }; save(); renderApps(); }
+        if (music) { S.musicApp = x.pkg; S.musicAppName = x.name; save(); musicAppLabel(); toast('مشغل الأغاني: ' + x.name, 2500); }
+        else if (picking) { S.apps[pick] = { name: x.name, target: x.pkg, icon: x.name.slice(0, 1), color: '#37474f' }; save(); renderApps(); }
         else launch(x.pkg);
       };
       g.appendChild(b);

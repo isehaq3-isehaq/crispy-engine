@@ -114,18 +114,29 @@ object NowPlaying {
         return o.toString()
     }
 
-    fun cmd(ctx: Context, what: String) {
-        // مشغل الأضواء: بث صريح لمستقبل أزراره (أزرار الوسائط العامة تذهب لمشغل الشاشة فيأخذ الصوت)
-        val adwa = pkg == ADWA || (pkg.isEmpty() && try { ctx.packageManager.getPackageInfo(ADWA, 0); true } catch (_: Exception) { false })
-        if (adwa) {
-            val act = when (what) { "next" -> "next"; "prev" -> "previous"; "pause" -> "pause"; else -> "togglepause" }
-            try {
-                ctx.sendBroadcast(Intent("com.android.music.musicservicecommand.$act").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons")).putExtra("command", act))
-                if (what == "play") playing = !playing
-                return
-            } catch (_: Exception) {}
-        }
+    /** target: المشغل الذي اختاره المستخدم من تطبيقات الجهاز ("" = مشغل الأضواء إن وُجد) */
+    fun cmd(ctx: Context, what: String, target: String = "") {
+        val adwaInstalled = try { ctx.packageManager.getPackageInfo(ADWA, 0); true } catch (_: Exception) { false }
+        val t = target.ifEmpty { if (adwaInstalled) ADWA else "" }
         if (what == "play") playing = !playing
+        if (t == ADWA) {
+            val act = when (what) { "next" -> "next"; "prev" -> "previous"; "pause" -> "pause"; else -> "togglepause" }
+            try { ctx.sendBroadcast(Intent("com.android.music.musicservicecommand.$act").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons")).putExtra("command", act)); return } catch (_: Exception) {}
+        }
+        if (t.isNotEmpty()) {
+            // زر وسائط موجّه لتطبيق المشغل المختار نفسه (حتى لا يذهب لمشغل الشاشة الأصلي)
+            val code = when (what) { "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT; "prev" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                "pause" -> android.view.KeyEvent.KEYCODE_MEDIA_PAUSE; else -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE }
+            val probe = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(t)
+            val rs = try { ctx.packageManager.queryBroadcastReceivers(probe, 0) } catch (_: Exception) { emptyList() }
+            if (rs.isNotEmpty() && pkg != t) {
+                val ri = rs[0].activityInfo
+                for (ac in intArrayOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                    try { ctx.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(android.content.ComponentName(ri.packageName, ri.name)).putExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent(ac, code))) } catch (_: Exception) {}
+                return
+            }
+        }
+        // المشغل المختار هو الذي يعمل الآن: زر الوسائط يذهب لجلسته النشطة
         Voice.mediaKey(ctx, what)
     }
 
@@ -144,8 +155,17 @@ object NowPlaying {
     }
 
     /** تشغيل أغنية مختارة في مشغل الأضواء: بث صريح، وإن لم تتغيّر الأغنية فعلاً خلال ثانيتين ونصف نفتح الملف بالمشغل ثم نرجع للانشر */
-    fun playSong(ctx: Context, id: Long, path: String) {
+    fun playSong(ctx: Context, id: Long, path: String, target: String = "") {
         val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        if (target.isNotEmpty() && target != ADWA) {   // مشغل آخر من تطبيقات الجهاز: افتح الأغنية به ثم ارجع للانشر
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/*").setPackage(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    try { ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {}
+                }, 2000)
+            } catch (e: Exception) { Car.log("الأغاني: المشغل المختار لا يفتح الملفات (${e.message})") }
+            return
+        }
         try {
             ctx.sendBroadcast(Intent("$ADWA.play").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons"))
                 .putExtra("id", id).putExtra("path", path).putExtra("uri", uri.toString()).putExtra("command", "play"))
