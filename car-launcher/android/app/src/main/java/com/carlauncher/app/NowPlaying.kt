@@ -147,6 +147,8 @@ object NowPlaying {
         val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID)
         ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, MediaStore.Audio.Media.DURATION + ">15000", null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE")?.use { c ->
             while (c.moveToNext() && arr.length() < 3000) {
+                val fp = c.getString(4) ?: ""
+                if (fp.isNotEmpty() && !java.io.File(fp).exists()) continue   // فهرس قديم لملف محذوف
                 val a = c.getString(2) ?: ""
                 arr.put(JSONObject().put("id", c.getLong(0)).put("t", c.getString(1) ?: "").put("a", if (a == "<unknown>") "" else a).put("d", c.getLong(3)).put("p", c.getString(4) ?: "").put("al", c.getString(5) ?: "").put("ai", c.getLong(6)))
             }
