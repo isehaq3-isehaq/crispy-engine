@@ -27,7 +27,7 @@
   ];
   const DEF = {
     tank: 64, cons: 9.5, rangeFull: 491, learn: true, lowRange: 60, limit: 120, beep: true, speedCal: 0,
-    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
+    theme: 'auto', accent: 'teal', gaugeMax: 220, wake: true, demo: false, digits: 'arab', hijri: true, carColor: '#eef0ee', style: 'classic', voice: true, vaMode: 'google', twinColor: 'orange', zikr: true, zikrIdle: 'sys', zikrSound: true, zikrStop: false, alertsOff: {}, apps: DEFAULT_APPS,
   };
   const load = (k, d) => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) || '{}') }; } catch { return { ...d }; } };
   let S = load('settings', DEF);
@@ -189,6 +189,7 @@
     setMapTheme(light);
     document.body.classList.toggle('sport', S.style === 'sport' || S.style === 'super');
     document.body.classList.toggle('super', S.style === 'super');
+    document.body.className = document.body.className.replace(/twc-\w+/g, '').trim(); if (S.twinColor && S.twinColor !== 'orange') document.body.classList.add('twc-' + S.twinColor);
     document.body.classList.toggle('twin', S.style === 'twin'); $('twinView').hidden = S.style !== 'twin';
   }
 
@@ -560,8 +561,30 @@
       lastT = t; requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
+    // لوحة منبثقة: تنقل بطاقة الخريطة أو الوقود الأصلية (بكل أزرارها) ثم تعيدها مكانها
+    let moved = null;
+    function panelClose() {
+      if (moved) { moved.home.insertBefore(moved.el, moved.next); moved = null; }
+      $('twPanel').hidden = true;
+      try { map && setTimeout(() => map.invalidateSize(), 50); } catch (e) {}
+    }
+    function panelOpen(el) {
+      const same = moved && moved.el === el; panelClose(); if (same) return;
+      moved = { el, home: el.parentNode, next: el.nextSibling };
+      $('twSlot').appendChild(el); $('twPanel').hidden = false;
+      try { map && setTimeout(() => map.invalidateSize(), 80); } catch (e) {}
+    }
+    window.__twPanelClose = panelClose;
+    $('twX').onclick = panelClose;
+    $('twMapBtn').onclick = () => panelOpen($('navCard'));
+    $('twFuelBtn').onclick = () => panelOpen(document.querySelector('.fuel-card'));
+    { const b = $('twPbBtn'); let t = null;   // نفس زر الاستغفار: لمسة تعد (إن فُعّلت) ومطوّل لتعيين أزرار المقود
+      b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = null; startSwcLearn(); }, 700); });
+      b.addEventListener('pointerup', () => { if (t) { clearTimeout(t); t = null; if (S.pbTap) countUp('tap'); else toast('العدّ من أزرار المقود — اضغط مطولاً للتعيين، أو فعّل العدّ باللمس من نافذة الأزرار', 4000); } });
+      b.addEventListener('pointerleave', () => { if (t) { clearTimeout(t); t = null; } });
+      b.addEventListener('contextmenu', e => e.preventDefault()); }
     setInterval(() => {
-      if (S.style !== 'twin') return;
+      if (S.style !== 'twin') { if (moved) panelClose(); return; }
       const k = JSON.stringify(S.apps.slice(0, 6)); if (k !== dockKey) { dockKey = k; dock(); }
       const d = new Date(), h = d.getHours() % 12, m = d.getMinutes(), sc = d.getSeconds();
       $('twH').setAttribute('transform', `rotate(${h * 30 + m / 2} 150 150)`);
@@ -634,7 +657,7 @@
   }
 
   /* ---------- الإعدادات ---------- */
-  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop', sVaMode: 'vaMode' };
+  const fields = { sCar: 'car', sTank: 'tank', sCons: 'cons', sLearn: 'learn', sLowRange: 'lowRange', sLimit: 'limit', sBeep: 'beep', sSpeedCal: 'speedCal', sTheme: 'theme', sAccent: 'accent', sGaugeMax: 'gaugeMax', sWake: 'wake', sDemo: 'demo', sDigits: 'digits', sHijri: 'hijri', sCarColor: 'carColor', sStyle: 'style', sVoice: 'voice', sZikr: 'zikr', sZikrIdle: 'zikrIdle', sZikrSound: 'zikrSound', sZikrStop: 'zikrStop', sVaMode: 'vaMode', sTwinColor: 'twinColor' };
   let snapshot;
   $('sCar').innerHTML = Object.entries(CARS).map(([k, c]) => `<option value="${k}">${c.name}</option>`).join('');
   $('sCar').onchange = () => { const P = CARS[$('sCar').value]; if (P) $('sTank').value = P.tank; };

@@ -197,8 +197,8 @@
       </defs>
       <rect width="1024" height="544" fill="url(#twGlow)"/>
       <path d="M492 150 L532 150 L640 470 Q512 500 384 470 Z" fill="url(#twRoadG)"/>
-      <path d="M384 470 Q512 500 640 470" stroke="#ff7a3d" stroke-width="3" fill="none" opacity=".8"/>
-      <g id="twLanes" fill="#ffd0b0" opacity=".55"></g>
+      <path d="M384 470 Q512 500 640 470" stroke="var(--tw1)" stroke-width="3" fill="none" opacity=".8"/>
+      <g id="twLanes" fill="var(--tw4)" opacity=".55"></g>
     </svg>
     <div class="tw-dial tw-left">
       <svg viewBox="0 0 300 300">
@@ -222,7 +222,7 @@
       </svg>
       <div class="tw-inner">
         <small>المسافة المتبقية</small>
-        <b id="twRange">—</b><small>كم • الوقود <span id="twFuelPct">—</span>٪</small>
+        <b id="twRange">—</b><small>كم • الوقود <span id="twFuelPct">—</span>٪</small><small class="tw-temp">الحرارة <b id="twTemp">—</b></small>
         <div class="tw-media">
           <button type="button" data-k="prev" aria-label="السابق">⏮</button>
           <button type="button" data-k="play" aria-label="تشغيل/إيقاف">⏯</button>
@@ -237,10 +237,11 @@
     <img class="tw-car" src="img_camry_rear.webp" alt="">
     <div class="tw-gear" id="twGear">P</div>
     <div class="tw-stats">
-      <span>الرحلة <b id="twTrip">0</b> كم</span>
-      <span>الحرارة <b id="twTemp">—</b></span>
-      <span>الاستغفار <b id="twPb">0</b></span>
+      <button type="button" class="tw-pill" id="twMapBtn">🗺 الخريطة</button>
+      <button type="button" class="tw-pill" id="twFuelBtn">⛽ الرحلة <b id="twTrip">0</b> كم</button>
+      <button type="button" class="tw-pill" id="twPbBtn">📿 الاستغفار <b id="twPb">0</b></button>
     </div>
+    <div class="tw-panel" id="twPanel" hidden><button type="button" class="tw-x" id="twX" aria-label="إغلاق">✕</button><div class="tw-slot" id="twSlot"></div></div>
     <div class="tw-dock" id="twDock"></div>
   </div>
 </div>
@@ -321,6 +322,16 @@
           <option value="auto">تلقائي (ليلي بعد المغرب)</option>
           <option value="dark">ليلي</option>
           <option value="light">نهاري</option>
+        </select>
+      </label>
+      <label>لون واجهة «دائرتين»
+        <select id="sTwinColor">
+          <option value="orange">برتقالي</option>
+          <option value="red">أحمر</option>
+          <option value="amber">ذهبي</option>
+          <option value="teal">فيروزي</option>
+          <option value="blue">أزرق</option>
+          <option value="purple">بنفسجي</option>
         </select>
       </label>
       <label>لون التمييز
