@@ -114,6 +114,16 @@ object NowPlaying {
     }
 
     fun cmd(ctx: Context, what: String) {
+        // مشغل الأضواء: بث صريح لمستقبل أزراره (أزرار الوسائط العامة تذهب لمشغل الشاشة فيأخذ الصوت)
+        val adwa = pkg == ADWA || (pkg.isEmpty() && try { ctx.packageManager.getPackageInfo(ADWA, 0); true } catch (_: Exception) { false })
+        if (adwa) {
+            val act = when (what) { "next" -> "next"; "prev" -> "previous"; "pause" -> "pause"; else -> "togglepause" }
+            try {
+                ctx.sendBroadcast(Intent("com.android.music.musicservicecommand.$act").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons")).putExtra("command", act))
+                if (what == "play") playing = !playing
+                return
+            } catch (_: Exception) {}
+        }
         if (what == "play") playing = !playing
         Voice.mediaKey(ctx, what)
     }
