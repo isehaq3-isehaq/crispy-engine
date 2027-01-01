@@ -240,6 +240,12 @@ object RemoteDiag {
                 }
             }
             "ui" -> try { JSONObject(uiState).toString(1) } catch (_: Exception) { uiState }
+            "apps" -> try {   // تطبيقات النظام ذات الصلة (لمعرفة اسم حزمة الإيكولايزر/الصوت)
+                val f = parts.getOrNull(1)?.lowercase() ?: ""
+                ctx.packageManager.getInstalledPackages(0).map { it.packageName }
+                    .filter { f.isEmpty() && (it.contains("syu") || it.contains("fyt") || it.contains("eq") || it.contains("audio") || it.contains("sound")) || f.isNotEmpty() && it.lowercase().contains(f) }
+                    .sorted().joinToString("\n").ifEmpty { "لا شيء" }
+            } catch (e: Exception) { "خطأ: ${e.message}" }
             "map", "unmap" -> {
                 val name = parts.getOrNull(1) ?: return "اكتب الاسم"
                 if (!name.matches(Regex("[a-zA-Z0-9_]{1,20}"))) return "اسم غير صالح"

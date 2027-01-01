@@ -24,6 +24,19 @@ class JsBridge(private val act: MainActivity) {
         act.packageManager.getPackageInfo(act.packageName, 0).versionName ?: ""
 
     /** تشغيل تطبيق باسم الحزمة */
+    /** شاشة الإيكولايزر في الشاشة الصينية (FYT): نجرب الحزم المعروفة، ثم أي تطبيق نظام اسمه فيه eq، ثم لوحة المؤثرات الصوتية في أندرويد */
+    @JavascriptInterface fun openEq(): String {
+        val pm = act.packageManager
+        val known = listOf("com.syu.eq", "com.syu.equalizer", "com.fyt.eq", "com.syu.sound", "com.syu.audio", "com.android.fyt.eq")
+        val cand = known + try { pm.getInstalledPackages(0).map { it.packageName }.filter { (it.contains("syu") || it.contains("fyt")) && (it.contains("eq") || it.contains("sound") || it.contains("audio")) } } catch (_: Exception) { emptyList() }
+        for (p in cand.distinct()) {
+            val i = pm.getLaunchIntentForPackage(p) ?: continue
+            try { act.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); Car.log("الإيكولايزر: $p"); return p } catch (_: Exception) {}
+        }
+        try { act.startActivity(android.content.Intent("android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return "android" } catch (_: Exception) {}
+        try { act.startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return "settings" } catch (_: Exception) {}
+        return ""
+    }
     @JavascriptInterface fun launch(pkg: String): Boolean {
         DriveService.cancelFront()   // المستخدم اختار تطبيقاً بنفسه: لا نسحبه للانشر
         if (pkg.startsWith("http") || pkg.startsWith("intent:") || pkg.startsWith("geo:")) {
