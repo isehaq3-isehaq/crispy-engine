@@ -21,7 +21,7 @@ object FytCan {
     private const val CALLBACK = "com.syu.ipc.IModuleCallback"
 
     /** الوحدة ← نطاق الأكواد التي نستمع لها */
-    private val MODULES = linkedMapOf(7 to 0..1500, 8 to 0..100, 14 to 0..300, 0 to 0..200, 2 to 0..200)
+    private val MODULES = linkedMapOf(7 to 0..1500, 8 to 0..100, 14 to 0..300, 0 to 0..200, 2 to 0..600, 1 to 0..300, 3 to 0..300, 4 to 0..300, 5 to 0..300, 6 to 0..300, 9 to 0..200, 10 to 0..200)
 
     data class Value(val text: String, val at: Long, val changes: Int)
 
