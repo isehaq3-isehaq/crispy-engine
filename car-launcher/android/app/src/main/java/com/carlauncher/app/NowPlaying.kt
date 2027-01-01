@@ -149,7 +149,21 @@ object NowPlaying {
     private val VIDEO_EXT = setOf("mp4", "mkv", "3gp", "webm", "mov", "avi", "m4v", "ts")
 
     /** مشغل الأضواء يرسل بثاً كل ~10 ثوانٍ أثناء التشغيل؛ آخر بث حديث = شاشته حية */
-    private fun adwaAlive() = pkg == ADWA && System.currentTimeMillis() - at < 25_000
+    /** 2.8 فما فوق: يشغّل في خدمة بالخلفية ويستقبل الأوامر وهو مغلق — لا حاجة لفتحه */
+    @Volatile private var adwaNativeChecked = 0L; @Volatile private var adwaNative = false
+    private fun adwaHasService(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - adwaNativeChecked > 60_000) {
+            adwaNativeChecked = now
+            adwaNative = try {
+                val v = app.packageManager.getPackageInfo(ADWA, 0).versionName ?: ""
+                val (ma, mi) = v.split('.').map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }.let { (it.getOrElse(0) { 0 }) to (it.getOrElse(1) { 0 }) }
+                ma > 2 || (ma == 2 && mi >= 8)
+            } catch (_: Exception) { false }
+        }
+        return adwaNative
+    }
+    private fun adwaAlive() = adwaHasService() || (pkg == ADWA && System.currentTimeMillis() - at < 45_000)
     private fun wakeAdwa(ctx: Context, then: () -> Unit) {
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         try {
