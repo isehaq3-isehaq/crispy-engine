@@ -245,7 +245,7 @@
   const dirName = h => DIRS[Math.round(((h % 360) + 360) % 360 / 45) % 8];
 
   // يُستدعى مع كل تحديث للسرعة والمسافة
-  let lastBeep = 0;
+  let beepN = 0, lastBeep = 0;
   let brakeUntil = 0, lastSpd = 0, lastSpdT = Date.now();
   function onMotion(speedKmh, distKm, dtSec) {
     speedKmh = Math.max(0, speedKmh * (1 + S.speedCal / 100));
@@ -263,7 +263,8 @@
     if (speedKmh > 3) T.drive += dtSec;
     T.max = Math.max(T.max, speedKmh);
     drawSpeed(speedKmh);
-    if (S.beep && !S.voice && speedKmh > S.limit && Date.now() - lastBeep > 5000) { beep(); lastBeep = Date.now(); }
+    if (speedKmh <= S.limit - 3) beepN = 0;   // انتهى التجاوز
+    if (S.beep && !S.voice && speedKmh > S.limit && beepN < 2 && Date.now() - lastBeep > 5000) { beep(); lastBeep = Date.now(); beepN++; }
   }
 
   /* ---------- GPS ---------- */
@@ -1491,10 +1492,12 @@
   }
   const enabled = id => !(S.alertsOff || {})[id];
   /** تنبيه مع تكرار كل every ms طالما الحالة قائمة */
-  function alertIf(id, on, text, every) {
-    if (!on) { wasOn[id] = false; return; }
+  const saidN = {};
+  function alertIf(id, on, text, every, max) {
+    if (!on) { wasOn[id] = false; saidN[id] = 0; return; }
     const now = Date.now();
-    if (!wasOn[id] || (every && now - (lastSaid[id] || 0) > every)) { if (enabled(id)) say(text, id); lastSaid[id] = now; }
+    if ((!wasOn[id] || (every && now - (lastSaid[id] || 0) > every)) && !(max && (saidN[id] || 0) >= max)) {
+      if (enabled(id)) say(text, id); lastSaid[id] = now; saidN[id] = (saidN[id] || 0) + 1; }
     wasOn[id] = true;
   }
   let fuelWarned = false;
@@ -1511,7 +1514,7 @@
     });
     // تجاوز السرعة (مع هامش لتجنب التكرار عند الحد)
     const over = v > S.limit || (wasOn.speed && v > S.limit - 3);
-    alertIf('speed', over, 'تجاوزت السرعة المحددة، ' + S.limit + ' كيلومتر في الساعة', 30000);
+    alertIf('speed', over, 'تجاوزت السرعة المحددة، ' + S.limit + ' كيلومتر في الساعة', 12000, 2);   // مرتين فقط في كل تجاوز
     // الوقود
     const pct = fuelPct(), range = live.canRange != null ? live.canRange : pct / 100 * S.tank / (S.cons / 100);
     if (range <= S.lowRange && !fuelWarned) { fuelWarned = true; if (enabled('fuel')) say('الوقود منخفض، المسافة المتبقية ' + Math.round(range) + ' كيلومتر', 'fuel'); }
