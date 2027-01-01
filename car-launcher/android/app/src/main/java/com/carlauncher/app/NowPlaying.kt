@@ -122,7 +122,11 @@ object NowPlaying {
         if (what == "play") playing = !playing
         if (t == ADWA) {
             val act = when (what) { "next" -> "next"; "prev" -> "previous"; "pause" -> "pause"; else -> "togglepause" }
-            try { ctx.sendBroadcast(Intent("com.android.music.musicservicecommand.$act").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons")).putExtra("command", act)); return } catch (_: Exception) {}
+            val send = { try { ctx.sendBroadcast(Intent("com.android.music.musicservicecommand.$act").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons")).putExtra("command", act)) } catch (_: Exception) {} }
+            if (adwaAlive() || what == "pause") { send(); return }
+            // المشغل مغلق (لا بث منه منذ مدة): افتحه أولاً، أرسل الأمر، ثم ارجع للانشر
+            wakeAdwa(ctx) { send() }
+            return
         }
         if (t.isNotEmpty()) {
             // زر وسائط موجّه لتطبيق المشغل المختار نفسه (حتى لا يذهب لمشغل الشاشة الأصلي)
@@ -143,6 +147,19 @@ object NowPlaying {
 
     private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "flac", "opus", "wma", "amr")
     private val VIDEO_EXT = setOf("mp4", "mkv", "3gp", "webm", "mov", "avi", "m4v", "ts")
+
+    /** مشغل الأضواء يرسل بثاً كل ~10 ثوانٍ أثناء التشغيل؛ آخر بث حديث = شاشته حية */
+    private fun adwaAlive() = pkg == ADWA && System.currentTimeMillis() - at < 25_000
+    private fun wakeAdwa(ctx: Context, then: () -> Unit) {
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        try {
+            val li = ctx.packageManager.getLaunchIntentForPackage(ADWA) ?: return then()
+            ctx.startActivity(li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Car.log("الأغاني: المشغل كان مغلقاً — فتحته")
+        } catch (_: Exception) { return then() }
+        h.postDelayed({ then() }, 1800)
+        h.postDelayed({ try { ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {} }, 3000)
+    }
 
     /** كل الأغاني والفيديو: فهرس الجهاز (MediaStore) + بحث مباشر في مجلدات الذاكرة والفلاش (الفهرس قد يكون قديماً) */
     fun songs(ctx: Context): String {
@@ -217,6 +234,7 @@ object NowPlaying {
             } catch (e: Exception) { Car.log("الأغاني: تعذّر فتح الملف (${e.message})") }
         }
         if (!adwa || video) { openView(); return }   // الفيديو يُعرض في المشغل نفسه
+        if (!adwaAlive()) { openView(); return }   // المشغل مغلق: افتح الملف به مباشرة (يشتغل الصوت) ثم نرجع للانشر
         val id = key.toLongOrNull() ?: 0L
         try {
             val i = Intent("$ADWA.play").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons")).putExtra("path", path).putExtra("command", "play")
