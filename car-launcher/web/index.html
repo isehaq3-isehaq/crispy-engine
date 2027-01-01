@@ -187,6 +187,62 @@
     </section>
 
   </main>
+
+  <!-- واجهة «دائرتين»: ساعة يساراً، المدى والوسائط يميناً، السيارة على الطريق بالوسط -->
+  <div id="twinView" class="twin-view" hidden>
+    <svg class="tw-road" viewBox="0 0 1024 544" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="twRoadG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a1f" stop-opacity=".05"/><stop offset=".55" stop-color="#ff4a12" stop-opacity=".55"/><stop offset="1" stop-color="#ff3b0a" stop-opacity=".9"/></linearGradient>
+        <radialGradient id="twGlow" cx=".5" cy=".62" r=".5"><stop offset="0" stop-color="#ff5a1f" stop-opacity=".35"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="1024" height="544" fill="url(#twGlow)"/>
+      <path d="M492 150 L532 150 L640 470 Q512 500 384 470 Z" fill="url(#twRoadG)"/>
+      <path d="M384 470 Q512 500 640 470" stroke="#ff7a3d" stroke-width="3" fill="none" opacity=".8"/>
+      <g id="twLanes" fill="#ffd0b0" opacity=".55"></g>
+    </svg>
+    <div class="tw-dial tw-left">
+      <svg viewBox="0 0 300 300">
+        <circle cx="150" cy="150" r="142" class="tw-ring"/>
+        <path class="tw-arc" d="M40 70 A140 140 0 0 1 150 10"/>
+        <path class="tw-arc2" d="M22 190 A140 140 0 0 1 14 120"/>
+        <g id="twTicks"></g>
+        <line id="twH" x1="150" y1="150" x2="150" y2="85" class="tw-hand h"/>
+        <line id="twM" x1="150" y1="150" x2="150" y2="48" class="tw-hand m"/>
+        <line id="twS" x1="150" y1="162" x2="150" y2="40" class="tw-hand s"/>
+        <circle cx="150" cy="150" r="6" class="tw-pin"/>
+      </svg>
+      <div class="tw-dtxt"><b id="twDay">—</b><span id="twDate">—</span></div>
+    </div>
+    <div class="tw-dial tw-right">
+      <svg viewBox="0 0 300 300">
+        <circle cx="150" cy="150" r="142" class="tw-ring"/>
+        <path class="tw-arc" d="M150 10 A140 140 0 0 1 260 70"/>
+        <circle cx="150" cy="150" r="124" class="tw-track"/>
+        <circle cx="150" cy="150" r="124" class="tw-fuel" id="twFuel" pathLength="100" stroke-dasharray="0 100" transform="rotate(135 150 150)"/>
+      </svg>
+      <div class="tw-inner">
+        <small>المسافة المتبقية</small>
+        <b id="twRange">—</b><small>كم • الوقود <span id="twFuelPct">—</span>٪</small>
+        <div class="tw-media">
+          <button type="button" data-k="prev" aria-label="السابق">⏮</button>
+          <button type="button" data-k="play" aria-label="تشغيل/إيقاف">⏯</button>
+          <button type="button" data-k="next" aria-label="التالي">⏭</button>
+        </div>
+      </div>
+    </div>
+    <div class="tw-center">
+      <b id="twSpeed">0</b><small>كم / ساعة</small>
+      <div class="tw-eq" id="twEq"></div>
+    </div>
+    <img class="tw-car" src="img_camry_rear.webp" alt="">
+    <div class="tw-gear" id="twGear">P</div>
+    <div class="tw-stats">
+      <span>الرحلة <b id="twTrip">0</b> كم</span>
+      <span>الحرارة <b id="twTemp">—</b></span>
+      <span>الاستغفار <b id="twPb">0</b></span>
+    </div>
+    <div class="tw-dock" id="twDock"></div>
+  </div>
 </div>
 
 <!-- نافذة الإعدادات -->
@@ -257,6 +313,7 @@
           <option value="classic">كلاسيك</option>
           <option value="sport">رياضي</option>
           <option value="super">سوبر كار</option>
+          <option value="twin">دائرتين (برتقالي نيون)</option>
         </select>
       </label>
       <label>السمة

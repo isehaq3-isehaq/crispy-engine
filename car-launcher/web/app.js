@@ -189,6 +189,7 @@
     setMapTheme(light);
     document.body.classList.toggle('sport', S.style === 'sport' || S.style === 'super');
     document.body.classList.toggle('super', S.style === 'super');
+    document.body.classList.toggle('twin', S.style === 'twin'); $('twinView').hidden = S.style !== 'twin';
   }
 
   /* ---------- الوقود والمدى ---------- */
@@ -508,6 +509,79 @@
       box.appendChild(b);
     });
   }
+  /* ---------- واجهة «دائرتين» ---------- */
+  (function twin() {
+    const NS = 'http://www.w3.org/2000/svg';
+    let tk = '';
+    for (let i = 0; i < 60; i++) { const a = i * 6 * Math.PI / 180, big = i % 5 === 0, r1 = big ? 112 : 120, r2 = 128;
+      tk += `<line x1="${150 + r1 * Math.sin(a)}" y1="${150 - r1 * Math.cos(a)}" x2="${150 + r2 * Math.sin(a)}" y2="${150 - r2 * Math.cos(a)}" class="${big ? 'b' : ''}"/>`; }
+    $('twTicks').innerHTML = tk;
+    $('twEq').innerHTML = '<i></i>'.repeat(15);
+    const eq = [...$('twEq').children];
+    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => NATIVE ? Android.mediaKey(b.dataset.k) : toast(b.getAttribute('aria-label')));
+    function dock() {
+      const box = $('twDock'); box.innerHTML = '';
+      const list = S.apps.slice(0, 6).map((a, i) => ({ a, i }));
+      const n = list.length + (NATIVE ? 1 : 0);
+      list.forEach(({ a, i }, k) => box.appendChild(item(k, n, a, () => launch(a.target), () => pickApp(i))));
+      if (NATIVE) box.appendChild(item(n - 1, n, { name: 'التطبيقات', icon: '▦', color: '#1e88e5' }, () => $('btnDrawer').click()));
+    }
+    function item(k, n, a, fn, longFn) {
+      const b = document.createElement('button'); b.className = 'tw-app';
+      const t = n > 1 ? k / (n - 1) : .5, x = 14 + t * 72, y = 10 + Math.pow((t - .5) * 2, 2) * 46;  // قوس يرتفع عند الطرفين
+      b.style.left = x + '%'; b.style.bottom = y + 'px';
+      const real = NATIVE && a.target && !/^(https?:|geo:|intent:)/.test(a.target) ? Android.appIcon(a.target) : '';
+      b.innerHTML = real ? '<img class="ic real" alt="">' : `<span class="ic" style="background:${a.color || '#37474f'}">${a.icon || '◻'}</span>`;
+      b.insertAdjacentHTML('beforeend', '<span></span>');
+      if (real) b.firstChild.src = real;
+      b.lastChild.textContent = a.name;
+      let tm = null, ld = false;
+      if (longFn) { b.addEventListener('pointerdown', () => { ld = false; tm = setTimeout(() => { ld = true; longFn(); }, 650); });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(tm))); }
+      b.oncontextmenu = e => e.preventDefault();
+      b.onclick = () => { if (!ld) fn(); };
+      return b;
+    }
+    let lanePh = 0, lastT = performance.now(), dockKey = '';
+    function lanes(dt) {   // خطوط الطريق تتحرك حسب السرعة
+      lanePh = (lanePh + dt * (0.15 + live.speed / 60)) % 1;
+      let h = '';
+      for (let i = 0; i < 7; i++) { const f = ((i + lanePh) / 7), p = f * f, y = 150 + p * 320, w = 2 + p * 9, hh = 4 + p * 26;
+        h += `<rect x="${512 - w / 2}" y="${y}" width="${w}" height="${hh}" rx="${w / 2}"/>`; }
+      $('twLanes').innerHTML = h;
+    }
+    function loop(t) {
+      if (S.style === 'twin' && !document.hidden) {
+        const dt = Math.min(.1, (t - lastT) / 1000);
+        lanes(dt);
+        const lvl = live.rpm ? Math.min(1, live.rpm / 6000) : Math.min(1, live.speed / 140);
+        eq.forEach((e, i) => { const c = 1 - Math.abs(i - 7) / 8; e.style.height = (6 + c * (10 + lvl * 44) * (0.55 + 0.45 * Math.sin(t / 160 + i * 1.7) ** 2)) + 'px'; });
+      }
+      lastT = t; requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    setInterval(() => {
+      if (S.style !== 'twin') return;
+      const k = JSON.stringify(S.apps.slice(0, 6)); if (k !== dockKey) { dockKey = k; dock(); }
+      const d = new Date(), h = d.getHours() % 12, m = d.getMinutes(), sc = d.getSeconds();
+      $('twH').setAttribute('transform', `rotate(${h * 30 + m / 2} 150 150)`);
+      $('twM').setAttribute('transform', `rotate(${m * 6 + sc / 10} 150 150)`);
+      $('twS').setAttribute('transform', `rotate(${sc * 6} 150 150)`);
+      $('twDay').textContent = $('day').textContent;
+      $('twDate').textContent = ($('hijri').textContent || $('date').textContent);
+      $('twSpeed').textContent = $('speed').textContent;
+      $('twSpeed').classList.toggle('over', $('speed').classList.contains('over'));
+      $('twRange').textContent = $('range').textContent;
+      const fp = Math.round(fuelPct());
+      $('twFuelPct').textContent = fmtNum(fp);
+      $('twFuel').setAttribute('stroke-dasharray', `${fp * 0.75} 100`);
+      $('twFuel').classList.toggle('low', fp < 15);
+      $('twGear').textContent = $('gearLetter').textContent;
+      $('twTrip').textContent = $('trip').textContent;
+      $('twTemp').textContent = live.coolant != null ? live.coolant + '°' : (live.batt != null ? live.batt.toFixed(1) + 'V' : '—');
+      $('twPb').textContent = $('pbNum') ? $('pbNum').textContent : '0';
+    }, 250);
+  })();
   function renderAppsEditor() {
     const ed = $('appsEditor'); ed.innerHTML = '';
     S.apps.forEach((a, i) => {
