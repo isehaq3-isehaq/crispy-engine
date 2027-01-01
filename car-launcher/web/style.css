@@ -783,3 +783,6 @@ body.wings .tw-eq{top:70px;height:80px;left:14%;right:14%}
 .upd-notes{max-height:120px;overflow:auto;font-size:13px;opacity:.8;white-space:pre-wrap;margin:0}
 #btnSettings.has-upd,.tab.has-upd{position:relative}
 #btnSettings.has-upd::after,.tab.has-upd::after{content:'';position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:#ff3b3b;box-shadow:0 0 6px #ff3b3b}
+
+.tw-car img{display:block;width:100%}
+.tw-car #twPlateBox .plate3 b{font-size:11px}

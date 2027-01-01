@@ -2025,10 +2025,11 @@
   function plateOf() { return (S.plates || {})[S.car] || null; }
   function renderPlate() {
     const p = plateOf(), g = $('omPlate');
-    if (!p || !p.num) { g.hidden = true; return; }
+    if (!p || !p.num) { g.hidden = true; $('twPlateBox').innerHTML = ''; return; }
     const ar = (p.ar || '').trim(), en = (p.en || ar.split(/\s+/).map(c => AR2EN[c] || '').join('')).toUpperCase();
     $('plNumT').textContent = p.num; $('plArT').textContent = ar.replace(/\s+/g, ''); $('plEnT').textContent = en.replace(/\s+/g, '');
     g.hidden = false;
+    $('twPlateBox').innerHTML = g.outerHTML.replace(/\sid="[^"]*"/g, '');   // نفس اللوحة على سيارة «دائرتين/أجنحة»
   }
   function fillPlateForm() { const p = plateOf() || {}; $('plNum').value = p.num || ''; $('plAr').value = p.ar || ''; $('plEn').value = p.en || ''; $('plCar').textContent = CARS[S.car].name; }
   $('plSave').onclick = () => {
