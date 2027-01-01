@@ -35,7 +35,7 @@ object NowPlaying {
         "com.syu.music.metachanged", "com.android.music.musicservicecommand")
     @Volatile private var title = ""; @Volatile private var artist = ""; @Volatile private var pkg = ""
     @Volatile private var playing = false; @Volatile private var pos = 0L; @Volatile private var dur = 0L; @Volatile private var at = 0L
-    @Volatile private var curId = -1L; @Volatile private var artKey = ""; @Volatile private var artData = ""
+    @Volatile private var curId = -1L; @Volatile private var curPath = ""; @Volatile private var artKey = ""; @Volatile private var artData = ""
     private var registered = false
     private lateinit var app: Context
 
@@ -67,6 +67,7 @@ object NowPlaying {
         // الصورة: مسار الملف/الرابط، أو رقم الأغنية في مكتبة الجهاز
         val path = str("path", "data", "uri", "file")
         val id = num("id", "audioId", "songId") ?: -1
+        curPath = path ?: ""
         if (id > 0) curId = id else path?.substringAfterLast('/')?.toLongOrNull()?.let { curId = it }
         val key = "$title|$artist|$path|$id"
         if (key != artKey) {
@@ -140,64 +141,108 @@ object NowPlaying {
         Voice.mediaKey(ctx, what)
     }
 
-    /** كل أغاني الجهاز (MediaStore) — للقائمة داخل اللانشر */
+    private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "flac", "opus", "wma", "amr")
+    private val VIDEO_EXT = setOf("mp4", "mkv", "3gp", "webm", "mov", "avi", "m4v", "ts")
+
+    /** كل الأغاني والفيديو: فهرس الجهاز (MediaStore) + بحث مباشر في مجلدات الذاكرة والفلاش (الفهرس قد يكون قديماً) */
     fun songs(ctx: Context): String {
         if (!hasPerm(ctx)) return "{\"perm\":false,\"list\":[]}"
-        val arr = org.json.JSONArray()
-        val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID)
-        ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, MediaStore.Audio.Media.DURATION + ">15000", null, MediaStore.Audio.Media.TITLE + " COLLATE NOCASE")?.use { c ->
-            while (c.moveToNext() && arr.length() < 3000) {
-                val fp = c.getString(4) ?: ""
-                if (fp.isNotEmpty() && !java.io.File(fp).exists()) continue   // فهرس قديم لملف محذوف
-                val a = c.getString(2) ?: ""
-                arr.put(JSONObject().put("id", c.getLong(0)).put("t", c.getString(1) ?: "").put("a", if (a == "<unknown>") "" else a).put("d", c.getLong(3)).put("p", c.getString(4) ?: "").put("al", c.getString(5) ?: "").put("ai", c.getLong(6)))
+        val arr = org.json.JSONArray(); val seen = HashSet<String>()
+        fun add(id: String, t: String, a: String, d: Long, p: String, al: String, ai: Long, v: Boolean) {
+            if (p.isNotEmpty() && !seen.add(p)) return
+            arr.put(JSONObject().put("id", id).put("t", t).put("a", if (a == "<unknown>") "" else a).put("d", d).put("p", p).put("al", al).put("ai", ai).put("v", v))
+        }
+        try {
+            val proj = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATA, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.ALBUM_ID)
+            ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj, null, null, null)?.use { c ->
+                while (c.moveToNext() && arr.length() < 4000) {
+                    val fp = c.getString(4) ?: ""
+                    if (fp.isNotEmpty() && !java.io.File(fp).exists()) continue   // فهرس قديم لملف محذوف
+                    add(c.getLong(0).toString(), c.getString(1) ?: fp.substringAfterLast('/'), c.getString(2) ?: "", c.getLong(3), fp, c.getString(5) ?: "", c.getLong(6), false)
+                }
+            }
+        } catch (_: Exception) {}
+        try {
+            val proj = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.TITLE, MediaStore.Video.Media.ARTIST, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.DATA, MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+            ctx.contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, proj, null, null, null)?.use { c ->
+                while (c.moveToNext() && arr.length() < 4000) {
+                    val fp = c.getString(4) ?: ""
+                    if (fp.isNotEmpty() && !java.io.File(fp).exists()) continue
+                    add("v" + c.getLong(0), c.getString(1) ?: fp.substringAfterLast('/'), c.getString(2) ?: "", c.getLong(3), fp, c.getString(5) ?: "", 0, true)
+                }
+            }
+        } catch (_: Exception) {}
+        // البحث المباشر في الملفات (حد 4 ثوانٍ)
+        val until = System.currentTimeMillis() + 4000
+        val roots = LinkedHashSet<java.io.File>()
+        roots.add(java.io.File("/storage/emulated/0"))
+        java.io.File("/storage").listFiles()?.forEach { if (it.isDirectory && it.canRead() && it.name != "emulated" && it.name != "self") roots.add(it) }
+        fun walk(d: java.io.File, depth: Int) {
+            if (depth > 7 || System.currentTimeMillis() > until || arr.length() >= 4000) return
+            val fs = d.listFiles() ?: return
+            for (f in fs) {
+                if (f.name.startsWith(".")) continue
+                if (f.isDirectory) { if (!(depth == 0 && f.name == "Android")) walk(f, depth + 1); continue }
+                val ext = f.name.substringAfterLast('.', "").lowercase()
+                val v = ext in VIDEO_EXT
+                if (!v && ext !in AUDIO_EXT) continue
+                if (f.length() < 150_000) continue   // نغمات وتنبيهات قصيرة
+                add("f", f.name.substringBeforeLast('.'), "", 0, f.absolutePath, d.name, 0, v)
             }
         }
+        roots.forEach { walk(it, 0) }
         return JSONObject().put("perm", true).put("list", arr).toString()
     }
 
-    /** تشغيل أغنية مختارة في مشغل الأضواء: بث صريح، وإن لم تتغيّر الأغنية فعلاً خلال ثانيتين ونصف نفتح الملف بالمشغل ثم نرجع للانشر */
-    fun playSong(ctx: Context, id: Long, path: String, target: String = "") {
-        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
-        if (target.isNotEmpty() && target != ADWA) {   // مشغل آخر من تطبيقات الجهاز: افتح الأغنية به ثم ارجع للانشر
+    private fun uriFor(ctx: Context, key: String, path: String): Uri = when {
+        key.startsWith("v") && key.drop(1).toLongOrNull() != null -> ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, key.drop(1).toLong())
+        key.toLongOrNull() != null -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, key.toLong())
+        else -> androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(path))
+    }
+
+    /** تشغيل أغنية/فيديو مختار. key: رقم الصوت، أو v+رقم الفيديو، أو f لملف وجدناه بالبحث المباشر */
+    fun playSong(ctx: Context, key: String, path: String, target: String = "") {
+        val uri = try { uriFor(ctx, key, path) } catch (e: Exception) { Car.log("الأغاني: ${e.message}"); return }
+        val video = key.startsWith("v") || path.substringAfterLast('.', "").lowercase() in VIDEO_EXT
+        val adwa = target.isEmpty() || target == ADWA
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        fun openView() {
             try {
-                ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/*").setPackage(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (video) "video/*" else "audio/*").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val pk = if (adwa) ADWA else target
+                try { ctx.startActivity(Intent(i).setPackage(pk)) } catch (_: Exception) { ctx.startActivity(i) }
+                if (!video) h.postDelayed({
                     try { ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {}
                 }, 2000)
-            } catch (e: Exception) { Car.log("الأغاني: المشغل المختار لا يفتح الملفات (${e.message})") }
-            return
+            } catch (e: Exception) { Car.log("الأغاني: تعذّر فتح الملف (${e.message})") }
         }
+        if (!adwa || video) { openView(); return }   // الفيديو يُعرض في المشغل نفسه
+        val id = key.toLongOrNull() ?: 0L
         try {
-            ctx.sendBroadcast(Intent("$ADWA.play").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons"))
-                .putExtra("id", id).putExtra("path", path).putExtra("uri", uri.toString()).putExtra("command", "play"))
+            val i = Intent("$ADWA.play").setComponent(android.content.ComponentName(ADWA, "$ADWA.MediaButtons")).putExtra("path", path).putExtra("command", "play")
+            if (id > 0) i.putExtra("id", id).putExtra("uri", uri.toString())
+            ctx.sendBroadcast(i)
         } catch (e: Exception) { Car.log("الأغاني: فشل البث ${e.message}") }
-        val h = android.os.Handler(android.os.Looper.getMainLooper())
         h.postDelayed({
-            if (curId == id) { Car.log("الأغاني: اشتغلت بالبث ($id)"); return@postDelayed }
-            Car.log("الأغاني: المشغل لم يغيّر الأغنية (الحالية $curId) — فتح الملف مباشرة")
-            try {
-                ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/*").setPackage(ADWA)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
-                h.postDelayed({
-                    try { ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) } catch (_: Exception) {}
-                }, 1800)
-            } catch (e: Exception) { Car.log("الأغاني: فتح الملف فشل ${e.message}") }
+            if ((id > 0 && curId == id) || (path.isNotEmpty() && curPath == path)) { Car.log("الأغاني: اشتغلت بالبث"); return@postDelayed }
+            Car.log("الأغاني: المشغل لم يغيّر الأغنية — فتح الملف مباشرة")
+            openView()
         }, 2500)
     }
 
-    /** صورة ألبوم صغيرة (data URI) أو "" */
-    fun albumArt(ctx: Context, albumId: Long, songId: Long): String {
+    /** صورة صغيرة (data URI) لألبوم أو أغنية أو فيديو، أو "" */
+    fun albumArt(ctx: Context, albumId: Long, key: String, path: String): String {
         var b: Bitmap? = null
-        try {
-            if (Build.VERSION.SDK_INT >= 29) b = ctx.contentResolver.loadThumbnail(ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, albumId), android.util.Size(200, 200), null)
-        } catch (_: Exception) {}
+        if (albumId > 0) {
+            try { if (Build.VERSION.SDK_INT >= 29) b = ctx.contentResolver.loadThumbnail(ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, albumId), android.util.Size(200, 200), null) } catch (_: Exception) {}
+            if (b == null) try { ctx.contentResolver.openInputStream(ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId))?.use { b = BitmapFactory.decodeStream(it) } } catch (_: Exception) {}
+        }
         if (b == null) try {
-            ctx.contentResolver.openInputStream(ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId))?.use { b = BitmapFactory.decodeStream(it) }
-        } catch (_: Exception) {}
-        if (b == null) try {
-            val r = MediaMetadataRetriever(); r.setDataSource(ctx, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId))
-            r.embeddedPicture?.let { b = BitmapFactory.decodeByteArray(it, 0, it.size) }; r.release()
+            val r = MediaMetadataRetriever()
+            if (path.isNotEmpty() && java.io.File(path).exists()) r.setDataSource(path) else r.setDataSource(ctx, uriFor(ctx, key, path))
+            val pic = r.embeddedPicture
+            b = if (pic != null) BitmapFactory.decodeByteArray(pic, 0, pic.size) else r.getFrameAtTime(3_000_000)
+            r.release()
         } catch (_: Exception) {}
         var bm = b ?: return ""
         val sc = 200f / maxOf(bm.width, bm.height)

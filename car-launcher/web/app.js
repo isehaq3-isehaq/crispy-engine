@@ -645,19 +645,19 @@
     function songRow(x, box) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-srow';
       b.innerHTML = '<span class="tw-sn"></span><span class="tw-sa"></span><i></i>';
-      b.children[0].textContent = x.t; b.children[1].textContent = [x.a, sView === 'songs' ? x.al : ''].filter(Boolean).join(' · '); b.children[2].textContent = mmS(x.d);
+      b.children[0].textContent = (x.v ? '🎬 ' : '') + x.t; b.children[1].textContent = [x.a, sView === 'songs' ? x.al : ''].filter(Boolean).join(' · '); b.children[2].textContent = x.d > 0 ? mmS(x.d) : '';
       b.onclick = () => { try { Android.playSongIn ? Android.playSongIn(String(x.id), x.p || '', S.musicApp || '') : Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
       box.appendChild(b);
     }
     function lazyArt(img, al) {
       if (artCache[al.ai] !== undefined) { if (artCache[al.ai]) img.src = artCache[al.ai]; return; }
       const io = new IntersectionObserver(es => { if (!es[0].isIntersecting) return; io.disconnect();
-        setTimeout(() => { let d = ''; try { d = Android.albumArt(String(al.ai), String(al.first)) || ''; } catch (e) {} artCache[al.ai] = d; if (d) img.src = d; }, 0); });
+        setTimeout(() => { let d = ''; try { d = (Android.mediaArt ? Android.mediaArt(String(al.ai || 0), String(al.first), al.firstPath || '') : Android.albumArt(String(al.ai), String(al.first))) || ''; } catch (e) {} artCache[al.ai] = d; if (d) img.src = d; }, 0); });
       io.observe(img.parentNode);   // الصورة مخفية قبل التحميل فلا تُرصد هي نفسها
     }
     function albums() {
       const m = new Map();
-      for (const x of songs || []) { const k = x.ai || x.al; let a = m.get(k); if (!a) m.set(k, a = { ai: x.ai, name: x.al || 'بدون ألبوم', artist: x.a, first: x.id, list: [] }); a.list.push(x); if (a.artist !== x.a) a.artist = a.artist && x.a ? 'فنانون متعددون' : (a.artist || x.a); }
+      for (const x of songs || []) { const k = x.ai || x.al; let a = m.get(k); if (!a) m.set(k, a = { ai: x.ai, name: x.al || 'بدون ألبوم', artist: x.a, first: x.id, firstPath: x.p, list: [] }); a.list.push(x); if (a.artist !== x.a) a.artist = a.artist && x.a ? 'فنانون متعددون' : (a.artist || x.a); }
       return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
     }
     function songsRender() {
@@ -697,7 +697,7 @@
       if (!NATIVE || !Android.songList) return toast('القائمة تعمل على الشاشة فقط', 2500);
       let r = {}; try { r = JSON.parse(Android.songList() || '{}'); } catch (e) {}
       if (r.perm === false) { try { Android.openMediaAccess(); } catch (e) {} return toast('وافق على إذن ملفات الصوت ثم اضغط «الأغاني» مرة ثانية', 4000); }
-      songs = r.list || []; sAlbum = null; $('twSongQ').value = ''; $('twSongs').hidden = false; panelOpen($('twSongs')); songsRender();
+      songs = (r.list || []).sort((a, b) => a.t.localeCompare(b.t, 'ar')); sAlbum = null; $('twSongQ').value = ''; $('twSongs').hidden = false; panelOpen($('twSongs')); songsRender();
     };
     { const b = $('twPbBtn'); let t = null;   // نفس زر الاستغفار: لمسة تعد (إن فُعّلت) ومطوّل لتعيين أزرار المقود
       b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = null; startSwcLearn(); }, 700); });

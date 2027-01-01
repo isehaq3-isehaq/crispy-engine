@@ -78,9 +78,10 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun mediaCmd(what: String) = NowPlaying.cmd(act, what)
     @JavascriptInterface fun mediaCmdFor(what: String, target: String) = NowPlaying.cmd(act, what, target)
     @JavascriptInterface fun songList(): String = try { NowPlaying.songs(act) } catch (e: Exception) { "{\"list\":[]}" }
-    @JavascriptInterface fun albumArt(albumId: String, songId: String): String = try { NowPlaying.albumArt(act, albumId.toLongOrNull() ?: 0L, songId.toLongOrNull() ?: 0L) } catch (e: Exception) { "" }
-    @JavascriptInterface fun playSong(id: String, path: String) = NowPlaying.playSong(act, id.toLongOrNull() ?: 0L, path)
-    @JavascriptInterface fun playSongIn(id: String, path: String, target: String) = NowPlaying.playSong(act, id.toLongOrNull() ?: 0L, path, target)
+    @JavascriptInterface fun albumArt(albumId: String, key: String): String = try { NowPlaying.albumArt(act, albumId.toLongOrNull() ?: 0L, key, "") } catch (e: Exception) { "" }
+    @JavascriptInterface fun mediaArt(albumId: String, key: String, path: String): String = try { NowPlaying.albumArt(act, albumId.toLongOrNull() ?: 0L, key, path) } catch (e: Exception) { "" }
+    @JavascriptInterface fun playSong(id: String, path: String) = NowPlaying.playSong(act, id, path)
+    @JavascriptInterface fun playSongIn(id: String, path: String, target: String) = NowPlaying.playSong(act, id, path, target)
     @JavascriptInterface fun updCheck() = Updater.check(act)
     @JavascriptInterface fun updInstall() { if (Updater.state == "ready" || Updater.state == "needperm") Updater.openInstaller(act) else Updater.install(act) }
     @JavascriptInterface fun updStatus(): String = Updater.status(act)
