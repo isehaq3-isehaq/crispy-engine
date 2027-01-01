@@ -131,6 +131,8 @@ object RemoteDiag {
             // الموقع لا يُنشر أبداً (التقارير عامة): أي إحداثيات تُخفى
             .replace(Regex("(\\\\?\"(?:lat|lon|lng|latitude|longitude|home)\\\\?\"\\s*:\\s*)(-?\\d+(?:\\.\\d+)?|\\{[^}]*\\})"), "$1\"hidden\"")
             .replace(Regex("-?\\d{1,3}\\.\\d{4,}\\s*,\\s*-?\\d{1,3}\\.\\d{4,}"), "hidden")
+            // اسم الهاتف المتصل وعناوين البلوتوث (وحدة 2) لا تُنشر
+            .replace(Regex("(2:(?:6|7|14) = s:)[^\\n]*?(\\s{2,}\\(|\\n|$)"), "$1[hidden]$2")
 
     private fun post(num: Int, text: String) {
         http("POST", "$API/issues/$num/comments", JSONObject().put("body", redact(text).take(65000)).toString())
