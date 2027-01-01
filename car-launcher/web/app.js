@@ -536,6 +536,7 @@
       const pkg = S.musicApp || np.pkg || ADWA;
       if (!Android.launch(pkg) && pkg !== ADWA) Android.launch(ADWA);
     };
+    let twPrayAt = 0;
     function player() {
       const w = isW(), on = w || S.twinLeft === 'player';
       const host = document.querySelector(w ? '.tw-right' : '.tw-left');   // الأجنحة: الساعة يساراً والمشغل يميناً
@@ -718,6 +719,19 @@
       $('twM').setAttribute('transform', `rotate(${m * 6 + sc / 10} 150 150)`);
       $('twS').setAttribute('transform', `rotate(${sc * 6} 150 150)`);
       $('twDay').textContent = $('day').textContent;
+      // القوس حول الساعة: كم مضى من الوقت بين الصلاة السابقة والصلاة الجاية (يكتمل عند الأذان)
+      if (!twPrayAt || Date.now() - twPrayAt > 20000) { twPrayAt = Date.now(); try {
+        const now = new Date(), n = nextPrayer();
+        let prev = null;
+        for (const off of [-1, 0]) { const t = todayTimes(off); for (const q of PRAYERS) if (q.id !== 'sunrise' && t[q.id] <= now && (!prev || t[q.id] > prev)) prev = t[q.id]; }
+        if (n && prev) {
+          const pct = Math.max(0, Math.min(100, (now - prev) / (n.at - prev) * 100)), left = Math.max(0, Math.round((n.at - now) / 60000));
+          $('twPrayArc').setAttribute('stroke-dasharray', pct.toFixed(2) + ' 100');
+          $('twPrayArc').classList.toggle('near', left <= 15);
+          const num = v => v.toLocaleString(S.digits === 'latn' ? 'en' : 'ar-u-nu-arab');
+          $('twPrayTxt').textContent = n.name + ' بعد ' + (left >= 60 ? num(Math.floor(left / 60)) + ' س ' + num(left % 60) + ' د' : num(left) + ' د');
+        }
+      } catch (e) {} }
       $('twDate').textContent = ($('hijri').textContent || $('date').textContent);
       $('twSpeed').textContent = $('speed').textContent;
       $('twSpeed').classList.toggle('over', $('speed').classList.contains('over'));

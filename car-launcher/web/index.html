@@ -209,15 +209,15 @@
     <div class="tw-dial tw-left">
       <svg viewBox="0 0 300 300">
         <circle cx="150" cy="150" r="142" class="tw-ring"/>
-        <path class="tw-arc" d="M40 70 A140 140 0 0 1 150 10"/>
-        <path class="tw-arc2" d="M22 190 A140 140 0 0 1 14 120"/>
+        <circle cx="150" cy="150" r="140" class="tw-ptrack"/>
+        <circle cx="150" cy="150" r="140" id="twPrayArc" class="tw-parc" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 150 150)"/>
         <g id="twTicks"></g>
         <line id="twH" x1="150" y1="150" x2="150" y2="85" class="tw-hand h"/>
         <line id="twM" x1="150" y1="150" x2="150" y2="48" class="tw-hand m"/>
         <line id="twS" x1="150" y1="162" x2="150" y2="40" class="tw-hand s"/>
         <circle cx="150" cy="150" r="6" class="tw-pin"/>
       </svg>
-      <div class="tw-dtxt"><b id="twDay">—</b><span id="twDate">—</span></div>
+      <div class="tw-dtxt"><b id="twDay">—</b><span id="twDate">—</span><small id="twPrayTxt"></small></div>
       <div class="tw-player" id="twPlayer" hidden>
         <svg class="tw-prog" viewBox="0 0 300 300"><circle cx="150" cy="150" r="134" class="tw-track2"/><circle cx="150" cy="150" r="134" id="twProg" class="tw-progv" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 150 150)"/></svg>
         <button type="button" class="tw-art" id="twArt" aria-label="فتح المشغل"><img id="twArtImg" alt="" hidden><span id="twArtPh">🎵</span></button>

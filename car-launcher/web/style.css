@@ -828,3 +828,9 @@ body.wings .tw-eq{top:70px;height:80px;left:14%;right:14%}
 .tw-ahead img{width:74px;height:74px;border-radius:10px;object-fit:cover;background:rgba(var(--twrgb),.35)}
 .tw-ahead img:not([src]){visibility:hidden}
 .tw-ahead b{display:block;font-size:17px}.tw-ahead span{font-size:12px;opacity:.65}
+
+.tw-ptrack{fill:none;stroke:rgba(var(--twrgb),.12);stroke-width:12}
+.tw-parc{fill:none;stroke:var(--tw1);stroke-width:12;stroke-linecap:round;filter:drop-shadow(0 0 8px var(--tw1));transition:stroke-dasharray 1s}
+.tw-parc.near{stroke:#ffb300;filter:drop-shadow(0 0 12px #ffb300);animation:pulse 1.6s infinite}
+#twPrayTxt{display:block;font-size:12px;color:var(--tw1);margin-top:3px;font-weight:700}
+.tw-dial.as-player .tw-ptrack,.tw-dial.as-player .tw-parc{display:none}
