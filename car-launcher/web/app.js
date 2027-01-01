@@ -532,8 +532,8 @@
     const NPs = w => {
       if (!(internal() && Android.lpStatus)) { srcBt = false; return Android.nowPlaying(w); }
       const lp = Android.lpStatus(w); let o = {}; try { o = JSON.parse(lp); } catch (e) {}
-      if (o.state === 'play' || o.state === 'loading' || !Android.btStatus) { srcBt = false; return lp; }
-      let b = {}; try { b = JSON.parse(Android.btStatus()); } catch (e) {}
+      if (o.state === 'play' || o.state === 'loading' || !Android.btMusic) { srcBt = false; return lp; }
+      let b = {}; try { b = JSON.parse(Android.btMusic()); } catch (e) {}
       if (b.title && b.age < Math.max((b.dur || 0) + 120000, 900000)) { srcBt = true; return JSON.stringify(b); }
       srcBt = false; return lp;
     };
@@ -684,6 +684,16 @@
       $('twSBack').hidden = !sAlbum;
       box.innerHTML = ''; box.classList.toggle('grid', sView === 'albums' && !sAlbum);
       if (!songs) { box.innerHTML = '<p class="tw-sempty">جاري التحميل…</p>'; return; }
+      // بطاقة البلوتوث: تظهر فقط والهاتف يرسل أغنية (تختفي إذا انقطع)
+      if (!sAlbum && NATIVE && Android.btMusic) { let bt = {}; try { bt = JSON.parse(Android.btMusic()); } catch (e) {}
+        if (bt.title && bt.age < Math.max((bt.dur || 0) + 120000, 900000)) {
+          const c = document.createElement('div'); c.className = 'tw-btcard';
+          c.innerHTML = '<div class="tw-btic">📱</div><div class="tw-bttx"><small>من الهاتف (بلوتوث)</small><b></b><span></span></div><div class="tw-btk"><button type="button" data-k="prev">⏮</button><button type="button" data-k="play">⏯</button><button type="button" data-k="next">⏭</button></div>';
+          c.querySelector('b').textContent = bt.title; c.querySelector('span').textContent = bt.artist || '';
+          c.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); try { Android.lpCmd && Android.lpCmd('pause'); Android.mediaCmdFor(b.dataset.k, 'com.syu.bt'); } catch (x) {} });
+          c.onclick = () => { try { Android.lpCmd && Android.lpCmd('pause'); } catch (x) {} Android.launch('com.syu.bt'); };
+          box.appendChild(c);
+        } }
       if (sAlbum) {
         const hd = document.createElement('div'); hd.className = 'tw-ahead'; hd.innerHTML = '<img alt=""><div><b></b><span></span></div>';
         hd.querySelector('b').textContent = sAlbum.name; hd.querySelector('span').textContent = (sAlbum.artist || '') + ' · ' + sAlbum.list.length + ' أغنية';

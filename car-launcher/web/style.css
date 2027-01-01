@@ -834,3 +834,9 @@ body.wings .tw-eq{top:70px;height:80px;left:14%;right:14%}
 .tw-parc.near{stroke:#ffb300;filter:drop-shadow(0 0 12px #ffb300);animation:pulse 1.6s infinite}
 #twPrayTxt{display:block;font-size:12px;color:var(--tw1);margin-top:3px;font-weight:700}
 .tw-dial.as-player .tw-ptrack,.tw-dial.as-player .tw-parc{display:none}
+
+.tw-btcard{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,rgba(var(--twrgb),.35),rgba(255,255,255,.04));border:1px solid rgba(var(--twrgb),.7);margin-bottom:6px}
+.tw-btic{font-size:28px}
+.tw-bttx{flex:1;min-width:0;display:flex;flex-direction:column}
+.tw-bttx small{font-size:11px;opacity:.75}.tw-bttx b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tw-bttx span{font-size:12px;opacity:.65}
+.tw-btk{display:flex;gap:6px}.tw-btk button{width:42px;height:42px;border-radius:50%;border:1px solid rgba(var(--twrgb),.8);background:rgba(0,0,0,.4);color:#fff;font-size:15px}

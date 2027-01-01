@@ -97,7 +97,7 @@ class JsBridge(private val act: MainActivity) {
     @JavascriptInterface fun lpPlay(queue: String, start: Int) = try { LocalPlayer.play(act, queue, start) } catch (e: Exception) { Car.log("المشغل: ${e.message}") }
     @JavascriptInterface fun lpCmd(c: String) = LocalPlayer.cmd(act, c)
     @JavascriptInterface fun lpSeek(ms: Int) = LocalPlayer.seek(ms)
-    @JavascriptInterface fun btStatus(): String = try { NowPlaying.btStatus() } catch (e: Exception) { "{}" }
+    @JavascriptInterface fun btMusic(): String = try { NowPlaying.btStatus() } catch (e: Exception) { "{}" }
     @JavascriptInterface fun lpStatus(withArt: Boolean): String = try { LocalPlayer.status(act, withArt) } catch (e: Exception) { "{}" }
 
     // ---------- أكواد الأعطال (OBD) ----------
