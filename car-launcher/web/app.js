@@ -523,13 +523,16 @@
     $('twEq').innerHTML = '<i></i>'.repeat(44);
     const isTw = () => S.style === 'twin' || S.style === 'wings', isW = () => S.style === 'wings';
     const eq = [...$('twEq').children];
-    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, S.musicApp || '') : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
+    document.querySelectorAll('.tw-media button').forEach(b => b.onclick = () => !NATIVE ? toast(b.getAttribute('aria-label')) : (b.closest('.tw-pmedia') && !S.musicApp || S.musicApp === 'internal') && Android.lpCmd ? Android.lpCmd(b.dataset.k) : Android.mediaCmdFor ? Android.mediaCmdFor(b.dataset.k, S.musicApp || '') : Android.mediaCmd ? Android.mediaCmd(b.dataset.k) : Android.mediaKey(b.dataset.k));
     // مشغل الأغاني في الدائرة اليسار: العنوان وصورة الألبوم من أي مشغل (مشغل الأضواء أولاً)
     const ADWA = 'com.adwakamma.player';
+    const internal = () => !S.musicApp || S.musicApp === 'internal';   // مشغل اللانشر المدمج (الافتراضي)
+    const NPs = w => internal() && Android.lpStatus ? Android.lpStatus(w) : Android.nowPlaying(w);
     let np = {}, artKey = null;
     $('twAllow').onclick = () => NATIVE && Android.openMediaAccess();
     $('twArt').onclick = () => {
       if (!NATIVE) return;
+      if (internal()) return $('twSongsBtn').click();
       const pkg = S.musicApp || np.pkg || ADWA;
       if (!Android.launch(pkg) && pkg !== ADWA) Android.launch(ADWA);
     };
@@ -541,10 +544,10 @@
       document.querySelector('.tw-left').classList.toggle('as-player', on && !w);
       document.querySelector('.tw-right').classList.toggle('as-player', on && w);
       if (!on || !NATIVE || !Android.nowPlaying) return;
-      try { np = JSON.parse(Android.nowPlaying(false)) || {}; } catch (e) { np = {}; }
+      try { np = JSON.parse(NPs(false)) || {}; } catch (e) { np = {}; }
       $('twAllow').hidden = np.perm !== false;
       $('twTitle').textContent = np.title || (np.ok === false ? 'مشغل الأغاني' : 'لا يوجد تشغيل');
-      $('twArtist').textContent = np.artist || (np.title ? '' : 'اضغط الصورة لفتح المشغل');
+      $('twArtist').textContent = np.artist || (np.title ? '' : internal() ? 'اضغط «الأغاني» واختر' : 'اضغط الصورة لفتح المشغل');
       $('twPlayBtn').textContent = np.playing ? '⏸' : '▶';
       $('twProg').setAttribute('stroke-dasharray', `${np.dur > 0 ? Math.min(100, np.pos / np.dur * 100) : 0} 100`);
       const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
@@ -552,7 +555,7 @@
       if ((np.artKey || '') !== artKey) {
         artKey = np.artKey || '';
         let art = '';
-        if (artKey) try { art = JSON.parse(Android.nowPlaying(true)).art || ''; } catch (e) {}
+        if (artKey) try { art = JSON.parse(NPs(true)).art || ''; } catch (e) {}
         $('twArtImg').hidden = !art; $('twArtPh').hidden = !!art;
         if (art) $('twArtImg').src = art;
       }
@@ -646,7 +649,9 @@
       const b = document.createElement('button'); b.type = 'button'; b.className = 'tw-srow';
       b.innerHTML = '<span class="tw-sn"></span><span class="tw-sa"></span><i></i>';
       b.children[0].textContent = (x.v ? '🎬 ' : '') + x.t; b.children[1].textContent = [x.a, sView === 'songs' ? x.al : ''].filter(Boolean).join(' · '); b.children[2].textContent = x.d > 0 ? mmS(x.d) : '';
-      b.onclick = () => { try { Android.playSongIn ? Android.playSongIn(String(x.id), x.p || '', S.musicApp || '') : Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
+      b.onclick = () => { if (internal() && Android.lpPlay && !x.v) { const q = (box.__q || [x]).filter(y => !y.v); Android.lpPlay(JSON.stringify(q), Math.max(0, q.indexOf(x))); toast('▶ ' + x.t, 2000); panelClose(); setTimeout(player, 400); return; }
+        if (internal() && x.v) { try { Android.playSongIn(String(x.id), x.p || '', '-'); } catch (e) {} panelClose(); return; }
+        try { Android.playSongIn ? Android.playSongIn(String(x.id), x.p || '', S.musicApp || '') : Android.playSong(String(x.id), x.p || ''); } catch (e) {} toast('▶ ' + x.t, 2000); panelClose(); };
       box.appendChild(b);
     }
     function lazyArt(img, al) {
@@ -671,7 +676,7 @@
         const hd = document.createElement('div'); hd.className = 'tw-ahead'; hd.innerHTML = '<img alt=""><div><b></b><span></span></div>';
         hd.querySelector('b').textContent = sAlbum.name; hd.querySelector('span').textContent = (sAlbum.artist || '') + ' · ' + sAlbum.list.length + ' أغنية';
         lazyArt(hd.querySelector('img'), sAlbum); box.appendChild(hd);
-        sAlbum.list.filter(has).forEach(x => songRow(x, box)); return;
+        box.__q = sAlbum.list.filter(has); box.__q.forEach(x => songRow(x, box)); return;
       }
       if (sView === 'albums') {
         const l = albums().filter(a => !q || (a.name + ' ' + a.artist).toLowerCase().includes(q) || a.list.some(has));
@@ -688,7 +693,7 @@
       }
       const l = songs.filter(has).slice(0, 300);
       if (!l.length) { box.innerHTML = '<p class="tw-sempty">لا توجد أغانٍ</p>'; return; }
-      l.forEach(x => songRow(x, box));
+      box.__q = songs.filter(has); l.forEach(x => songRow(x, box));
     }
     document.querySelectorAll('.tw-stabs [data-v]').forEach(b => b.onclick = () => { sView = b.dataset.v; sAlbum = null; songsRender(); $('twSList').scrollTop = 0; });
     $('twSBack').onclick = () => { sAlbum = null; songsRender(); };
@@ -751,13 +756,15 @@
     }
     openDrawer(i);
   }
-  function musicAppLabel() { const b = $('sMusicApp'); if (b) b.textContent = (S.musicAppName || 'مشغل الأضواء') + ' — تغيير'; }
+  function musicAppLabel() { const b = $('sMusicApp'); if (b) b.textContent = (S.musicAppName || 'مشغل اللانشر') + ' — تغيير'; }
   musicAppLabel();
   $('sMusicApp').onclick = () => { if (!NATIVE) return toast('على الشاشة فقط', 2000); $('settings').close(); openDrawer('music'); };
   function openDrawer(pick) {
     const picking = typeof pick === 'number', music = pick === 'music';
     $('drawerTitle').textContent = music ? 'اختر مشغل الأغاني' : picking ? 'اختر تطبيقاً بدل «' + S.apps[pick].name + '»' : 'كل التطبيقات';
     const g = $('drawerGrid'); g.innerHTML = '';
+    if (music) { const b = document.createElement('button'); b.className = 'app'; b.innerHTML = '<span class="ic" style="font-size:34px;display:flex;align-items:center;justify-content:center">🎵</span><span>مشغل اللانشر</span>';
+      b.onclick = () => { $('drawer').close(); S.musicApp = 'internal'; S.musicAppName = 'مشغل اللانشر'; save(); musicAppLabel(); toast('مشغل الأغاني: مشغل اللانشر', 2500); }; g.appendChild(b); }
     getInstalled().forEach(x => {
       const b = document.createElement('button'); b.className = 'app';
       b.innerHTML = '<img class="ic real" alt="" loading="lazy"><span></span>';
