@@ -547,6 +547,8 @@
       $('twArtist').textContent = np.artist || (np.title ? '' : 'اضغط الصورة لفتح المشغل');
       $('twPlayBtn').textContent = np.playing ? '⏸' : '▶';
       $('twProg').setAttribute('stroke-dasharray', `${np.dur > 0 ? Math.min(100, np.pos / np.dur * 100) : 0} 100`);
+      const mmss = ms => { const t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+      $('twTime').textContent = np.dur > 0 ? mmss(np.pos) + ' / ' + mmss(np.dur) : '';
       if ((np.artKey || '') !== artKey) {
         artKey = np.artKey || '';
         let art = '';
