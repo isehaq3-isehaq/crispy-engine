@@ -48,7 +48,7 @@ class MirrorService : Service() {
     companion object {
         const val PORT = 7800; const val DISC_PORT = 7801
         @Volatile var status = "متوقف"; @Volatile var running = false
-        const val T_CONFIG = 1; const val T_FRAME = 2; const val T_AUDIO = 3
+        const val T_CONFIG = 1; const val T_FRAME = 2; const val T_AUDIO = 3; const val T_INFO = 4
         const val T_TOUCH = 10; const val T_KEY = 11; const val T_HELLO = 20; const val T_PING = 21
     }
 
@@ -107,6 +107,7 @@ class MirrorService : Service() {
                 out = DataOutputStream(BufferedOutputStream(s.getOutputStream(), 256 * 1024))
                 status = "متصل بالسيارة (${s.inetAddress.hostAddress})"
                 Thread { readLoop(s) }.start()
+                Thread { while (running && client === s) { val b = "{\"touch\":${TouchService.instance != null},\"rx\":${TouchService.received},\"ok\":${TouchService.done},\"bad\":${TouchService.failed}}".toByteArray(); send(T_INFO, b, 0, b.size); Thread.sleep(2000) } }.start()
             }
         } catch (e: Exception) { if (running) status = "خطأ في الشبكة: ${e.message}" }
     }

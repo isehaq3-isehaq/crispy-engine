@@ -41,7 +41,7 @@ import java.util.concurrent.Executors
 class MirrorActivity : Activity() {
     companion object {
         const val PORT = 7800; const val DISC_PORT = 7801
-        const val T_CONFIG = 1; const val T_FRAME = 2; const val T_AUDIO = 3
+        const val T_CONFIG = 1; const val T_FRAME = 2; const val T_AUDIO = 3; const val T_INFO = 4
         const val T_TOUCH = 10; const val T_KEY = 11; const val T_HELLO = 20
     }
 
@@ -80,6 +80,8 @@ class MirrorActivity : Activity() {
         bar.addView(btn("⌂") { sendKey(2) }, LinearLayout.LayoutParams(110, 100).apply { bottomMargin = 10 })
         bar.addView(btn("▢") { sendKey(3) }, LinearLayout.LayoutParams(110, 100))
         frame.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL))
+        warn = TextView(this).apply { setTextColor(Color.WHITE); textSize = 15f; setBackgroundColor(Color.argb(200, 180, 60, 0)); setPadding(24, 12, 24, 12); visibility = View.GONE }
+        frame.addView(warn, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         setContentView(frame)
 
         surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
@@ -151,10 +153,24 @@ class MirrorActivity : Activity() {
                     inp.readFully(buf, 0, n)
                     feed(buf, n, pts)
                 }
+                T_INFO -> { val a = ByteArray(len); inp.readFully(a); onInfo(String(a)) }
                 T_AUDIO -> { val a = ByteArray(len); inp.readFully(a); if (!audioQ.offer(a)) { audioQ.clear(); audioQ.offer(a) } }
                 else -> inp.skipBytes(len)
             }
         }
+    }
+
+    private lateinit var warn: TextView
+    private var sent = 0
+    private fun onInfo(j: String) {
+        val o = try { org.json.JSONObject(j) } catch (_: Exception) { return }
+        val msg = when {
+            !o.optBoolean("touch") -> "⚠ اللمس غير مفعّل في الهاتف: افتح «عاكس السيارة» في الهاتف ← «فعّل اللمس من السيارة»"
+            sent > 0 && o.optInt("rx") == 0 -> "⚠ اللمسات لا تصل للهاتف"
+            o.optInt("bad") > 0 && o.optInt("ok") == 0 -> "⚠ الهاتف رفض تنفيذ اللمس (${o.optInt("bad")})"
+            else -> null
+        }
+        runOnUiThread { warn.visibility = if (msg == null) View.GONE else View.VISIBLE; if (msg != null) warn.text = msg }
     }
 
     // ---------- الصورة ----------
@@ -251,7 +267,7 @@ class MirrorActivity : Activity() {
     private fun onTouch(v: View, e: MotionEvent) {
         val a = when (e.actionMasked) { MotionEvent.ACTION_DOWN -> 0; MotionEvent.ACTION_MOVE -> 1; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 2; else -> return }
         if (a == 1) { val now = System.currentTimeMillis(); if (now - lastMove < 16) return; lastMove = now }
-        val x = e.x / v.width; val y = e.y / v.height
+        val x = e.x / v.width; val y = e.y / v.height; sent++
         writer.execute { try { out?.apply { writeByte(T_TOUCH); writeInt(9); writeByte(a); writeFloat(x); writeFloat(y); flush() } } catch (_: Exception) {} }
     }
 

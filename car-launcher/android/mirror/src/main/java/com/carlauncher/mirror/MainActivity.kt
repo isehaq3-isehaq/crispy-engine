@@ -34,7 +34,8 @@ class MainActivity : Activity() {
         root.addView(tv("١) اربط شاشة السيارة بنقطة اتصال هاتفك (أو بنفس شبكة الواي فاي).", 15f))
         touchBtn = btn("٢) فعّل اللمس من السيارة") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         root.addView(touchBtn)
-        root.addView(tv("في الإعدادات: الخدمات المثبّتة ← «عاكس السيارة» ← تشغيل.", 13f, c = "#90a4ae"))
+        root.addView(tv("في الإعدادات: الخدمات المثبّتة (أو التطبيقات المنزّلة) ← «عاكس السيارة» ← تشغيل.\nإذا كان الخيار رمادياً ولا يتفعّل: افتح «معلومات التطبيق» لعاكس السيارة ← ⋮ أعلى الشاشة ← «السماح بالإعدادات المقيدة»، ثم ارجع وفعّله.", 13f, c = "#90a4ae"))
+        root.addView(btn("فتح معلومات التطبيق") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) })
         startBtn = btn("٣) ابدأ العكس") { start() }
         root.addView(startBtn)
         root.addView(btn("إيقاف العكس") { startService(Intent(this, MirrorService::class.java).setAction("stop")) })
@@ -53,7 +54,7 @@ class MainActivity : Activity() {
         val touchOn = TouchService.instance != null
         touchBtn.text = if (touchOn) "٢) اللمس مفعّل ✓" else "٢) فعّل اللمس من السيارة"
         val ips = try { NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.filter { !it.isLoopbackAddress && it.hostAddress?.contains(':') == false }.joinToString(" ، ") { it.hostAddress ?: "" } } catch (_: Exception) { "" }
-        st.text = "الحالة: ${MirrorService.status}" + (if (ips.isNotEmpty()) "\nعنوان الهاتف: $ips" else "")
+        st.text = "الحالة: ${MirrorService.status}\nاللمس: " + (if (touchOn) "مفعّل — وصلت ${TouchService.received} لمسة، نُفّذت ${TouchService.done}" + (if (TouchService.failed > 0) "، فشلت ${TouchService.failed}" else "") else "غير مفعّل ✗") + (if (ips.isNotEmpty()) "\nعنوان الهاتف: $ips" else "")
         startBtn.isEnabled = !MirrorService.running
         h.postDelayed({ tick() }, 1000)
     }
