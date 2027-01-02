@@ -797,6 +797,7 @@
     }
     openDrawer(i);
   }
+  $('btnMirror').onclick = () => { if (!NATIVE || !Android.openMirror) return toast('على الشاشة فقط', 2000); Android.openMirror(); };
   $('btnEq').onclick = () => { if (!NATIVE || !Android.openEq) return toast('على الشاشة فقط', 2000); if (!Android.openEq()) toast('ما لقيت شاشة الإيكولايزر', 3000); };
   function musicAppLabel() { const b = $('sMusicApp'); if (b) b.textContent = (S.musicAppName || 'مشغل اللانشر') + ' — تغيير'; }
   musicAppLabel();

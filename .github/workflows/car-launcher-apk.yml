@@ -29,7 +29,7 @@ jobs:
         working-directory: car-launcher/android
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+          gradle :app:assembleRelease :mirror:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Show build errors
         if: failure()
@@ -43,8 +43,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp car-launcher/android/app/build/outputs/apk/release/app-release.apk CarLauncher.apk
+          cp car-launcher/android/mirror/build/outputs/apk/release/mirror-release.apk CarMirror-phone.apk
           TAG="car-launcher-v1.0.${{ github.run_number }}"
-          gh release create "$TAG" CarLauncher.apk \
+          gh release create "$TAG" CarLauncher.apk CarMirror-phone.apk \
             --target "${{ github.sha }}" \
             --title "لانشر السيارة v1.0.${{ github.run_number }}" \
             --notes "ملف التثبيت: CarLauncher.apk — نزّله على شاشة السيارة وثبّته."

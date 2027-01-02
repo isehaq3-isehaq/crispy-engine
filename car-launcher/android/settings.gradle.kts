@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "CarLauncher"
-include(":app")
+include(":app", ":mirror")

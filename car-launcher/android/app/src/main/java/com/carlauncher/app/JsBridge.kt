@@ -37,6 +37,7 @@ class JsBridge(private val act: MainActivity) {
         try { act.startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return "settings" } catch (_: Exception) {}
         return ""
     }
+    @JavascriptInterface fun openMirror() = act.runOnUiThread { try { act.startActivity(android.content.Intent(act, MirrorActivity::class.java)) } catch (_: Exception) {} }
     @JavascriptInterface fun launch(pkg: String): Boolean {
         DriveService.cancelFront()   // المستخدم اختار تطبيقاً بنفسه: لا نسحبه للانشر
         if (pkg.startsWith("http") || pkg.startsWith("intent:") || pkg.startsWith("geo:")) {
