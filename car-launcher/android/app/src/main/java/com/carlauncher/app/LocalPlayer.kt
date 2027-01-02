@@ -95,7 +95,8 @@ object LocalPlayer {
             val u = uriOf(c, it)
             if (u != null) p.setDataSource(c, u) else p.setDataSource(it.path)
             p.setOnPreparedListener { pl -> ready = true; errRun = 0; if (startAt > 0) { try { pl.seekTo(startAt) } catch (_: Exception) {}; startAt = 0 }; pl.start(); state = "play"; syncSession() }
-            p.setOnCompletionListener { if (it.path.startsWith("http")) { ready = false; open() } else advance(true) }   // البث إذا انقطع يعيد الاتصال
+            val live = it.path.startsWith("http")
+            p.setOnCompletionListener { if (live) { ready = false; open() } else advance(true) }   // البث إذا انقطع يعيد الاتصال
             p.setOnErrorListener { _, w, e ->
                 if (w == -38) return@setOnErrorListener true   // استعلام في حالة غير صالحة: ليس خطأ في الملف أو البث
                 Car.log("المشغل: تعذّر تشغيل ${it.title} ($w/$e)"); state = "error"; ready = false; errRun++
