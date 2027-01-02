@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="upd" path="upd/" />
+    <external-path name="ext" path="." />
+    <root-path name="root" path="/storage" />
+</paths>
