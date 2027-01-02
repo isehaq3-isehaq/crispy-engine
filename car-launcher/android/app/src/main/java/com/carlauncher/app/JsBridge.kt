@@ -48,6 +48,8 @@ class JsBridge(private val act: MainActivity) {
         }
         return "none"
     }
+    @JavascriptInterface fun tvPlay(list: String, i: Int) = act.runOnUiThread { try { act.startActivity(android.content.Intent(act, TvActivity::class.java).putExtra("list", list).putExtra("i", i)) } catch (e: Exception) { Car.log("التلفزيون: ${e.message}") } }
+    @JavascriptInterface fun speedNow(): Double = try { if (Car.obdSpeedFresh()) Car.obdSpeed!!.toDouble() else Car.gpsSpeed } catch (_: Exception) { 0.0 }
     @JavascriptInterface fun openMirror() = act.runOnUiThread { try { act.startActivity(android.content.Intent(act, MirrorActivity::class.java)) } catch (_: Exception) {} }
     @JavascriptInterface fun launch(pkg: String): Boolean {
         DriveService.cancelFront()   // المستخدم اختار تطبيقاً بنفسه: لا نسحبه للانشر

@@ -645,7 +645,7 @@
     // لوحة منبثقة: تنقل بطاقة الخريطة أو الوقود الأصلية (بكل أزرارها) ثم تعيدها مكانها
     let moved = null;
     function panelClose() {
-      if (moved) { moved.home.insertBefore(moved.el, moved.next); if (moved.el.id === 'twSongs') moved.el.hidden = true; moved = null; }
+      if (moved) { moved.home.insertBefore(moved.el, moved.next); if (moved.el.id === 'twSongs' || moved.el.id === 'twLive') moved.el.hidden = true; moved = null; }
       $('twPanel').hidden = true;
       try { map && setTimeout(() => map.invalidateSize(), 50); } catch (e) {}
     }
@@ -732,6 +732,73 @@
       if (r.perm === false) { try { Android.openMediaAccess(); } catch (e) {} return toast('وافق على إذن ملفات الصوت ثم اضغط «الأغاني» مرة ثانية', 4000); }
       songs = (r.list || []).sort((a, b) => a.t.localeCompare(b.t, 'ar')); sAlbum = null; $('twSongQ').value = ''; $('twSongs').hidden = false; panelOpen($('twSongs')); songsRender();
     };
+    // البث المباشر: إذاعات (دليل radio-browser) وقنوات تلفزيون مجانية (قوائم iptv-org)
+    const LV_C = [['OM', 'عُمان'], ['SA', 'السعودية'], ['AE', 'الإمارات'], ['KW', 'الكويت'], ['QA', 'قطر'], ['BH', 'البحرين'], ['EG', 'مصر'], ['JO', 'الأردن'], ['QURAN', 'القرآن الكريم']];
+    const RB = ['de1', 'de2', 'fi1', 'at1'].map(x => `https://${x}.api.radio-browser.info/json/stations/`);
+    let lvView = 'radio', lvData = {}, lvBusy = false;
+    const lvFav = () => { try { return JSON.parse(localStorage.getItem('lvFav') || '[]'); } catch (e) { return []; } };
+    const lvSetFav = a => localStorage.setItem('lvFav', JSON.stringify(a));
+    $('lvCountry').innerHTML = LV_C.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+    $('lvCountry').value = localStorage.getItem('lvC') || 'OM';
+    async function lvGet(url, timeout) { const c = new AbortController(); const t = setTimeout(() => c.abort(), timeout || 9000); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return r; } finally { clearTimeout(t); } }
+    async function lvRadio(cc) {
+      const q = cc === 'QURAN' ? 'search?tag=quran&hidebroken=true&order=clickcount&reverse=true&limit=150' : `search?countrycode=${cc}&hidebroken=true&order=clickcount&reverse=true&limit=200`;
+      for (const b of RB) try { const a = await (await lvGet(b + q)).json(); const seen = new Set();
+        return a.filter(x => x.url_resolved && !seen.has(x.name.trim()) && seen.add(x.name.trim())).map(x => ({ k: 'r', n: x.name.trim(), u: x.url_resolved, i: x.favicon || '', c: cc })); } catch (e) {}
+      throw new Error('radio');
+    }
+    async function lvTv(cc) {
+      if (cc === 'QURAN') { const all = []; for (const c of ['sa', 'eg', 'ae', 'kw']) try { all.push(...await lvTv(c.toUpperCase())); } catch (e) {} return all.filter(x => /quran|قرآن|sunnah|makkah|madinah|مكة/i.test(x.n)); }
+      const t = await (await lvGet(`https://raw.githubusercontent.com/iptv-org/iptv/master/streams/${cc.toLowerCase()}.m3u`)).text();
+      const out = [], seen = new Set(); let name = '';
+      for (const l of t.split('\n')) { const s = l.trim();
+        if (s.startsWith('#EXTINF')) name = s.slice(s.lastIndexOf(',') + 1).replace(/\s*\[.*?\]\s*/g, '').trim();
+        else if (s && !s.startsWith('#') && name) { const key = name.replace(/\s*\(\d+p\)/, ''); if (!seen.has(key)) { seen.add(key); out.push({ k: 't', n: name.replace(/\s*\(\d+p\)/, ''), u: s, c: cc }); } name = ''; } }
+      return out;
+    }
+    async function lvLoad() {
+      const cc = $('lvCountry').value, key = lvView + ':' + cc;
+      if (lvView === 'fav') return lvRender(lvFav());
+      const cached = (() => { try { const o = JSON.parse(localStorage.getItem('lv:' + key) || 'null'); return o && Date.now() - o.at < 86400000 ? o.list : null; } catch (e) { return null; } })();
+      if (cached) { lvData[key] = cached; return lvRender(cached); }
+      if (lvBusy) return; lvBusy = true; $('lvList').innerHTML = '<div class="tw-sempty">جاري التحميل…</div>';
+      try { const list = lvView === 'radio' ? await lvRadio(cc) : await lvTv(cc); lvData[key] = list; try { localStorage.setItem('lv:' + key, JSON.stringify({ at: Date.now(), list })); } catch (e) {} lvRender(list); }
+      catch (e) { $('lvList').innerHTML = '<div class="tw-sempty">تعذّر التحميل — تأكد من الإنترنت</div>'; }
+      finally { lvBusy = false; }
+    }
+    function lvPlay(list, x) {
+      if (!NATIVE) return toast('▶ ' + x.n, 2000);
+      const same = list.filter(y => y.k === x.k);
+      if (x.k === 't' && Android.tvPlay) {
+        if (Android.speedNow && Android.speedNow() > 8) toast('🚗 أثناء القيادة يشتغل صوت القناة فقط', 4000);
+        Android.tvPlay(JSON.stringify(same.map(y => ({ n: y.n, u: y.u }))), Math.max(0, same.indexOf(x)));
+      } else if (Android.lpPlay) {
+        Android.lpPlay(JSON.stringify(same.map(y => ({ id: 'live', p: y.u, t: y.n, a: '📻 بث مباشر' }))), Math.max(0, same.indexOf(x)));
+        toast('📻 ' + x.n, 2500); setTimeout(player, 600);
+      }
+      panelClose();
+    }
+    function lvRender(list) {
+      const q = $('lvQ').value.trim().toLowerCase(), box = $('lvList'); box.innerHTML = '';
+      $('lvCountry').hidden = lvView === 'fav';
+      const favs = lvFav(), isFav = x => favs.some(f => f.u === x.u);
+      const rows = list.filter(x => !q || x.n.toLowerCase().includes(q));
+      if (!rows.length) { box.innerHTML = `<div class="tw-sempty">${lvView === 'fav' ? 'اضغط ☆ بجانب أي قناة أو إذاعة لإضافتها هنا' : 'لا توجد نتائج'}</div>`; return; }
+      for (const x of rows.slice(0, 300)) {
+        const b = document.createElement('div'); b.className = 'tw-srow lv-row-item';
+        b.innerHTML = '<span class="tw-sn"></span><span class="tw-sa"></span><i class="lv-star"></i>';
+        b.children[0].textContent = (x.k === 't' ? '📺 ' : '📻 ') + x.n;
+        b.children[1].textContent = (LV_C.find(c => c[0] === x.c) || [, ''])[1];
+        b.children[2].textContent = isFav(x) ? '★' : '☆';
+        b.onclick = () => lvPlay(rows, x);
+        b.children[2].onclick = e => { e.stopPropagation(); let f = lvFav(); f = isFav(x) ? f.filter(y => y.u !== x.u) : [...f, x]; lvSetFav(f); favs.length = 0; favs.push(...f); lvView === 'fav' ? lvRender(f) : (b.children[2].textContent = isFav(x) ? '★' : '☆'); };
+        box.appendChild(b);
+      }
+    }
+    document.querySelectorAll('#twLive [data-lv]').forEach(b => b.onclick = () => { lvView = b.dataset.lv; document.querySelectorAll('#twLive [data-lv]').forEach(y => y.classList.toggle('on', y === b)); $('lvList').scrollTop = 0; lvLoad(); });
+    $('lvCountry').onchange = () => { localStorage.setItem('lvC', $('lvCountry').value); lvLoad(); };
+    $('lvQ').oninput = () => lvRender(lvView === 'fav' ? lvFav() : (lvData[lvView + ':' + $('lvCountry').value] || []));
+    $('twLiveBtn').onclick = () => { $('lvQ').value = ''; $('twLive').hidden = false; panelOpen($('twLive')); lvLoad(); };
     { const b = $('twPbBtn'); let t = null;   // نفس زر الاستغفار: لمسة تعد (إن فُعّلت) ومطوّل لتعيين أزرار المقود
       b.addEventListener('pointerdown', () => { t = setTimeout(() => { t = null; startSwcLearn(); }, 700); });
       b.addEventListener('pointerup', () => { if (t) { clearTimeout(t); t = null; if (S.pbTap) countUp('tap'); else toast('العدّ من أزرار المقود — اضغط مطولاً للتعيين، أو فعّل العدّ باللمس من نافذة الأزرار', 4000); } });

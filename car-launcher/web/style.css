@@ -840,3 +840,15 @@ body.wings .tw-eq{top:70px;height:80px;left:14%;right:14%}
 .tw-bttx{flex:1;min-width:0;display:flex;flex-direction:column}
 .tw-bttx small{font-size:11px;opacity:.75}.tw-bttx b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tw-bttx span{font-size:12px;opacity:.65}
 .tw-btk{display:flex;gap:6px}.tw-btk button{width:42px;height:42px;border-radius:50%;border:1px solid rgba(var(--twrgb),.8);background:rgba(0,0,0,.4);color:#fff;font-size:15px}
+
+/* البث المباشر */
+.lv-row{display:flex;gap:8px}
+.lv-row select{flex:0 0 auto;padding:8px;border-radius:10px;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(var(--twrgb),.4);font-size:15px}
+.lv-row select[hidden]{display:none}
+.lv-row select option{background:#111;color:#fff}
+.lv-row input{flex:1;min-width:0}
+.lv-row-item{cursor:pointer}
+.lv-star{font-size:22px!important;opacity:1!important;color:#ffd54f;padding:0 6px}
+#lvQ{padding:10px 12px;border-radius:10px;border:1px solid rgba(var(--twrgb),.6);background:rgba(255,255,255,.06);color:#fff;font-size:16px}
+#twSongsBtn{transform:translateX(calc(-100% - 4px))}
+#twLiveBtn{transform:translateX(4px)}

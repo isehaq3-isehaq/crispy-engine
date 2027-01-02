@@ -230,7 +230,7 @@
           <button type="button" data-k="play" aria-label="تشغيل/إيقاف" id="twPlayBtn">⏯</button>
           <button type="button" data-k="next" aria-label="التالي">⏭</button>
         </div>
-        <button type="button" class="tw-songs" id="twSongsBtn">🎵 الأغاني</button>
+        <button type="button" class="tw-songs" id="twSongsBtn">🎵 الأغاني</button><button type="button" class="tw-songs" id="twLiveBtn">📡 البث المباشر</button>
         <button type="button" class="tw-allow" id="twAllow" hidden>اسمح بعرض صور الأغاني</button>
       </div>
     </div>
@@ -263,6 +263,7 @@
       <button type="button" class="tw-pill" id="twPbBtn">📿 الاستغفار <b id="twPb">0</b></button>
     </div>
     <div class="tw-songs-card" id="twSongs" hidden><div class="tw-stabs"><button type="button" data-v="songs" class="on">🎵 الأغاني والفيديو</button><button type="button" data-v="albums">💿 الألبومات والمجلدات</button><button type="button" id="twSBack" hidden>→ رجوع</button></div><input type="search" id="twSongQ" placeholder="ابحث عن أغنية أو فنان أو ألبوم…"><div class="tw-slist" id="twSList"></div></div>
+    <div class="tw-songs-card" id="twLive" hidden><div class="tw-stabs"><button type="button" data-lv="radio" class="on">📻 راديو</button><button type="button" data-lv="tv">📺 تلفزيون</button><button type="button" data-lv="fav">⭐ المفضلة</button></div><div class="lv-row"><select id="lvCountry"></select><input type="search" id="lvQ" placeholder="ابحث عن قناة أو إذاعة…"></div><div class="tw-slist" id="lvList"></div></div>
     <div class="tw-panel" id="twPanel" hidden><button type="button" class="tw-x" id="twX" aria-label="إغلاق">✕</button><div class="tw-slot" id="twSlot"></div></div>
     <div class="tw-dock" id="twDock"></div>
   </div>
