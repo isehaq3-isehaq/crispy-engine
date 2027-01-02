@@ -770,7 +770,7 @@
       if (!NATIVE) return toast('▶ ' + x.n, 2000);
       const same = list.filter(y => y.k === x.k);
       if (x.k === 't' && Android.tvPlay) {
-        if (Android.speedNow && Android.speedNow() > 8) toast('🚗 أثناء القيادة يشتغل صوت القناة فقط', 4000);
+        if (Android.speedNow && Android.speedNow() > 8) toast('🚗 أثناء القيادة: الصوت فقط — للركاب اضغط «الركاب يشاهدون»', 4000);
         Android.tvPlay(JSON.stringify(same.map(y => ({ n: y.n, u: y.u }))), Math.max(0, same.indexOf(x)));
       } else if (Android.lpPlay) {
         Android.lpPlay(JSON.stringify(same.map(y => ({ id: 'live', p: y.u, t: y.n, a: '📻 بث مباشر' }))), Math.max(0, same.indexOf(x)));

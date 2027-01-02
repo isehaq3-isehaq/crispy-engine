@@ -24,10 +24,12 @@ import org.json.JSONArray
 
 /** تلفزيون البث المباشر (HLS). أثناء القيادة تختفي الصورة ويستمر الصوت فقط. */
 class TvActivity : Activity() {
+    companion object { /** سماح بالصورة أثناء القيادة للركاب — حتى إعادة تشغيل الشاشة */ @Volatile var passengerOk = false }
     private lateinit var player: ExoPlayer
     private lateinit var view: PlayerView
     private lateinit var title: TextView
     private lateinit var drive: TextView
+    private lateinit var allow: Button
     private val h = Handler(Looper.getMainLooper())
     private var list = listOf<Pair<String, String>>()
     private var idx = 0
@@ -47,6 +49,13 @@ class TvActivity : Activity() {
         drive = TextView(this).apply { setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK); visibility = View.GONE
             text = "🚗 الصورة تتوقف أثناء القيادة\nالصوت مستمر" }
         root.addView(drive, FrameLayout.LayoutParams(-1, -1))
+        allow = Button(this).apply { text = "👨‍👧 الركاب يشاهدون — إظهار الصورة"; textSize = 18f; setTextColor(Color.WHITE); setBackgroundColor(Color.argb(120, 40, 120, 255)); visibility = View.GONE
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@TvActivity).setTitle("إظهار الصورة أثناء القيادة")
+                    .setMessage("للركاب والأطفال فقط. السائق لا ينظر للشاشة أثناء القيادة.\nيبقى هذا الخيار مفعّلاً حتى تُطفأ السيارة.")
+                    .setPositiveButton("موافق، للركاب") { _, _ -> passengerOk = true }.setNegativeButton("إلغاء", null).show()
+            } }
+        root.addView(allow, FrameLayout.LayoutParams(-2, 110, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = 60 })
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(12, 8, 12, 8); setBackgroundColor(Color.argb(150, 0, 0, 0)) }
         fun btn(t: String, on: () -> Unit) = Button(this).apply { text = t; textSize = 20f; setTextColor(Color.WHITE); setBackgroundColor(Color.argb(60, 255, 255, 255)); setOnClickListener { on(); showBar() } }
         bar.addView(btn("✕") { finish() }, LinearLayout.LayoutParams(120, 96))
@@ -87,8 +96,9 @@ class TvActivity : Activity() {
 
     private fun tick() {
         h.postDelayed({
-            val moving = speed() > 8
-            drive.visibility = if (moving) View.VISIBLE else View.GONE
+            val block = speed() > 8 && !passengerOk
+            drive.visibility = if (block) View.VISIBLE else View.GONE
+            allow.visibility = drive.visibility
             if (hideAt > 0 && System.currentTimeMillis() > hideAt) { bar().visibility = View.GONE; hideAt = 0 }
             tick()
         }, 1000)
