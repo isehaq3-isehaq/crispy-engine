@@ -37,6 +37,17 @@ class JsBridge(private val act: MainActivity) {
         try { act.startActivity(android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return "settings" } catch (_: Exception) {}
         return ""
     }
+    /** مستقبل AirPlay للآيفون (تطبيق مفتوح المصدر io.github.jqssun.airplay): يفتحه، وإن لم يكن مثبتاً يفتح صفحته في المتجر */
+    @JavascriptInterface fun openAirplay(): String {
+        val pkg = "io.github.jqssun.airplay"
+        act.packageManager.getLaunchIntentForPackage(pkg)?.let {
+            return try { act.startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "ok" } catch (_: Exception) { "err" }
+        }
+        for (u in listOf("market://details?id=$pkg", "https://play.google.com/store/apps/details?id=$pkg", "https://f-droid.org/packages/$pkg")) {
+            try { act.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return "store" } catch (_: Exception) {}
+        }
+        return "none"
+    }
     @JavascriptInterface fun openMirror() = act.runOnUiThread { try { act.startActivity(android.content.Intent(act, MirrorActivity::class.java)) } catch (_: Exception) {} }
     @JavascriptInterface fun launch(pkg: String): Boolean {
         DriveService.cancelFront()   // المستخدم اختار تطبيقاً بنفسه: لا نسحبه للانشر

@@ -798,6 +798,12 @@
     openDrawer(i);
   }
   $('btnMirror').onclick = () => { if (!NATIVE || !Android.openMirror) return toast('على الشاشة فقط', 2000); Android.openMirror(); };
+  $('btnAirplay').onclick = () => {
+    if (!NATIVE || !Android.openAirplay) return toast('على الشاشة فقط', 2000);
+    const r = Android.openAirplay();
+    if (r === 'store') toast('ثبّت «AirPlay Receiver» من المتجر، ثم اضغط الزر مرة ثانية', 6000);
+    else if (r === 'none') toast('ما في متجر على الشاشة — ثبّت io.github.jqssun.airplay من F-Droid', 6000);
+  };
   $('btnEq').onclick = () => { if (!NATIVE || !Android.openEq) return toast('على الشاشة فقط', 2000); if (!Android.openEq()) toast('ما لقيت شاشة الإيكولايزر', 3000); };
   function musicAppLabel() { const b = $('sMusicApp'); if (b) b.textContent = (S.musicAppName || 'مشغل اللانشر') + ' — تغيير'; }
   musicAppLabel();
